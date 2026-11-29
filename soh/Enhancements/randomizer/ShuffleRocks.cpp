@@ -25,8 +25,10 @@ extern PlayState* gPlayState;
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 uint8_t Rock_RandomizerHoldsItem(CheckIdentity rockIdentity, PlayState* play, bool isBoulder);
 
-static bool RockSoulMissing(void) {
-    return IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL) && !Flags_GetRandomizerInf(RAND_INF_ROCK_SOUL);
+static bool RockSoulMissing(bool boulder) {
+    return IS_RANDO && (boulder
+        ? (RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL) && !Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL))
+        : (RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL) && !Flags_GetRandomizerInf(RAND_INF_ROCK_SOUL)));
 }
 
 static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity rockIdentity) {
@@ -79,7 +81,7 @@ static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity 
 
 extern "C" void EnIshi_RandomizerDraw(Actor* thisx, PlayState* play) {
     // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing()) return;
+    if (RockSoulMissing((thisx->params & 1) != 0)) return;
 
     auto rockActor = ((EnIshi*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -105,7 +107,7 @@ extern "C" void EnIshi_RandomizerDraw(Actor* thisx, PlayState* play) {
 
 extern "C" void ObjBombiwa_RandomizerDraw(Actor* thisx, PlayState* play) {
     // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing()) return;
+    if (RockSoulMissing(true)) return;
 
     auto rockActor = ((ObjBombiwa*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -125,7 +127,7 @@ extern "C" void ObjBombiwa_RandomizerDraw(Actor* thisx, PlayState* play) {
 
 extern "C" void ObjHamishi_RandomizerDraw(Actor* thisx, PlayState* play) {
     // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing()) return;
+    if (RockSoulMissing(true)) return;
 
     auto rockActor = ((ObjHamishi*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -334,7 +336,7 @@ void RegisterShuffleRock() {
                 // obstacle, but only until the physical reward is collected.
                 // An old removal switch must not bypass the missing soul.
                 // Keep the boulder until it can be broken and its reward earned.
-                if (!RockSoulMissing()) {
+                if (!RockSoulMissing(true)) {
                     Rock_RandomizerSpawnCollectible(rockActor, rockIdentity, gPlayState);
                 }
                 *should = false;

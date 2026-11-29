@@ -126,10 +126,10 @@ void ObjBombiwa_Update(Actor* thisx, PlayState* play) {
     ObjBombiwa* this = (ObjBombiwa*)thisx;
     s32 pad;
 
-    if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHUFFLE_ROCK_SOUL) &&
-        !Flags_GetRandomizerInf(RAND_INF_ROCK_SOUL)) {
+    if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHUFFLE_BOULDER_SOUL) &&
+        !Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL)) {
         // Keep the boulder physically blocking the world, but make it immune to
-        // explosives/hammer until Rock/Boulder Soul is received.
+        // explosives/hammer until Boulder Soul is received.
         this->collider.base.acFlags &= ~AC_HIT;
         if (this->actor.xzDistToPlayer < 800.0f) {
             Collider_UpdateCylinder(&this->actor, &this->collider);

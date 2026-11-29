@@ -15,6 +15,11 @@ void EnWood02_Destroy(Actor* thisx, PlayState* play);
 void EnWood02_Update(Actor* thisx, PlayState* play);
 void EnWood02_Draw(Actor* thisx, PlayState* play);
 
+// A check-specific pulse is driven by the native randomized bush identity.
+// Only uncollected Bush Sanity checks glow; trees and non-check bushes do not.
+extern bool EnWood02_RandomizerBushNeedsGlow(const Actor* actor);
+
+
 /**
  * WOOD_SPAWN_SPAWNER is also used by some individual trees: EnWood02_Update also checks for parent before running any
  * despawning code.
@@ -424,6 +429,18 @@ void EnWood02_Update(Actor* thisx, PlayState* play2) {
         if (this->unk_14E[0] == 0) {
             Actor_Kill(&this->actor);
         }
+    }
+
+    // Keep the highlight alive on an already-loaded bush; no scene reload is
+    // necessary when the server confirms its check. The engine's existing
+    // actor color-filter renderer produces a bright, pulsing white glow.
+    if (EnWood02_RandomizerBushNeedsGlow(&this->actor)) {
+        const s16 pulse = (s16)(140.0f + 100.0f *
+            (0.5f + 0.5f * Math_SinS((s16)(play->gameplayFrames * 0x500))));
+        // High intensity bit suppresses the Light Arrow impact sound on white
+        // filters; 0x2000 draws the glowing translucent filter.
+        Actor_SetColorFilter(&this->actor, (s16)0x8000,
+                             (s16)(0x8000 | pulse), 0x2000, 2);
     }
 
     // Wobble from impact

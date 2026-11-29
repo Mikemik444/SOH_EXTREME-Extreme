@@ -142,6 +142,10 @@ def enemy_drop_rule(world, entry):
     elif gate == "coffin":
         gates.append(has_fire_source_with_torch(b) | can_use(Items.FAIRY_BOW, b))
     elif gate == "composer":
+        # The two Composer Brothers are summoned by interacting with their
+        # graves. Without Sign Soul, neither defeat check is obtainable.
+        if o.shuffle_sign_soul.value:
+            gates.append(Has("Sign Soul"))
         if o.shuffle_npc_soul.value:
             gates.append(Has("NPC Soul"))
         if o.shuffle_speak.value:

@@ -191,13 +191,9 @@ void RegisterShuffleSigns() {
         auto signIdentity =
             IdentifySign(gPlayState->sceneNum, (s16)actor->world.pos.x, (s16)actor->world.pos.z, actor->id);
         ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(signIdentity));
-        const auto identity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
-        if (SignSoulUnavailable() && identity != nullptr &&
-            identity->randomizerCheck != RC_GY_ROYAL_TOMB_GRAVE &&
-            identity->randomizerCheck != RC_UNKNOWN_CHECK &&
-            identity->randomizerCheck != RC_MAX) {
-            Actor_Kill(actor);
-        }
+        // Keep the native actor alive. MegaSouls applies the Sign Soul lock
+        // after init, hiding its draw without corrupting callback pointers.
+        // The sign reappears immediately when Sign Soul is received.
     });
 
     COND_ID_HOOK(OnActorInit, ACTOR_EN_A_OBJ, shouldRegister, [](void* actorRef) {
@@ -207,13 +203,9 @@ void RegisterShuffleSigns() {
         auto signIdentity =
             IdentifySign(gPlayState->sceneNum, (s16)actor->world.pos.x, (s16)actor->world.pos.z, actor->id);
         ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(signIdentity));
-        const auto identity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
-        if (SignSoulUnavailable() && identity != nullptr &&
-            identity->randomizerCheck != RC_GY_ROYAL_TOMB_GRAVE &&
-            identity->randomizerCheck != RC_UNKNOWN_CHECK &&
-            identity->randomizerCheck != RC_MAX) {
-            Actor_Kill(actor);
-        }
+        // Keep the native actor alive. MegaSouls applies the Sign Soul lock
+        // after init, hiding its draw without corrupting callback pointers.
+        // The sign reappears immediately when Sign Soul is received.
     });
 
     COND_ID_HOOK(OnActorInit, ACTOR_EN_WONDER_TALK, shouldRegister, [](void* actorRef) {
@@ -223,13 +215,9 @@ void RegisterShuffleSigns() {
         auto signIdentity =
             IdentifySign(gPlayState->sceneNum, (s16)actor->world.pos.x, (s16)actor->world.pos.z, actor->id);
         ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(signIdentity));
-        const auto identity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
-        if (SignSoulUnavailable() && identity != nullptr &&
-            identity->randomizerCheck != RC_GY_ROYAL_TOMB_GRAVE &&
-            identity->randomizerCheck != RC_UNKNOWN_CHECK &&
-            identity->randomizerCheck != RC_MAX) {
-            Actor_Kill(actor);
-        }
+        // Keep the native actor alive. MegaSouls applies the Sign Soul lock
+        // after init, hiding its draw without corrupting callback pointers.
+        // The sign reappears immediately when Sign Soul is received.
     });
 
     COND_ID_HOOK(OnActorInit, ACTOR_EN_WONDER_TALK2, shouldRegister, [](void* actorRef) {
@@ -239,13 +227,9 @@ void RegisterShuffleSigns() {
         auto signIdentity =
             IdentifySign(gPlayState->sceneNum, (s16)actor->world.pos.x, (s16)actor->world.pos.z, actor->id);
         ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(signIdentity));
-        const auto identity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
-        if (SignSoulUnavailable() && identity != nullptr &&
-            identity->randomizerCheck != RC_GY_ROYAL_TOMB_GRAVE &&
-            identity->randomizerCheck != RC_UNKNOWN_CHECK &&
-            identity->randomizerCheck != RC_MAX) {
-            Actor_Kill(actor);
-        }
+        // Keep the native actor alive. MegaSouls applies the Sign Soul lock
+        // after init, hiding its draw without corrupting callback pointers.
+        // The sign reappears immediately when Sign Soul is received.
     });
 
     // Draw particle effect to indicate a randomized item

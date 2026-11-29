@@ -16,7 +16,7 @@ void RegionTable_Init_GoronCity() {
         // logic bypass the shuffled Rock/Boulder Soul requirement.  The route is
         // intentionally explosives-only: Bomb Bag or Bombchus + Rock/Boulder Soul.
         EVENT_ACCESS(LOGIC_GORON_CITY_WOODS_WARP_OPEN,             (logic->CanUse(RG_BOMB_BAG) || logic->CanUse(RG_BOMBCHU_5)) &&
-                                                                   (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL))),
+                                                                   (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL))),
         EVENT_ACCESS(LOGIC_GORON_CITY_DARUNIAS_DOOR_OPEN_CHILD,    logic->IsChild && logic->CanUse(RG_ZELDAS_LULLABY)),
         // bottle animation causes similar complications as stopping goron with Din's Fire, only put in logic when both din's & blue fire tricks enabled
         // RANDOTODO Strength for this is a trick in N64, should it be here? Should bunny put it in default logic?
@@ -27,14 +27,14 @@ void RegionTable_Init_GoronCity() {
         // SOH-EXTREME: the boulder maze itself is inaccessible while the
         // Rock/Boulder Soul is shuffled and missing. Every check physically
         // behind those boulders must inherit this gate.
-        LOCATION(RC_GC_MAZE_LEFT_CHEST,                    (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_LEFT_CHEST,                    (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->CanUse(RG_MEGATON_HAMMER) || logic->CanUse(RG_SILVER_GAUNTLETS) ||
                                                             (ctx->GetTrickOption(RT_GC_LEFTMOST) && logic->HasExplosives() && logic->CanUse(RG_HOVER_BOOTS))) &&
                                                            logic->HasItem(RG_OPEN_CHEST)),
-        LOCATION(RC_GC_MAZE_CENTER_CHEST,                  (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_CENTER_CHEST,                  (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->BlastOrSmash() || logic->CanUse(RG_SILVER_GAUNTLETS)) &&
                                                            logic->HasItem(RG_OPEN_CHEST)),
-        LOCATION(RC_GC_MAZE_RIGHT_CHEST,                   (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_RIGHT_CHEST,                   (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->BlastOrSmash() || logic->CanUse(RG_SILVER_GAUNTLETS)) &&
                                                            logic->HasItem(RG_OPEN_CHEST)),
         LOCATION(RC_GC_POT_FREESTANDING_POH,               logic->IsChild && logic->Get(LOGIC_GORON_CITY_CHILD_FIRE) && (logic->CanUse(RG_BOMB_BAG) || (logic->HasItem(RG_GORONS_BRACELET) && ctx->GetTrickOption(RT_GC_POT_STRENGTH)) || (logic->CanUse(RG_BOMBCHU_5) && ctx->GetTrickOption(RT_GC_POT)))),
@@ -46,25 +46,25 @@ void RegionTable_Init_GoronCity() {
         // Skulltula Soul + Flow of Time are enforced centrally for every GS in
         // LocationAccess::ConditionsMet/MegaSoulAllowsLocation.
         LOCATION(RC_GC_GS_BOULDER_MAZE,                    logic->IsChild &&
-                                                           (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+                                                           (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->CanUse(RG_BOMB_BAG) || logic->CanUse(RG_BOMBCHU_5)) &&
                                                            (!ctx->GetOption(RSK_SHUFFLE_CRATE_SOUL) || logic->HasItem(RG_CRATE_SOUL)) &&
                                                            logic->CanKillEnemy(RE_GOLD_SKULLTULA)),
         LOCATION(RC_GC_GS_CENTER_PLATFORM,                 logic->IsAdult && logic->CanAttack()),
-        LOCATION(RC_GC_MAZE_GOSSIP_STONE_FAIRY,            (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_GOSSIP_STONE_FAIRY,            (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->BlastOrSmash() || logic->CanUse(RG_SILVER_GAUNTLETS)) &&
                                                            logic->CallGossipFairyExceptSuns()),
-        LOCATION(RC_GC_MAZE_GOSSIP_STONE_FAIRY_BIG,        (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_GOSSIP_STONE_FAIRY_BIG,        (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->BlastOrSmash() || logic->CanUse(RG_SILVER_GAUNTLETS)) &&
                                                            logic->CanUse(RG_SONG_OF_STORMS)),
-        LOCATION(RC_GC_MAZE_GOSSIP_STONE,                  (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_GOSSIP_STONE,                  (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->BlastOrSmash() || logic->CanUse(RG_SILVER_GAUNTLETS))),
         LOCATION(RC_GC_LOWER_STAIRCASE_POT_1,              logic->CanBreakPots()),
         LOCATION(RC_GC_LOWER_STAIRCASE_POT_2,              logic->CanBreakPots()),
         LOCATION(RC_GC_UPPER_STAIRCASE_POT_1,              logic->CanBreakPots()),
         LOCATION(RC_GC_UPPER_STAIRCASE_POT_2,              logic->CanBreakPots()),
         LOCATION(RC_GC_UPPER_STAIRCASE_POT_3,              logic->CanBreakPots()),
-        LOCATION(RC_GC_MAZE_CRATE,                         (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL)) &&
+        LOCATION(RC_GC_MAZE_CRATE,                         (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) &&
                                                            (logic->BlastOrSmash() || (logic->CanUse(RG_SILVER_GAUNTLETS) && logic->CanBreakCrates()))),
         LOCATION(RC_GC_ENTRANCE_BOULDER_1,                 logic->BlastOrSmash()),
         LOCATION(RC_GC_ENTRANCE_BOULDER_2,                 logic->BlastOrSmash()),
@@ -150,7 +150,7 @@ void RegionTable_Init_GoronCity() {
         // It requires a bomb source and, when shuffled, Rock/Boulder Soul.
         EVENT_ACCESS(LOGIC_GORON_CITY_WOODS_WARP_OPEN,
                      (logic->CanUse(RG_BOMB_BAG) || logic->CanUse(RG_BOMBCHU_5)) &&
-                     (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL))),
+                     (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL))),
     }, {}, {
         //Exits
         ENTRANCE(RR_GORON_CITY,     logic->Get(LOGIC_GORON_CITY_WOODS_WARP_OPEN)),

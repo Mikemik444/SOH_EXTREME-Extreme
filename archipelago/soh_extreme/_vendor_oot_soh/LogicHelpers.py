@@ -150,7 +150,7 @@ def can_break_rocks(bundle) -> Rule:
 
     Do not change blast_or_smash: mud walls and other non-rock obstacles use it.
     """
-    return extreme_requirement(bundle, "shuffle_rock_boulder_soul", "Rock / Boulder Soul") & (
+    return extreme_requirement(bundle, "shuffle_rock_soul", "Rock Soul") & (
         has_explosives(bundle) | can_grab(bundle) | can_use(Items.MEGATON_HAMMER, bundle))
 
 
@@ -902,16 +902,14 @@ def survive_fall(bundle: tuple[Regions, "SohWorld"], damage_hearts: int = 2) -> 
 
 
 def can_bypass_gerudo_patrol(bundle: tuple[Regions, "SohWorld"]) -> Rule:
-    """Only Adult Link encounters the Gerudo patrol guards.
+    """Only guarded approaches need a card or usable ranged stun weapon.
 
-    Child Link can enter via shuffled entrances and cross the unguarded
-    approach without a Card or stun weapon. Physical traversal rules are
-    checked separately on the relevant region edges, for both ages.
+    Unwatched fortress rooms and shuffled arrivals are *not* gated by
+    this helper; placing it on whole regions would recreate softlocks.
     """
-    return (is_child(bundle)
-            | (is_adult(bundle) & (
-                has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
-                | can_use(Items.FAIRY_BOW, bundle))))
+    return (has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
+            | (is_adult(bundle) & can_use(Items.FAIRY_BOW, bundle))
+            | (is_child(bundle) & can_use(Items.FAIRY_SLINGSHOT, bundle)))
 
 
 def can_do_trick(trick: Tricks, bundle: tuple[Regions, "SohWorld"]) -> Rule:
@@ -1332,17 +1330,13 @@ def can_pass_enemy(bundle: tuple[Regions, "SohWorld"], enemy: Enemies,
         return True_()
 
     if enemy == Enemies.GERUDO_GUARD:
-        return (is_child(bundle)
-                | (is_adult(bundle) & (
-                    can_do_trick(Tricks.PASS_GUARDS_WITH_NOTHING, bundle)
-                    | has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
-                    | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))))
+        return (can_do_trick(Tricks.PASS_GUARDS_WITH_NOTHING, bundle)
+                | has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
+                | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))
 
     if enemy == Enemies.BREAK_ROOM_GUARD:
-        return (is_child(bundle)
-                | (is_adult(bundle) & (
-                    has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
-                    | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))))
+        return (has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
+                | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))
 
     if enemy == Enemies.BIG_SKULLTULA:
         return (can_kill_enemy(bundle, enemy, distance, wall_or_floor)
@@ -1369,9 +1363,8 @@ def can_pass_enemy(bundle: tuple[Regions, "SohWorld"], enemy: Enemies,
 
 def can_cut_shrubs(bundle: tuple[Regions, "SohWorld"]) -> Rule:
     """Destroy a shrub; lifting grass additionally requires real Strength."""
-    return extreme_requirement(bundle, "shuffle_grass_bush_soul", "Grass / Bush Soul") & (
-        can_use_sword(bundle) | has_explosives(bundle) |
-        can_use_any([Items.BOOMERANG, Items.MEGATON_HAMMER], bundle))
+    return (can_use_sword(bundle) | has_explosives(bundle) |
+            can_use_any([Items.BOOMERANG, Items.MEGATON_HAMMER], bundle))
 
 
 
@@ -1382,7 +1375,7 @@ def can_collect_grass(bundle: tuple[Regions, "SohWorld"]) -> Rule:
     first real Strength tier. has_item follows that shift and also checks Grab.
     This matches the player's En_Kusa carry gate, not contact bushes.
     """
-    return (extreme_requirement(bundle, "shuffle_grass_bush_soul", "Grass / Bush Soul")
+    return ((Has("Grass Soul") if bundle[1].options.shuffle_grass_soul.value == 1 else True_())
             & (can_cut_shrubs(bundle) | has_item(Items.GORONS_BRACELET, bundle)))
 
 

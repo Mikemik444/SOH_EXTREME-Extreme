@@ -328,9 +328,9 @@ def install_rules(world):
 
     # Standalone scene checks must agree with the ER source crossing even
     # when entrance randomization is disabled.  Do not gate the reverse exit.
-    if world.options.shuffle_rock_boulder_soul.value:
+    if world.options.shuffle_boulder_soul.value:
         from rule_builder.rules import Has
-        soul = Has("Rock / Boulder Soul").resolve(world)
+        soul = Has("Boulder Soul").resolve(world)
         world.register_rule_dependencies(soul)
         for entry in world._scene_transition_entries:
             if entry.get('base_id', entry['id']) in BOULDER_BLOCKED_SCENE_CHECKS:

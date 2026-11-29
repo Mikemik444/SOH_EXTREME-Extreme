@@ -79,10 +79,45 @@ class ShufflePotSoul(Toggle):
     display_name = "Shuffle Pot Soul"
 class ShuffleCrateSoul(Toggle):
     display_name = "Shuffle Crate Soul"
-class ShuffleGrassBushSoul(Toggle):
-    display_name = "Shuffle Grass / Bush Soul"
-class ShuffleRockBoulderSoul(Toggle):
-    display_name = "Shuffle Rock / Boulder Soul"
+class ShuffleGrassSoul(Choice):
+    """Grass Soul can be one item, one item per area, or one per N named patches."""
+    display_name = "Shuffle Grass Soul"
+    option_false = 0
+    option_true = 1
+    option_regions = 2
+    option_sections = 3
+    default = 0
+
+class ShuffleSectionCount(Range):
+    """Grass patches per Section Soul (1-50, default 5).
+
+    A value of 1 gives every named grass placement its own Section Soul.
+    Archipelago's Range parser also supports `random`, which picks one
+    uniformly random size from 1-50 for each newly generated seed. The resolved
+    integer is exported to both the native client and Universal Tracker.
+    Invalid integers must raise an error instead of being clamped.
+    """
+    display_name = "Grass Soul Section Size"
+    range_start = 1
+    range_end = 50
+    default = 5
+
+    def __init__(self, value: int):
+        if type(value) is not int or not self.range_start <= value <= self.range_end:
+            raise ValueError(
+                f"shuffle_section_count must be a whole number between "
+                f"{self.range_start} and {self.range_end}; received {value!r}"
+            )
+        super().__init__(value)
+
+class ShuffleBushSoul(Toggle):
+    display_name = "Shuffle Bush Soul"
+
+class ShuffleRockSoul(Toggle):
+    display_name = "Shuffle Rock Soul"
+
+class ShuffleBoulderSoul(Toggle):
+    display_name = "Shuffle Boulder Soul"
 class ShuffleTreeSoul(Toggle):
     display_name = "Shuffle Tree Soul"
 class ShuffleBeehiveSoul(Toggle):
@@ -311,8 +346,11 @@ class SohExtremeOptions(SohOptions):
     shuffle_animal_soul: ShuffleAnimalSoul
     shuffle_pot_soul: ShufflePotSoul
     shuffle_crate_soul: ShuffleCrateSoul
-    shuffle_grass_bush_soul: ShuffleGrassBushSoul
-    shuffle_rock_boulder_soul: ShuffleRockBoulderSoul
+    shuffle_grass_soul: ShuffleGrassSoul
+    shuffle_section_count: ShuffleSectionCount
+    shuffle_bush_soul: ShuffleBushSoul
+    shuffle_rock_soul: ShuffleRockSoul
+    shuffle_boulder_soul: ShuffleBoulderSoul
     shuffle_tree_soul: ShuffleTreeSoul
     shuffle_beehive_soul: ShuffleBeehiveSoul
     shuffle_sign_soul: ShuffleSignSoul
@@ -354,7 +392,7 @@ extreme_option_groups = list(_base_option_groups) + [
     OptionGroup("SOH-EXTREME Abilities & Souls", [
         ShuffleCrossAgeEquipment, ShuffleRoll, ShuffleGrab, ShuffleClimb, ShuffleCrawl, ShuffleSpeak, ShuffleOpenChest,
         ShuffleEnemySoul, EnemySoulBehavior, ShuffleNpcSoul, ShuffleAnimalSoul, ShufflePotSoul, ShuffleCrateSoul,
-        ShuffleGrassBushSoul, ShuffleRockBoulderSoul, ShuffleTreeSoul, ShuffleBeehiveSoul,
+        ShuffleGrassSoul, ShuffleSectionCount, ShuffleBushSoul, ShuffleRockSoul, ShuffleBoulderSoul, ShuffleTreeSoul, ShuffleBeehiveSoul,
         ShuffleSignSoul, ShuffleSkulltulaSoul, ShuffleBusinessScrubSoul, ShuffleShovel, ShuffleBeanSouls,
     ]),
     OptionGroup("SOH-EXTREME World Features", [

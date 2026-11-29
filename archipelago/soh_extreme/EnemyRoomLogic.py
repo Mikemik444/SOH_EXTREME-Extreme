@@ -148,7 +148,8 @@ CAPABILITIES = {
     'RG_SHOVEL':('shuffle_shovel','Shovel'), 'RG_NPC_SOUL':('shuffle_npc_soul','NPC Soul'),
     'RG_POT_SOUL':('shuffle_pot_soul','Pot Soul'),
     'RG_CRATE_SOUL':('shuffle_crate_soul','Crate Soul'),
-    'RG_ROCK_SOUL':('shuffle_rock_boulder_soul','Rock / Boulder Soul'),
+    'RG_ROCK_SOUL':('shuffle_rock_soul','Rock Soul'),
+    'RG_BOULDER_SOUL':('shuffle_boulder_soul','Boulder Soul'),
 }
 SILVER = {
  'RG_SHADOW_SILVER_BLADES':'Shadow Silver: Blades', 'RG_SHADOW_SILVER_PIT':'Shadow Silver: Pit',
@@ -442,7 +443,8 @@ class NativeRoomCompiler:
             key={'RSK_MEDALLION_LOCKED_TRIALS':'medallion_locked_trials','RSK_SUNLIGHT_ARROWS':'sunlight_arrows',
                  'RSK_SHUFFLE_NPC_SOUL':'shuffle_npc_soul','RSK_SHUFFLE_SPEAK':'shuffle_speak',
                  'RSK_SHUFFLE_CRATE_SOUL':'shuffle_crate_soul',
-                 'RSK_SHUFFLE_ROCK_SOUL':'shuffle_rock_boulder_soul'}[a[0]]
+                 'RSK_SHUFFLE_ROCK_SOUL':'shuffle_rock_soul',
+                 'RSK_SHUFFLE_BOULDER_SOUL':'shuffle_boulder_soul'}[a[0]]
             return bool(getattr(o,key).value)
         if name=='OptionIs':
             if a==['RSK_SHUFFLE_DUNGEON_ENTRANCES','RO_DUNGEON_ENTRANCE_SHUFFLE_OFF']:

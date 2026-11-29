@@ -2580,63 +2580,9 @@ void RandomizerOnActorInitHandler(void* actorRef) {
         Actor_Kill(actor);
     }
 
-    RandomizerInf currentBossSoulRandInf = RAND_INF_MAX;
-    if (RAND_GET_OPTION(RSK_SHUFFLE_BOSS_SOULS)) {
-        // Boss souls require an additional item (represented by a RAND_INF) to spawn a boss in a particular lair
-        switch (gPlayState->sceneNum) {
-            case SCENE_DEKU_TREE_BOSS:
-                currentBossSoulRandInf = RAND_INF_GOHMA_SOUL;
-                break;
-            case SCENE_DODONGOS_CAVERN_BOSS:
-                currentBossSoulRandInf = RAND_INF_KING_DODONGO_SOUL;
-                break;
-            case SCENE_JABU_JABU_BOSS:
-                currentBossSoulRandInf = RAND_INF_BARINADE_SOUL;
-                break;
-            case SCENE_FOREST_TEMPLE_BOSS:
-                currentBossSoulRandInf = RAND_INF_PHANTOM_GANON_SOUL;
-                break;
-            case SCENE_FIRE_TEMPLE_BOSS:
-                currentBossSoulRandInf = RAND_INF_VOLVAGIA_SOUL;
-                break;
-            case SCENE_WATER_TEMPLE_BOSS:
-                currentBossSoulRandInf = RAND_INF_MORPHA_SOUL;
-                break;
-            case SCENE_SHADOW_TEMPLE_BOSS:
-                currentBossSoulRandInf = RAND_INF_BONGO_BONGO_SOUL;
-                break;
-            case SCENE_SPIRIT_TEMPLE_BOSS:
-                currentBossSoulRandInf = RAND_INF_TWINROVA_SOUL;
-                break;
-            default:
-                break;
-        }
-    }
-
-    if (RAND_GET_OPTION(RSK_GANONS_SOUL).IsNot(RO_GANONS_SOUL_STARTWITH)) {
-        switch (gPlayState->sceneNum) {
-            case SCENE_GANONDORF_BOSS:
-            case SCENE_GANON_BOSS:
-                currentBossSoulRandInf = RAND_INF_GANON_SOUL;
-                break;
-        }
-    }
-
-    // Deletes all actors in the boss category if the soul isn't found.
-    // Some actors, like Dark Link, Arwings, and Zora's Sapphire...?, are in this category despite not being actual
-    // bosses, so ignore any "boss" if `currentBossSoulRandInf` doesn't change from RAND_INF_MAX. Iron Knuckle
-    // (Nabooru) in Twinrova's room is a special exception, so exclude knuckles too.
-    if (currentBossSoulRandInf != RAND_INF_MAX) {
-        if (!Flags_GetRandomizerInf(currentBossSoulRandInf) && actor->category == ACTORCAT_BOSS &&
-            actor->id != ACTOR_EN_IK) {
-            Actor_Delete(&gPlayState->actorCtx, actor, gPlayState);
-        }
-        // Special case for Phantom Ganon's horse (and fake), as they're considered "background actors",
-        // but still control the boss fight flow.
-        if (!Flags_GetRandomizerInf(RAND_INF_PHANTOM_GANON_SOUL) && actor->id == ACTOR_EN_FHG) {
-            Actor_Delete(&gPlayState->actorCtx, actor, gPlayState);
-        }
-    }
+    // Do not delete bosses after their native initialization when Boss Soul is
+    // missing. MegaSouls now freezes, hides and disables all their collision
+    // until that Soul arrives. Retain native room/cutscene bookkeeping.
 
     // In MQ Spirit, remove the large silver block in the hole as child so the chest in the silver block hallway
     // can be guaranteed accessible
@@ -2648,20 +2594,8 @@ void RandomizerOnActorInitHandler(void* actorRef) {
         return;
     }
 
-    if (RAND_GET_OPTION(RSK_SHUFFLE_BEAN_SOULS)) {
-        const BeanPatch* patch = nullptr;
-        if (actor->id == ACTOR_OBJ_BEAN) {
-            // bean params hold the switch flag
-            patch = FindBeanPatch(gPlayState->sceneNum, actor->params & 0x3F);
-        } else if (actor->id == ACTOR_OBJ_MAKEKINSUTA) {
-            // soft soil params don't, so map the Lost Woods pair onto their flags
-            patch = FindBeanPatch(gPlayState->sceneNum, actor->params == 0x4e01 ? 4 : 18);
-        }
-        if (patch != nullptr && !Flags_GetRandomizerInf(patch->soulRandInf)) {
-            Actor_Kill(actor);
-            return;
-        }
-    }
+    // Bean spots and bean platforms must also survive actor initialization.
+    // Their per-patch Bean Soul lock is handled by MegaSouls at runtime.
 
     // If child is in the adult shooting gallery or adult in the child shooting gallery, then despawn the shooting
     // gallery man

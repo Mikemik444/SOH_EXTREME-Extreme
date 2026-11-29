@@ -278,6 +278,7 @@ class Regions(StrEnum):
     DODONGOS_CAVERN_VINES_ABOVE_STAIRS_GS = "Dodongos Cavern Vines Above Stairs GS"
     DODONGOS_CAVERN_COMPASS_ROOM = "Dodongos Cavern Compass Room"
     DODONGOS_CAVERN_ARMOS_ROOM = "Dodongos Cavern Armos Room"
+    DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE = "Dodongos Cavern Entrance Side Bridge"
     DODONGOS_CAVERN_BOMB_ROOM_LOWER = "Dodongos Cavern Bomb Room Lower"
     DODONGOS_CAVERN_2F_SIDE_ROOM = "Dodongos Cavern 2F Side Room"
     DODONGOS_CAVERN_FIRST_SLINGSHOT_ROOM = "Dodongos Cavern First Slingshot Room"

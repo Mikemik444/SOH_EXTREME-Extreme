@@ -67,6 +67,10 @@ class ArchipelagoClient {
     bool IsLocationActive(int64_t locationId) const;
     bool IsLocationReported(int64_t locationId) const;
     bool IsLocationSubmitted(int64_t locationId) const;
+    // Public read-only lookup for actor visuals. Reuses the authoritative AP mapping.
+    int64_t GetApLocationForCheck(int32_t randomizerCheck) {
+        return ResolveApLocationForCheck(randomizerCheck);
+    }
     void LoadPendingLocations(const std::vector<int64_t>& locations);
     void LoadEntranceDiscoveries(const std::vector<int>& entranceIds);
     // Game-thread only, paired with the engine's inventory snapshot.

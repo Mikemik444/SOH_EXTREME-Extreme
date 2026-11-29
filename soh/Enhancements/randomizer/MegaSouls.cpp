@@ -21,6 +21,8 @@
 #include "soh/Enhancements/randomizer/EnemySpawnCatalog.h"
 #include "soh/Enhancements/randomizer/FishingSoulAccess.h"
 #include "soh/Enhancements/randomizer/SoulActorAccess.h"
+#include "soh/Enhancements/randomizer/bean_patches.h"
+#include "soh/Enhancements/randomizer/randomizerTypes.h"
 
 extern "C" bool Archipelago_IsCurrentSaveActive(void);
 
@@ -62,6 +64,40 @@ extern "C" bool MegaSoul_CanUseRock(void) {
     return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL) || MegaHas(RAND_INF_ROCK_SOUL);
 }
 
+extern "C" bool MegaSoul_CanUseBoulder(void) {
+    return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL) || MegaHas(RAND_INF_BOULDER_SOUL);
+}
+
+extern "C" bool MegaSoul_CanUseBush(void) {
+    return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_BUSH_SOUL) || MegaHas(RAND_INF_BUSH_SOUL);
+}
+
+#include "soh/Enhancements/randomizer/GrassSoulCatalog.inc"
+
+extern "C" bool MegaSoul_CanUseGrassCheck(int rc) {
+    if (!IS_RANDO) return true;
+    const int mode = RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Get();
+    if (mode == 0) return true;
+    if (mode == 1) return MegaHas(RAND_INF_GRASS_SOUL);
+    const int size = std::max(1, static_cast<int>(RAND_GET_OPTION(RSK_GRASS_SOUL_SECTION_COUNT).Get()));
+    for (int i = 0; i < kGrassSoulRowCount; ++i) {
+        if (kGrassSoulRows[i].check != rc) continue;
+        if (mode == 2) return MegaHas(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_REGION_0 + kGrassSoulRows[i].area));
+        return MegaHas(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_SECTION_0 + i / size));
+    }
+    // Uncatalogued transient grass has no AP placement identity and therefore
+    // no obtainable section receipt. Keep it operational rather than locking
+    // it forever. All sanity-registered En_Kusa actors match the catalog.
+    return true;
+}
+
+static bool HasGrassSoulForActor(const Actor* actor) {
+    if (!IS_RANDO || RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Get() == 0) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Get() == 1) return MegaHas(RAND_INF_GRASS_SOUL);
+    const auto identity = ObjectExtension::GetInstance().Get<CheckIdentity>(const_cast<Actor*>(actor));
+    return MegaSoul_CanUseGrassCheck(identity ? identity->randomizerCheck : RC_UNKNOWN_CHECK);
+}
+
 extern "C" bool MegaSoul_CanUseCrate(void) {
     return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_CRATE_SOUL) || MegaHas(RAND_INF_CRATE_SOUL);
 }
@@ -101,7 +137,17 @@ static bool IsMegaCrateActor(s16 id) {
 
 static bool IsMegaRockActor(s16 id) {
     return id == ACTOR_EN_ISHI || id == ACTOR_OBJ_BOMBIWA || id == ACTOR_OBJ_HAMISHI ||
-           id == ACTOR_BG_JYA_BOMBCHUIWA;
+           id == ACTOR_BG_JYA_BOMBCHUIWA || id == ACTOR_EN_GOROIWA ||
+           id == ACTOR_BG_JYA_GOROIWA || id == ACTOR_BG_SPOT16_BOMBSTONE;
+}
+
+// Death Mountain's timed falling rocks use an enemy-category spawn controller
+// and enemy-category projectiles, but their physical category is Boulder Soul.
+// Do not reclassify the same actors in Ganon's Tower or other scenes.
+static bool IsDeathMountainFallingRock(const Actor* actor) {
+    return actor != nullptr && gPlayState != nullptr &&
+           gPlayState->sceneNum == SCENE_DEATH_MOUNTAIN_TRAIL &&
+           (actor->id == ACTOR_EN_ENCOUNT2 || actor->id == ACTOR_EN_FIRE_ROCK);
 }
 
 static bool IsMegaGrassActor(s16 id) {
@@ -134,8 +180,19 @@ static bool IsMegaBeehiveActor(s16 id) {
     return id == ACTOR_OBJ_COMB;
 }
 
-static bool IsMegaSignActor(s16 id) {
-    return id == ACTOR_EN_KANBAN;
+static bool IsMegaSignActor(const Actor* actor) {
+    if (actor == nullptr) return false;
+    if (actor->id == ACTOR_EN_KANBAN) return true;
+
+    // Wonder Talk actors are shared with ordinary hidden checks. Only freeze
+    // ones identified by ShuffleSigns as actual sign/gravestone checks.
+    if (actor->id != ACTOR_EN_A_OBJ && actor->id != ACTOR_EN_WONDER_TALK &&
+        actor->id != ACTOR_EN_WONDER_TALK2) return false;
+    const auto* identity = ObjectExtension::GetInstance().Get<CheckIdentity>(const_cast<Actor*>(actor));
+    if (identity == nullptr || identity->randomizerCheck == RC_UNKNOWN_CHECK ||
+        identity->randomizerCheck == RC_MAX) return false;
+    const auto* location = Rando::StaticData::GetLocation(identity->randomizerCheck);
+    return location != nullptr && location->GetRCType() == RCTYPE_SIGN;
 }
 
 // En_Sw is shared by ordinary Skulltulas/Skullwalltulas and Gold Skulltulas.
@@ -290,51 +347,49 @@ extern "C" bool MegaSoul_IsNpcSoulLocked(const Actor* actor) {
            !MegaHas(RAND_INF_NPC_SOUL) && IsMegaNpcSoulActor(actor);
 }
 
+// All soul classes share one runtime lock, independent of collision and AP logic.
+// This is declared here because enemy/boss identifiers are defined below.
+static bool IsMegaSoulLockedActor(const Actor* actor);
+
 extern "C" bool MegaSoul_CanInteractWithActor(const Actor* actor) {
-    if (!IS_RANDO || actor == nullptr) return true;
-    if (MegaSoul_IsNpcSoulLocked(actor)) return false;
-    if (IsMegaCrateActor(actor->id) && !MegaSoul_CanUseCrate()) return false;
-    return !IsMegaRockActor(actor->id) || MegaSoul_CanUseRock();
+    return !IsMegaSoulLockedActor(actor);
 }
 
 extern "C" bool MegaSoul_ShouldDisableActorCollision(const Actor* actor) {
-    if (!IS_RANDO || actor == nullptr) return false;
-    if (MegaSoul_IsNpcSoulLocked(actor)) return !MegaSoul_IsPathBlockingNpc(actor);
-    if (IsMegaCrateActor(actor->id) && !MegaSoul_CanUseCrate()) return true;
-    // En_Ishi bit zero distinguishes ordinary rocks from large silver boulders.
-    // Brown, bronze and ceiling boulders retain their own solid collision too.
-    return actor->id == ACTOR_EN_ISHI && (actor->params & 1) == 0 && !MegaSoul_CanUseRock();
+    return IsMegaSoulLockedActor(actor);
 }
 
 extern "C" bool MegaSoul_ShouldHideActor(const Actor* actor) {
-    if (!IS_RANDO || actor == nullptr) return false;
-    if (IsMegaCrateActor(actor->id) && !MegaSoul_CanUseCrate()) return true;
-    if (IsMegaRockActor(actor->id) && !MegaSoul_CanUseRock()) return true;
-    // Fishing_Draw also draws the whole pond. It hides only its owner internally.
-    return actor->id != ACTOR_FISHING && MegaSoul_IsNpcSoulLocked(actor);
+    if (actor != nullptr && actor->id == ACTOR_FISHING) return false;
+    // Do not change Actor::draw. Render-time culling preserves its native
+    // callback across scene transitions, even if a Soul arrives mid-scene.
+    return IsMegaSoulLockedActor(actor);
 }
 
-static std::unordered_map<Actor*, uint32_t> gNpcSoulInteractionFlags;
-
-static void UpdateNpcSoulState(Actor* actor) {
+// Retain all flags originally present before suppression so receiving a Soul
+// restores interaction without requiring a save reload or actor respawn.
+static std::unordered_map<Actor*, uint32_t> gSoulInteractionFlags;
+static void UpdateSoulActorState(Actor* actor) {
     if (actor == nullptr) return;
-    constexpr uint32_t interactionFlags = ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_TALK_OFFER_AUTO_ACCEPTED;
-    if (!MegaSoul_IsNpcSoulLocked(actor)) {
-        const auto it = gNpcSoulInteractionFlags.find(actor);
-        if (it != gNpcSoulInteractionFlags.end()) {
-            actor->flags = (actor->flags & ~interactionFlags) | it->second;
-            gNpcSoulInteractionFlags.erase(it);
+    constexpr uint32_t kInteractive = ACTOR_FLAG_ATTENTION_ENABLED |
+                                      ACTOR_FLAG_TALK_OFFER_AUTO_ACCEPTED | ACTOR_FLAG_TALK;
+    if (!IsMegaSoulLockedActor(actor)) {
+        auto it = gSoulInteractionFlags.find(actor);
+        if (it != gSoulInteractionFlags.end()) {
+            actor->flags = (actor->flags & ~kInteractive) | it->second;
+            gSoulInteractionFlags.erase(it);
         }
         return;
     }
 
-    gNpcSoulInteractionFlags.try_emplace(actor, actor->flags & interactionFlags);
-    // Do not overwrite draw: some NPCs install it after their object loads.
-    // Actor_Draw's live predicate restores the model as soon as the Soul arrives.
-    actor->flags &= ~(interactionFlags | ACTOR_FLAG_TALK);
+    gSoulInteractionFlags.try_emplace(actor, actor->flags & kInteractive);
+    actor->flags &= ~kInteractive;
     actor->isTargeted = false;
     actor->sfx = 0;
-    actor->colChkInfo.displacement.x = actor->colChkInfo.displacement.y = actor->colChkInfo.displacement.z = 0.0f;
+    actor->colChkInfo.damage = 0;
+    actor->colChkInfo.displacement.x = 0.0f;
+    actor->colChkInfo.displacement.y = 0.0f;
+    actor->colChkInfo.displacement.z = 0.0f;
 
     Player* player = gPlayState != nullptr ? GET_PLAYER(gPlayState) : nullptr;
     if (player == nullptr) return;
@@ -353,11 +408,6 @@ static void UpdateNpcSoulState(Actor* actor) {
 static int GetEnemySoulMode() {
     // 0 = Off, 1 = All Enemies as 1, 2 = Individual Enemies.
     return RAND_GET_OPTION(RSK_SHUFFLE_ENEMY_SOUL).Get();
-}
-
-static int GetEnemySoulBehavior() {
-    // 0 = Gone Until Found, 1 = Invincible Until Found.
-    return RAND_GET_OPTION(RSK_ENEMY_SOUL_BEHAVIOR).Get();
 }
 
 static RandomizerInf EnemySoulInfForActorId(int16_t actorId) {
@@ -558,7 +608,7 @@ static bool HasRequiredAnimalSoul(const Actor* actor) {
 }
 
 static bool IsMegaEnemySoulActor(const Actor* actor) {
-    if (actor == nullptr || IsStructuralArmosStatue(actor)) {
+    if (actor == nullptr || IsStructuralArmosStatue(actor) || IsDeathMountainFallingRock(actor)) {
         return false;
     }
 
@@ -594,63 +644,76 @@ static bool IsMegaEnemySoulLocked(const Actor* actor) {
 }
 
 static bool IsMegaEnemySoulGone(const Actor* actor) {
-    return GetEnemySoulBehavior() == 0 && IsMegaEnemySoulLocked(actor);
+    return IsMegaEnemySoulLocked(actor);
 }
 
-static bool IsMegaEnemySoulInvincible(const Actor* actor) {
-    return GetEnemySoulBehavior() == 1 && IsMegaEnemySoulLocked(actor);
-}
-
-struct GoneEnemyRuntimeState {
-    ActorFunc draw = nullptr;
-    bool attentionEnabled = false;
-};
-
-static std::unordered_map<Actor*, GoneEnemyRuntimeState> gGoneEnemyRuntimeStates;
-
-static void HideGoneEnemy(Actor* actor) {
-    if (actor == nullptr || !IsMegaEnemySoulGone(actor)) {
-        return;
+// Boss Souls are scene-bound. Do not suppress structural boss-category actors
+// such as Dark Link in an unrelated room, or Nabooru in Twinrova's room.
+static RandomizerInf GetBossSoulForScene() {
+    if (gPlayState == nullptr) return RAND_INF_MAX;
+    if (RAND_GET_OPTION(RSK_GANONS_SOUL).IsNot(RO_GANONS_SOUL_STARTWITH)) {
+        if (gPlayState->sceneNum == SCENE_GANONDORF_BOSS ||
+            gPlayState->sceneNum == SCENE_GANON_BOSS) return RAND_INF_GANON_SOUL;
     }
-
-    auto [it, inserted] = gGoneEnemyRuntimeStates.try_emplace(actor);
-    if (inserted) {
-        it->second.draw = actor->draw;
-        it->second.attentionEnabled = (actor->flags & ACTOR_FLAG_ATTENTION_ENABLED) != 0;
-    }
-
-    // Keep the initialized actor alive for scene/puzzle bookkeeping, but make
-    // it completely absent from gameplay while its Soul is missing.
-    actor->draw = nullptr;
-    actor->flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
-    actor->isTargeted = false;
-    actor->sfx = 0;
-
-    // Incoming damage is also hard-blocked by MegaSoul_CanDamageEnemy(), but
-    // clear any queued hit here so a hit from a previous frame cannot leak
-    // through while the actor is transitioning into the hidden state.
-    actor->colChkInfo.damage = 0;
-    if (actor->colChkInfo.health == 0) {
-        actor->colChkInfo.health = 1;
+    if (!RAND_GET_OPTION(RSK_SHUFFLE_BOSS_SOULS)) return RAND_INF_MAX;
+    switch (gPlayState->sceneNum) {
+        case SCENE_DEKU_TREE_BOSS: return RAND_INF_GOHMA_SOUL;
+        case SCENE_DODONGOS_CAVERN_BOSS: return RAND_INF_KING_DODONGO_SOUL;
+        case SCENE_JABU_JABU_BOSS: return RAND_INF_BARINADE_SOUL;
+        case SCENE_FOREST_TEMPLE_BOSS: return RAND_INF_PHANTOM_GANON_SOUL;
+        case SCENE_FIRE_TEMPLE_BOSS: return RAND_INF_VOLVAGIA_SOUL;
+        case SCENE_WATER_TEMPLE_BOSS: return RAND_INF_MORPHA_SOUL;
+        case SCENE_SHADOW_TEMPLE_BOSS: return RAND_INF_BONGO_BONGO_SOUL;
+        case SCENE_SPIRIT_TEMPLE_BOSS: return RAND_INF_TWINROVA_SOUL;
+        default: return RAND_INF_MAX;
     }
 }
 
-static void RestoreGoneEnemy(Actor* actor) {
-    if (actor == nullptr) {
-        return;
+static bool IsMegaSoulLockedActor(const Actor* actor) {
+    if (!IS_RANDO || actor == nullptr) return false;
+    // Obj_Mure owns dynamically spawned animals and grass children. It must
+    // finish group bookkeeping even while those individual children are inert.
+    if (actor->id == ACTOR_OBJ_MURE) return false;
+
+    if (IsDeathMountainFallingRock(actor)) return !MegaSoul_CanUseBoulder();
+    if (IsMegaRockActor(actor->id)) {
+        // En_Ishi small carryable rocks use Rock Soul; their large variants
+        // and every heavy/bombable boulder belong to Boulder Soul.
+        const bool boulder = actor->id != ACTOR_EN_ISHI || (actor->params & 1);
+        if (boulder ? !MegaSoul_CanUseBoulder() : !MegaSoul_CanUseRock()) return true;
+    }
+    if (IsMegaCrateActor(actor->id) && !MegaSoul_CanUseCrate()) return true;
+
+    if (RAND_GET_OPTION(RSK_SHUFFLE_BEAN_SOULS) && gPlayState != nullptr &&
+        (actor->id == ACTOR_OBJ_BEAN || actor->id == ACTOR_OBJ_MAKEKINSUTA)) {
+        const BeanPatch* patch = actor->id == ACTOR_OBJ_BEAN
+            ? FindBeanPatch(gPlayState->sceneNum, actor->params & 0x3F)
+            : FindBeanPatch(gPlayState->sceneNum, actor->params == 0x4e01 ? 4 : 18);
+        if (patch != nullptr && !MegaHas(patch->soulRandInf)) return true;
     }
 
-    auto it = gGoneEnemyRuntimeStates.find(actor);
-    if (it == gGoneEnemyRuntimeStates.end()) {
-        return;
-    }
+    const RandomizerInf bossSoul = GetBossSoulForScene();
+    if (bossSoul != RAND_INF_MAX && !MegaHas(bossSoul) &&
+        ((actor->category == ACTORCAT_BOSS && actor->id != ACTOR_EN_IK) ||
+         (actor->id == ACTOR_EN_FHG && bossSoul == RAND_INF_PHANTOM_GANON_SOUL))) return true;
 
-    actor->draw = it->second.draw;
-    if (it->second.attentionEnabled) {
-        actor->flags |= ACTOR_FLAG_ATTENTION_ENABLED;
-    }
+    if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && MegaSoul_IsNpcSoulLocked(actor)) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_ANIMAL_SOUL) && IsMegaAnimalActor(actor->id) &&
+        !HasRequiredAnimalSoul(actor)) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL) && !MegaHas(RAND_INF_POT_SOUL) &&
+        IsMegaPotActor(actor->id)) return true;
+    if (IsMegaGrassActor(actor->id) && !HasGrassSoulForActor(actor)) return true;
+    if (IsMegaBushActor(actor) && !MegaSoul_CanUseBush()) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_TREE_SOUL) && !MegaHas(RAND_INF_TREE_SOUL) &&
+        IsMegaTreeActor(actor)) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_BEEHIVE_SOUL) && !MegaHas(RAND_INF_BEEHIVE_SOUL) &&
+        IsMegaBeehiveActor(actor->id)) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_BUSINESS_SCRUB_SOUL) && !MegaHas(RAND_INF_BUSINESS_SCRUB_SOUL) &&
+        IsMegaScrubActor(actor->id)) return true;
+    if (RAND_GET_OPTION(RSK_SHUFFLE_SIGN_SOUL) && !MegaHas(RAND_INF_SIGN_SOUL) &&
+        IsMegaSignActor(actor)) return true;
 
-    gGoneEnemyRuntimeStates.erase(it);
+    return IsMegaEnemySoulLocked(actor);
 }
 
 extern "C" bool MegaSoul_CanDamageEnemy(Actor* actor) {
@@ -1180,7 +1243,7 @@ static void RegisterMegaSouls() {
             return;
         }
         if (RAND_GET_OPTION(RSK_SHUFFLE_SIGN_SOUL) && !MegaHas(RAND_INF_SIGN_SOUL) &&
-            IsMegaSignActor(talkActor->id)) {
+            IsMegaSignActor(talkActor)) {
             *should = false;
             return;
         }
@@ -1199,175 +1262,38 @@ static void RegisterMegaSouls() {
     // Bushes share En_Wood02 with trees. They must still initialize so their
     // collider exists, but without Grass Soul they must not yield their check.
     COND_VB_SHOULD(VB_BUSH_DROP_ITEM, shouldRegister, {
-        if (RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL) && !MegaHas(RAND_INF_GRASS_SOUL)) {
+        if (RAND_GET_OPTION(RSK_SHUFFLE_BUSH_SOUL) && !MegaHas(RAND_INF_BUSH_SOUL)) {
             *should = false;
         }
     });
 
-    // Enemy Soul runtime behavior:
-    //
-    // Gone Until Found:
-    //   * actor DID initialize
-    //   * invisible
-    //   * AI/update frozen
-    //   * no per-frame AT/AC/OC collider registration
-    //   * cannot damage Link
-    //   * cannot receive damage
-    //
-    // Invincible Until Found:
-    //   * visible
-    //   * normal AI/collision
-    //   * cannot receive damage
-    //
-    // Because ShouldActorUpdate runs every frame even for a frozen actor, the
-    // same initialized actor is restored immediately when its Soul arrives.
+    // Every missing Soul uses the same post-init runtime lock:
+    // initialized actors keep their original draw callbacks, but no AI,
+    // gameplay collision, hit registration, targetability or interactions.
+    // Obj_Mure/Fishing managers and scripted Poe intro controllers retain
+    // essential scene bookkeeping; render/collision gates still suppress them.
     COND_HOOK(ShouldActorUpdate, shouldRegister, [](void* actorRef, bool* should) {
         Actor* actor = static_cast<Actor*>(actorRef);
-
         if (actor == nullptr) return;
-        UpdateNpcSoulState(actor);
-        // The exit boy and adult Lost Woods Mido need blocking movement while
-        // hidden. Fishing separately gates its pond controller's owner model/dialogue.
-        if (actor->id != ACTOR_FISHING && MegaSoul_IsNpcSoulLocked(actor) &&
-            !MegaSoul_IsPathBlockingNpc(actor)) {
-            *should = false;
-            return;
-        }
+        UpdateSoulActorState(actor);
+        if (!IsMegaSoulLockedActor(actor)) return;
 
-        if (IsMegaEnemySoulGone(actor)) {
-            HideGoneEnemy(actor);
-            // The four lobby-introduction actors are cutscene controllers, not
-            // combat encounters. Keep them invisible, but let their timer/camera/
-            // switch sequence finish; freezing them can trap Link in the intro.
-            if (IsPoeSisterIntroActor(actor)) return;
-
-            // Enemy colliders are normally registered from the actor's update
-            // routine. Skipping update therefore removes AT/AC/OC interaction
-            // for the frame in addition to freezing all AI/movement.
-            *should = false;
-            return;
-        }
-
-        // The Soul may have been received while the actor was already loaded.
-        // Restore its original draw/targeting state before allowing updates.
-        RestoreGoneEnemy(actor);
-
-        if (IsMegaEnemySoulInvincible(actor)) {
-            actor->colChkInfo.damage = 0;
-            if (actor->colChkInfo.health == 0) {
-                actor->colChkInfo.health = 1;
-            }
-
-            // Persistent near-black grayscale taint while the required Soul is
-            // missing. Write the filter fields directly so this does not replay
-            // the Light Arrow hit sound every frame.
-            actor->colorFilterParams = static_cast<int16_t>(0x8000 | 2);
-            actor->colorFilterTimer = 2;
-        }
+        // Fishing_Draw owns the pond graphics. The fishing owner remains
+        // separately hidden, and the whole pond must not disappear.
+        // Forest Temple's Poe introduction controller must finish its scene
+        // timer/camera sequence to avoid leaving Link in a stuck cutscene.
+        if (actor->id == ACTOR_FISHING || IsPoeSisterIntroActor(actor)) return;
+        *should = false;
     });
 
-    // Barren-world actor gating. Object/NPC category Souls remain existential;
-    // Enemy Soul is intentionally handled above as visible-but-immortal.
+    // All actors run their original native init before they are locked. Do not
+    // reject children of Obj_Mure: the parent retains child pointers and can
+    // dereference freed actors if their initialization is cancelled. Enemy
+    // placement identity is still captured before native initialization.
     COND_HOOK(ShouldActorInit, shouldRegister, [](void* actorRef, bool* result) {
         Actor* actor = static_cast<Actor*>(actorRef);
-        if (actor == nullptr) {
-            return;
-        }
-
-        // Poe Sisters erase their color/sister bits during init. Capture their
-        // exact AP identity while those spawn params are still intact.
-        if (actor->id == ACTOR_EN_PO_SISTERS) {
+        if (actor != nullptr && actor->id == ACTOR_EN_PO_SISTERS) {
             AttachEnemyDefeatIdentity(actor);
-        }
-
-        // Enemy Souls are intentionally NOT rejected here.
-        // "Gone Until Found" must run the actor's init routine, then the
-        // OnActorInit/ShouldActorUpdate hooks hide and freeze it. This preserves
-        // actor-created switches, child actors, room bookkeeping and other
-        // puzzle setup while keeping the enemy absent from gameplay.
-
-        // Scrubs use existential Soul behavior: without Scrub Soul they do not
-        // exist in the scene at all. Unlike crates and rocks/boulders there is
-        // no hidden solid blocker for scrubs.
-        if (RAND_GET_OPTION(RSK_SHUFFLE_BUSINESS_SCRUB_SOUL) &&
-            !MegaHas(RAND_INF_BUSINESS_SCRUB_SOUL) && IsMegaScrubActor(actor->id)) {
-            *result = false;
-            return;
-        }
-
-        // Obj_Mure owns arrays of spawned fish/bug/butterfly/grass children.  Rejecting an
-        // individual child from ShouldActorInit leaves Obj_Mure holding a pointer to an actor
-        // whose initialization was cancelled; its group behaviour later dereferences that
-        // stale pointer (the 0.7.8 Zora's River crash).  Gate the group parent instead.
-        if (actor->id == ACTOR_OBJ_MURE) {
-            const s16 mureType = actor->params & 0x1F;
-            if (RAND_GET_OPTION(RSK_SHUFFLE_ANIMAL_SOUL) && (mureType == 2 || mureType == 3 || mureType == 4)) {
-                RandomizerInf groupSoul = RAND_INF_MAX;
-                if (RAND_GET_OPTION(RSK_SHUFFLE_ANIMAL_SOUL).Is(1)) {
-                    groupSoul = RAND_INF_ANIMAL_SOUL;
-                } else {
-                    groupSoul = (mureType == 2) ? RAND_INF_ANIMAL_SOUL_FISH :
-                                (mureType == 3) ? RAND_INF_ANIMAL_SOUL_BUG :
-                                                  RAND_INF_ANIMAL_SOUL_BUTTERFLY;
-                }
-                if (!MegaHas(RAND_INF_ANIMAL_SOUL) && !MegaHas(groupSoul)) {
-                    *result = false;
-                    return;
-                }
-            }
-            if (RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL) && !MegaHas(RAND_INF_GRASS_SOUL) && mureType == 0) {
-                *result = false;
-                return;
-            }
-        }
-
-        if (RAND_GET_OPTION(RSK_SHUFFLE_ANIMAL_SOUL) && IsMegaAnimalActor(actor->id) &&
-            !HasRequiredAnimalSoul(actor)) {
-            *result = false;
-            return;
-        }
-
-        if (RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL) && !MegaHas(RAND_INF_POT_SOUL) && IsMegaPotActor(actor->id)) {
-            *result = false;
-            return;
-        }
-
-        // Keep crates initialized so they reappear when Crate Soul arrives.
-        // Their runtime and collision gates make them invisible, non-solid and
-        // unusable until then, without losing the original check or actor.
-        // Soul semantics are existential: without Grass/Bush Soul, both grass
-        // and bush actors are absent from the scene.
-        if (RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL) && !MegaHas(RAND_INF_GRASS_SOUL) &&
-            (IsMegaGrassActor(actor->id) || IsMegaBushActor(actor))) {
-            *result = false;
-            return;
-        }
-
-        // Rock actors also remain initialized for live Soul acquisition.
-        // Small rocks have no collision while hidden; boulders stay solid.
-        // Both reject lifting/breaking until Rock / Boulder Soul is obtained.
-
-        if (RAND_GET_OPTION(RSK_SHUFFLE_TREE_SOUL) && !MegaHas(RAND_INF_TREE_SOUL) && IsMegaTreeActor(actor)) {
-            *result = false;
-            return;
-        }
-
-        if (RAND_GET_OPTION(RSK_SHUFFLE_BEEHIVE_SOUL) && !MegaHas(RAND_INF_BEEHIVE_SOUL) &&
-            IsMegaBeehiveActor(actor->id)) {
-            *result = false;
-            return;
-        }
-
-        // Skulltulas follow the same post-init runtime lock as enemies.  Do not
-        // cancel actor initialization here: En_Sw/En_Si can establish scene
-        // bookkeeping during init, and the OnActorInit/ShouldActorUpdate hooks
-        // immediately hide/freeze them for Gone Until Found (or taint them for
-        // Invincible Until Found).  This also makes already-loaded Skulltulas
-        // react correctly when AP settings/souls arrive after scene creation.
-
-        if (RAND_GET_OPTION(RSK_SHUFFLE_SIGN_SOUL) && !MegaHas(RAND_INF_SIGN_SOUL) && IsMegaSignActor(actor->id)) {
-            *result = false;
-            return;
         }
     });
 
@@ -1451,7 +1377,7 @@ static void RegisterMegaSouls() {
 
         // The moving exit boy can set attention flags during its update.
         // Suppress those again before the frame's targeting/interaction pass.
-        UpdateNpcSoulState(actor);
+        UpdateSoulActorState(actor);
 
         // Physical Enemy Defeat AP rewards get five seconds to behave normally.
         // If Link has not collected one by then, magnetize it to the player.
@@ -1495,7 +1421,7 @@ static void RegisterMegaSouls() {
                 actor->home.pos = actor->world.pos;
             }
         }
-        if (IsPoeSisterIntroActor(actor) && IsMegaEnemySoulGone(actor)) HideGoneEnemy(actor);
+        // Poe introduction controllers already have their draw suppressed by the soul predicate.
         const auto* identity = ObjectExtension::GetInstance().Get<EnemyDefeatIdentity>(actor);
         if (identity != nullptr && identity->deathObserved && !identity->defeatHandled) handleEnemyDeath(actor);
     });
@@ -1508,7 +1434,7 @@ static void RegisterMegaSouls() {
         if (actor == nullptr) {
             return;
         }
-        UpdateNpcSoulState(actor);
+        UpdateSoulActorState(actor);
 
         // Identity was captured in Actor_Spawn before actor-specific init could
         // mutate params/home/room. Never reconstruct it from post-init fields.
@@ -1516,16 +1442,15 @@ static void RegisterMegaSouls() {
         // Crucially this runs AFTER actor->init().  Any puzzle setup or child
         // actor spawning therefore happens before Gone Until Found makes the
         // enemy invisible/inert.
-        if (IsMegaEnemySoulGone(actor)) {
-            HideGoneEnemy(actor);
-        }
+        // All actor types are already locked by UpdateSoulActorState above.
     });
+
+    COND_HOOK(OnPlayDestroy, shouldRegister, []() { gSoulInteractionFlags.clear(); });
 
     // Prevent stale Actor* entries when leaving rooms/scenes.
     COND_HOOK(OnActorDestroy, shouldRegister, [](void* actorRef) {
         Actor* actor = static_cast<Actor*>(actorRef);
-        gNpcSoulInteractionFlags.erase(actor);
-        gGoneEnemyRuntimeStates.erase(actor);
+        gSoulInteractionFlags.erase(actor);
         const auto* enemy = ObjectExtension::GetInstance().Get<EnemyDefeatIdentity>(actor);
         if (enemy != nullptr && enemy->placementIndex >= 0 &&
             static_cast<size_t>(enemy->placementIndex) < kEnemyPlacementCount &&

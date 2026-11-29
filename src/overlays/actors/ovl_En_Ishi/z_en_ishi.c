@@ -365,8 +365,15 @@ void EnIshi_SetupWait(EnIshi* this) {
     this->actionFunc = EnIshi_Wait;
 }
 
-static s32 EnIshi_HasRockSoul(void) {
-    return !IS_RANDO || !Randomizer_GetSettingValue(RSK_SHUFFLE_ROCK_SOUL) ||
+static s32 EnIshi_HasRequiredSoul(s16 type) {
+    // Only the small, carryable rocks use Rock Soul. The large silver variant
+    // is a boulder and must unlock when Boulder Soul arrives, even mid-scene.
+    if (!IS_RANDO) return true;
+    if (type == ROCK_LARGE) {
+        return !Randomizer_GetSettingValue(RSK_SHUFFLE_BOULDER_SOUL) ||
+               Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL);
+    }
+    return !Randomizer_GetSettingValue(RSK_SHUFFLE_ROCK_SOUL) ||
            Flags_GetRandomizerInf(RAND_INF_ROCK_SOUL);
 }
 
@@ -377,7 +384,7 @@ void EnIshi_Wait(EnIshi* this, PlayState* play) {
 
     // Hidden regular rocks are non-solid. Large silver boulders retain their
     // object collision; neither form accepts hits or lifting before its Soul.
-    if (!EnIshi_HasRockSoul()) {
+    if (!EnIshi_HasRequiredSoul(type)) {
         this->collider.base.acFlags &= ~AC_HIT;
         if (type == ROCK_LARGE && this->actor.xzDistToPlayer < 400.0f) {
             Collider_UpdateCylinder(&this->actor, &this->collider);

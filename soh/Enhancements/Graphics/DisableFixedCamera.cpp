@@ -83,6 +83,24 @@ static void DisableFixedCamera_RestoreAllCameraData() {
     sCamDataBackups.clear();
 }
 
+// The ToT exterior is a pre-rendered 2D scene unless the 3D-render option is
+// enabled. A free camera in the 2D version can point away from the background
+// image, exposing incomplete geometry and making the path look impassable.
+// Keep its fixed camera in that mode, regardless of the global free-camera CVAR.
+static bool MustKeepTempleExteriorFixedCamera(const PlayState* play) {
+    if (play == nullptr || CVarGetInteger(CVAR_ENHANCEMENT("3DSceneRender"), 0) != 0) {
+        return false;
+    }
+    switch (play->sceneNum) {
+        case SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY:
+        case SCENE_TEMPLE_OF_TIME_EXTERIOR_NIGHT:
+        case SCENE_TEMPLE_OF_TIME_EXTERIOR_RUINS:
+            return true;
+        default:
+            return false;
+    }
+}
+
 // Helper to check if a camera type is a fixed camera
 static bool IsFixedCameraType(s16 type) {
     return type == CAM_SET_PREREND_FIXED || type == CAM_SET_PREREND_PIVOT || type == CAM_SET_PIVOT_FROM_SIDE ||
@@ -118,6 +136,11 @@ static void DisableFixedCamera_RestoreCameraData(CollisionHeader* colHeader) {
 }
 
 extern "C" void DisableFixedCamera_SetNormalCamera(PlayState* play) {
+    // Also guard direct calls: the normal camera is not suitable for a ToT
+    // exterior whose background is still a pre-rendered 2D image.
+    if (MustKeepTempleExteriorFixedCamera(play)) {
+        return;
+    }
     CollisionHeader* colHeader = BgCheck_GetCollisionHeader(&play->colCtx, BGCHECK_SCENE);
     if (colHeader != nullptr && colHeader->cameraDataList != nullptr && colHeader->cameraDataListLen > 0) {
         CamDataBackup& backup = sCamDataBackups[colHeader];
@@ -171,6 +194,16 @@ extern "C" void DisableFixedCamera_CheckCameraState(PlayState* play) {
     }
     // prevents normal cam from taking effect during open cutscene to avoid crash
     if (play->sceneNum == SCENE_LINKS_HOUSE && gSaveContext.cutsceneIndex == 0xFFF1) {
+        return;
+    }
+    // In the pre-rendered ToT exterior, do not replace the fixed camera.
+    // This is scene-specific: entering via the Temple door or via Market must
+    // keep using the original 2D camera when 3DSceneRender is disabled.
+    if (MustKeepTempleExteriorFixedCamera(play)) {
+        sSetNormalCam = play->sceneNum;
+        sIsCamApplied = false;
+        sCheckItemCamState = -1;
+        sStoreLastCamType = -1;
         return;
     }
     // Only compute player state if we're in a relevant scene

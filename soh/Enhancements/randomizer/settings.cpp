@@ -1069,7 +1069,10 @@ void Settings::CreateOptions() {
     OPT_U8(RSK_SHUFFLE_ANIMAL_SOUL, {"Off", "All Animals as 1", "Individual Animals"}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("ShuffleAnimalSoul"), WIDGET_CVAR_COMBOBOX, 0);
     OPT_BOOL(RSK_SHUFFLE_POT_SOUL, CVAR_RANDOMIZER_SETTING("ShufflePotSoul"));
     OPT_BOOL(RSK_SHUFFLE_CRATE_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleCrateSoul"));
-    OPT_BOOL(RSK_SHUFFLE_GRASS_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleGrassSoul"));
+    OPT_U8(RSK_SHUFFLE_GRASS_SOUL, {"Off", "One Soul", "Regions", "Sections"}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("ShuffleGrassSoul"), WIDGET_CVAR_COMBOBOX, 0, true, nullptr, IMFLAG_NONE);
+    OPT_U8(RSK_GRASS_SOUL_SECTION_COUNT, {NumOpts(1,50,1)}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("ShuffleSectionCount"), WIDGET_CVAR_SLIDER_INT, 5, true, nullptr, IMFLAG_NONE);
+    OPT_BOOL(RSK_SHUFFLE_BUSH_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleBushSoul"));
+    OPT_BOOL(RSK_SHUFFLE_BOULDER_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleBoulderSoul"));
     OPT_BOOL(RSK_SHUFFLE_ROCK_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleRockSoul"));
     OPT_BOOL(RSK_SHUFFLE_TREE_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleTreeSoul"));
     OPT_BOOL(RSK_SHUFFLE_BEEHIVE_SOUL, CVAR_RANDOMIZER_SETTING("ShuffleBeehiveSoul"));
@@ -2137,6 +2140,9 @@ void Settings::CreateOptions() {
                                                                                  &mOptions[RSK_SHUFFLE_POT_SOUL],
                                                                                  &mOptions[RSK_SHUFFLE_CRATE_SOUL],
                                                                                  &mOptions[RSK_SHUFFLE_GRASS_SOUL],
+                                                                                 &mOptions[RSK_GRASS_SOUL_SECTION_COUNT],
+                                                                                 &mOptions[RSK_SHUFFLE_BUSH_SOUL],
+                                                                                 &mOptions[RSK_SHUFFLE_BOULDER_SOUL],
                                                                                  &mOptions[RSK_SHUFFLE_ROCK_SOUL],
                                                                                  &mOptions[RSK_SHUFFLE_TREE_SOUL],
                                                                                  &mOptions[RSK_SHUFFLE_BEEHIVE_SOUL],
@@ -2360,6 +2366,9 @@ void Settings::CreateOptions() {
                                             &mOptions[RSK_SHUFFLE_POT_SOUL],
                                             &mOptions[RSK_SHUFFLE_CRATE_SOUL],
                                             &mOptions[RSK_SHUFFLE_GRASS_SOUL],
+                                                                                 &mOptions[RSK_GRASS_SOUL_SECTION_COUNT],
+                                                                                 &mOptions[RSK_SHUFFLE_BUSH_SOUL],
+                                                                                 &mOptions[RSK_SHUFFLE_BOULDER_SOUL],
                                             &mOptions[RSK_SHUFFLE_ROCK_SOUL],
                                             &mOptions[RSK_SHUFFLE_TREE_SOUL],
                                             &mOptions[RSK_SHUFFLE_BEEHIVE_SOUL],

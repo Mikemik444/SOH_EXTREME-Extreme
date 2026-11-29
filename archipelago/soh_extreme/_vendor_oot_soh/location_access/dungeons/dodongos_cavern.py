@@ -261,9 +261,22 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DODONGOS_CAVERN_STAIRS_UPPER, lambda bundle: is_adult(bundle)
          | (can_grab(bundle) & can_climb(bundle))
          | can_use(Items.HOOKSHOT, bundle)),
-        (Regions.DODONGOS_CAVERN_BOMB_ROOM_LOWER, lambda bundle: is_adult(bundle)
+        (Regions.DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, lambda bundle: is_adult(bundle)
          | (can_grab(bundle) & can_climb(bundle))
          | can_use(Items.HOOKSHOT, bundle)),
+    ])
+
+    # Dodongos Cavern Entrance Side Bridge
+    # This elevated bridge is not the blade/bomb room floor. Approaching
+    # from below requires the ladder (Climb); the bridge-side doorway can
+    # be reached from the Armos switch without using that ladder.
+    add_locations(Regions.DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, world, [
+        (Locations.DODONGOS_CAVERN_FIRST_BRIDGE_GRASS,
+         lambda bundle: can_collect_grass(bundle)),
+    ])
+    connect_regions(Regions.DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, world, [
+        (Regions.DODONGOS_CAVERN_BOMB_ROOM_LOWER, lambda bundle: True_()),
+        (Regions.DODONGOS_CAVERN_ARMOS_ROOM, lambda bundle: True_()),
     ])
 
     # Dodongos Cavern Bomb Room Lower
@@ -271,14 +284,15 @@ def set_region_rules(world: "SohWorld") -> None:
     add_locations(Regions.DODONGOS_CAVERN_BOMB_ROOM_LOWER, world, [
         (Locations.DODONGOS_CAVERN_BOMB_FLOWER_PLATFORM_CHEST, lambda bundle: True_()),
         (Locations.DODONGOS_CAVERN_BLADE_ROOM_HEART, lambda bundle: True_()),
-        (Locations.DODONGOS_CAVERN_FIRST_BRIDGE_GRASS,
-         lambda bundle: can_collect_grass(bundle)),
         (Locations.DODONGOS_CAVERN_BLADE_ROOM_GRASS,
          lambda bundle: can_collect_grass(bundle)),
     ])
     # Connections
     connect_regions(Regions.DODONGOS_CAVERN_BOMB_ROOM_LOWER, world, [
-        (Regions.DODONGOS_CAVERN_ARMOS_ROOM, lambda bundle: True_()),
+        # Going up from the blade room floor to the bridge requires climbing
+        # its ladder. This does not restrict the downward route into the room.
+        (Regions.DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE,
+         lambda bundle: can_climb(bundle)),
         (Regions.DODONGOS_CAVERN_2F_SIDE_ROOM, lambda bundle: can_break_mud_walls(bundle) | (
             can_do_trick(Tricks.DC_SCRUB_ROOM, bundle) & has_item(Items.GORONS_BRACELET, bundle))),
         (Regions.DODONGOS_CAVERN_FIRST_SLINGSHOT_ROOM,

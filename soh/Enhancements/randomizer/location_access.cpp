@@ -283,11 +283,11 @@ static bool MegaSoulAllowsLocation(RandomizerCheck rc) {
             // Grass/Bush Soul is the shared existence gate. A grass check can be
             // collected either by lifting it with Grab OR by destroying it with a
             // normal shrub-breaking method (sword, boomerang, bombs, etc.).
-            return logic->CanPickUpGrass() || logic->CanCutShrubs();
+            return MegaSoul_CanUseGrassCheck(loc->GetRandomizerCheck()) && (logic->CanPickUpGrass() || logic->CanCutShrubs());
         case RCTYPE_BUSH:
             // En_Wood02 bushes yield on movement/contact; En_Kusa grass above
             // still needs a real cut/break/lift method. Soul is existence only.
-            return !ctx->GetOption(RSK_SHUFFLE_GRASS_SOUL) || logic->HasItem(RG_GRASS_SOUL);
+            return MegaSoul_CanUseBush();
         case RCTYPE_ROCK:
             return logic->CanBreakRocks();
         case RCTYPE_BOULDER:
@@ -296,7 +296,7 @@ static bool MegaSoulAllowsLocation(RandomizerCheck rc) {
             // route rule (Hammer, strength + Grab, explosives, event, etc.).
             // A generic explosives/Grab AND here incorrectly blocked a bronze
             // boulder even with a usable Hammer and its soul.
-            return !ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL);
+            return !ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || MegaSoul_CanUseBoulder();
         case RCTYPE_TREE:
         case RCTYPE_NLTREE:
             return logic->CanBonkTrees();

@@ -66,7 +66,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.GORON_CITY, lambda bundle: True_()),
         # This AP edge contracts Trail -> Rockfall -> Summit. Preserve BOTH
         # obstacles: removing/bypassing the rocks, then the climb and rockfall.
-        # Bombchus are a method, never a substitute for Rock / Boulder Soul.
+        # Bombchus are a method, never a substitute for Boulder Soul.
         (Regions.DEATH_MOUNTAIN_SUMMIT, lambda bundle:
             can_climb(bundle)
             & (can_break_rocks(bundle) | (is_adult(bundle) & (

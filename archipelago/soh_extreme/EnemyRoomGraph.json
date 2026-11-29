@@ -8812,7 +8812,7 @@
       {
         "target": "RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD",
         "region": "RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F",
-        "condition": "(logic->HasExplosives() && (!ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) || logic->HasItem(RG_ROCK_SOUL))) || (ctx->GetOption(RSK_SUNLIGHT_ARROWS) && logic->CanUse(RG_LIGHT_ARROWS))",
+        "condition": "(logic->HasExplosives() && (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->HasItem(RG_BOULDER_SOUL))) || (ctx->GetOption(RSK_SUNLIGHT_ARROWS) && logic->CanUse(RG_LIGHT_ARROWS))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\spirit_temple.cpp",
         "line": 148
       }

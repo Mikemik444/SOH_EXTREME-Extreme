@@ -389,8 +389,8 @@ def _source_rule(world, row):
     # A shuffled destination never inherits a requirement from its former
     # overworld entrance, and leaving a grotto/fountain remains free.
     if (row['id'] in BOULDER_BLOCKED_ENDPOINTS
-            and world.options.shuffle_rock_boulder_soul.value):
-        extras.append(Has("Rock / Boulder Soul").resolve(world))
+            and world.options.shuffle_boulder_soul.value):
+        extras.append(Has("Boulder Soul").resolve(world))
     if row['door'] >= 0 and world.options.shuffle_dungeon_doors.value:
         # A new arrival can approach either side of an unopened physical lock.
         # Vanilla cumulative counts and free reverse edges assume a particular
@@ -986,6 +986,41 @@ def _physical_start_is_connected(world, inventory, age=None):
     return _reachable_as_age(world, state, world.get_region(str(Regions.HYRULE_FIELD)), age)
 
 
+def _restore_tracker_spawn_landings(world, mapping):
+    """Reconnect the actual physical starting room for Universal Tracker.
+
+    A saved slot's spawn may land directly inside a shuffled grotto, house or
+    dungeon room. The normal routed edge carries all the source/arrival rules,
+    but UT's reconstructed graph must also model the spawn's *arrival*: Link is
+    already standing in that destination and does not need to open its ordinary
+    outside entrance first. Only the two saved spawn endpoints get this extra
+    path, from their age-gated Child/Adult Spawn regions. Do not add a route
+    from Menu or from the original overworld entrance, which would expose checks
+    to the wrong age or allow unrelated one-way travel.
+
+    The slot map is authoritative. Never infer a spawn from the currently
+    displayed native scene, since the physical scene is shared by grotto types.
+    """
+    if not world.using_ut:
+        return
+    for row in CATALOG:
+        if row['category'] not in ('child_spawn', 'adult_spawn'):
+            continue
+        destination_id = mapping.get(row['id'])
+        if destination_id is None:
+            continue
+        destination = ENDPOINTS[destination_id]
+        source_region = world.get_region(region_name(row['source']))
+        landing_region = world.get_region(region_name(destination['target']))
+        name = 'EXTREME UT Physical Spawn ' + str(row['id'])
+        if any(edge.name == name for edge in source_region.exits):
+            continue
+        edge = source_region.create_exit(name)
+        # The root -> age spawn edge already enforces Child/Adult. No equipment,
+        # Soul, song, or grotto-opening condition is required merely to arrive.
+        edge.connect(landing_region)
+
+
 def connect(world):
     if not enabled(world):
         world._er_mapping = {}; return
@@ -1153,6 +1188,7 @@ def connect(world):
             raise OptionError('Unsupported dungeon entrance pool policy')
         mapping = {int(k): v for k, v in saved.get('connections', {}).items() if int(k) in {e['id'] for e in rows}}
         validate_mapping(world, mapping, legacy_dungeon_pools=pool_revision == 0); apply(mapping, update_labels=True)
+        _restore_tracker_spawn_landings(world, mapping)
         assert_installed_topology()
         if world._er_mapping != {int(k): v for k, v in saved['connections'].items()}:
             raise OptionError('Entrance mapping blue-warp return data differs from this world')

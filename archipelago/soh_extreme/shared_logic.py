@@ -109,7 +109,7 @@ ALWAYS_IMPORTANT: Set[str] = {
 
 SOUL_ITEMS: Set[str] = {
     "Enemy Soul", "NPC Soul", "Animal Soul", "Pot Soul", "Crate Soul",
-    "Grass / Bush Soul", "Rock / Boulder Soul", "Tree Soul", "Beehive Soul",
+    "Grass Soul", "Bush Soul", "Rock Soul", "Boulder Soul", "Tree Soul", "Beehive Soul",
     "Scrub Soul", "Sign Soul", "Icicle Soul", "Red Ice Soul",
 }
 
@@ -135,7 +135,8 @@ def is_song_note(item_name: str) -> bool:
 
 
 def is_soul(item_name: str) -> bool:
-    return item_name in SOUL_ITEMS or item_name.endswith(" Soul")
+    return (item_name in SOUL_ITEMS or item_name.endswith(" Soul")
+            or item_name.startswith("Grass Soul Section ") or item_name.startswith("Grass Soul "))
 
 
 def is_important_item(item_name: str, settings: Optional[Mapping[str, object]] = None) -> bool:

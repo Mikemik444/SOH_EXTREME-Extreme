@@ -187,6 +187,10 @@ constexpr int64_t AP_ITEM_POT_SOUL = 9500009;
 constexpr int64_t AP_ITEM_CRATE_SOUL = 9500010;
 constexpr int64_t AP_ITEM_GRASS_SOUL = 9500011;
 constexpr int64_t AP_ITEM_ROCK_SOUL = 9500012;
+constexpr int64_t AP_ITEM_BUSH_SOUL = 9500450;
+constexpr int64_t AP_ITEM_BOULDER_SOUL = 9500451;
+constexpr int64_t AP_ITEM_GRASS_REGION_BASE = 9501000;
+constexpr int64_t AP_ITEM_GRASS_SECTION_BASE = 9502000;
 constexpr int64_t AP_ITEM_TREE_SOUL = 9500013;
 constexpr int64_t AP_ITEM_BEEHIVE_SOUL = 9500014;
 constexpr int64_t AP_ITEM_SIGN_SOUL = 9500015;
@@ -475,6 +479,11 @@ static std::string BuildApSongNotePickupDescription(int64_t itemId) {
 }
 
 static std::string GetApItemDisplayName(int64_t itemId) {
+    static constexpr const char* kRegionNames[] = {"Bottom of the Well", "Death Mountain Crater", "Death Mountain Trail", "Deku Tree", "Dodongo's Cavern", "Graveyard", "Hyrule Castle", "Hyrule Field", "Jabu-Jabu's Belly", "Kakariko Village", "Kokiri Forest", "Lake Hylia", "Lost Woods", "Market", "Zora's River"};
+    if (itemId >= AP_ITEM_GRASS_REGION_BASE && itemId < AP_ITEM_GRASS_REGION_BASE + 15)
+        return "Grass Soul " + std::string(kRegionNames[itemId - AP_ITEM_GRASS_REGION_BASE]);
+    if (itemId >= AP_ITEM_GRASS_SECTION_BASE && itemId < AP_ITEM_GRASS_SECTION_BASE + 344)
+        return "Grass Soul Section " + std::to_string(itemId - AP_ITEM_GRASS_SECTION_BASE + 1);
     switch (itemId) {
         case AP_ITEM_ROLL: return "Roll";
         case AP_ITEM_GRAB: return "Grab / Power Bracelet";
@@ -487,8 +496,10 @@ static std::string GetApItemDisplayName(int64_t itemId) {
         case AP_ITEM_ANIMAL_SOUL: return "Animal Soul";
         case AP_ITEM_POT_SOUL: return "Pot Soul";
         case AP_ITEM_CRATE_SOUL: return "Crate Soul";
-        case AP_ITEM_GRASS_SOUL: return "Grass / Bush Soul";
-        case AP_ITEM_ROCK_SOUL: return "Rock / Boulder Soul";
+        case AP_ITEM_GRASS_SOUL: return "Grass Soul";
+        case AP_ITEM_BUSH_SOUL: return "Bush Soul";
+        case AP_ITEM_BOULDER_SOUL: return "Boulder Soul";
+        case AP_ITEM_ROCK_SOUL: return "Rock Soul";
         case AP_ITEM_TREE_SOUL: return "Tree Soul";
         case AP_ITEM_BEEHIVE_SOUL: return "Beehive Soul";
         case AP_ITEM_SIGN_SOUL: return "Sign Soul";
@@ -1622,16 +1633,6 @@ void ArchipelagoClient::MarkItemApplied(uint64_t sequence) {
     CVarSetInteger(GetReceivedCountCVar().c_str(), static_cast<int>(appliedItemCount));
     SPDLOG_INFO("[Archipelago] Committed receive #{}; removed from queue only after grant; current save receive count is now {}", sequence, appliedItemCount);
 
-    // Persist the two rare permanent cross-age unlocks, and their AP receipt
-    // cursor, before death/reload; do not autosave for every AP item.
-    if (currentSaveIsArchipelago &&
-        (appliedItemId == AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT ||
-         appliedItemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||
-         appliedItemId == AP_ITEM_ADULT_CAN_USE_CHILD_ITEMS)) {
-        Save_SaveFile();
-        SPDLOG_INFO("[Archipelago] Saved Cross-Age Equipment receive #{}", sequence);
-    }
-
     // Do NOT queue a full Save_SaveFile() for every AP item. SaveManager writes
     // asynchronously and Reset/Exit waits for its thread pool. A received-item burst
     // (especially a brand-new local AP file reconstructing server history) used to
@@ -1667,7 +1668,23 @@ void ArchipelagoClient::MarkItemApplied(uint64_t sequence) {
 }
 
 
+static bool IsNewCategorizedSoulReceipt(int64_t apItemId) {
+    return apItemId == AP_ITEM_BUSH_SOUL || apItemId == AP_ITEM_BOULDER_SOUL ||
+           (apItemId >= AP_ITEM_GRASS_REGION_BASE && apItemId < AP_ITEM_GRASS_REGION_BASE + 15) ||
+           (apItemId >= AP_ITEM_GRASS_SECTION_BASE && apItemId < AP_ITEM_GRASS_SECTION_BASE + 344);
+}
+
 static bool ApplyExtremePersistentApItem(int64_t apItemId) {
+    // AP names and native bits share the generated GrassSoulCatalog ordering.
+    // Legacy receipt IDs remain unchanged and grouped receipts use new ranges.
+    if (apItemId >= AP_ITEM_GRASS_REGION_BASE && apItemId < AP_ITEM_GRASS_REGION_BASE + 15) {
+        Flags_SetRandomizerInf(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_REGION_0 + apItemId - AP_ITEM_GRASS_REGION_BASE));
+        return true;
+    }
+    if (apItemId >= AP_ITEM_GRASS_SECTION_BASE && apItemId < AP_ITEM_GRASS_SECTION_BASE + 344) {
+        Flags_SetRandomizerInf(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_SECTION_0 + apItemId - AP_ITEM_GRASS_SECTION_BASE));
+        return true;
+    }
     switch (apItemId) {
         case AP_ITEM_ROLL: Flags_SetRandomizerInf(RAND_INF_HAS_ROLL); return true;
         case AP_ITEM_GRAB: Flags_SetRandomizerInf(RAND_INF_CAN_GRAB); return true;
@@ -1761,6 +1778,8 @@ static bool ApplyExtremePersistentApItem(int64_t apItemId) {
         case AP_ITEM_POT_SOUL: Flags_SetRandomizerInf(RAND_INF_POT_SOUL); return true;
         case AP_ITEM_CRATE_SOUL: Flags_SetRandomizerInf(RAND_INF_CRATE_SOUL); return true;
         case AP_ITEM_GRASS_SOUL: Flags_SetRandomizerInf(RAND_INF_GRASS_SOUL); return true;
+        case AP_ITEM_BUSH_SOUL: Flags_SetRandomizerInf(RAND_INF_BUSH_SOUL); return true;
+        case AP_ITEM_BOULDER_SOUL: Flags_SetRandomizerInf(RAND_INF_BOULDER_SOUL); return true;
         case AP_ITEM_ROCK_SOUL: Flags_SetRandomizerInf(RAND_INF_ROCK_SOUL); return true;
         case AP_ITEM_TREE_SOUL: Flags_SetRandomizerInf(RAND_INF_TREE_SOUL); return true;
         case AP_ITEM_BEEHIVE_SOUL: Flags_SetRandomizerInf(RAND_INF_BEEHIVE_SOUL); return true;
@@ -1943,6 +1962,8 @@ int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
         return static_cast<int32_t>(randoGet);
     }
 
+    if (IsNewCategorizedSoulReceipt(itemId))
+        return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
     switch (itemId) {
         case AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS:
         case AP_ITEM_ADULT_CAN_USE_CHILD_ITEMS:
@@ -2367,8 +2388,8 @@ void ArchipelagoClient::ApplySlotSettings() {
         CVarSetInteger(fallbackCVar.c_str(), value);
     }
 
-    SPDLOG_INFO("[Archipelago] Scene transition checks mode: {} (catalog {})",
-                CVarGetInteger(CVAR_RANDOMIZER_SETTING("SceneTransitionChecks"), 0),
+    SPDLOG_INFO("[Archipelago] Scene transition checks: {} (catalog {})",
+                CVarGetInteger(CVAR_RANDOMIZER_SETTING("SceneTransitionChecks"), 0) != 0,
                 CVarGetInteger(CVAR_RANDOMIZER_SETTING("SceneTransitionCatalogVersion"), 0));
 
     // Callbacks may change visibility/availability, then copy the now-correct native
@@ -3284,6 +3305,18 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
 
     const bool historicalNewSaveReplay =
         gNewSaveReplayTargetCount != 0 && sequence < gNewSaveReplayTargetCount;
+
+    // New soul receipts are saved directly to native randomizer flags, like the
+    // existing ability flags. They must not fall into the unknown-item branch.
+    if (IsNewCategorizedSoulReceipt(itemId)) {
+        if (!ApplyExtremePersistentApItem(itemId)) return false;
+        if (!historicalNewSaveReplay) {
+            Notification::Emit({ .prefix = "Archipelago", .message = "received",
+                                 .suffix = GetApItemDisplayName(itemId), .remainingTime = 4.0f });
+            CheckTracker::RecalculateAvailableChecks();
+        }
+        return true;
+    }
 
     if (itemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||
         itemId == AP_ITEM_ADULT_CAN_USE_CHILD_ITEMS) {
@@ -4512,6 +4545,118 @@ static int64_t Archipelago_ResolveNpcSpeechLocation(const Actor* actor, int16_t 
 }
 
 
+// Show a speech-check glow only when this specific NPC can be spoken to.
+// The named catalogue has the authoritative per-placement language. Older
+// reward-based speech checks do not, so use the same actor-language mapping
+// enforced by RegisterShuffleSpeak() for those fallback checks.
+static int Archipelago_NpcSpeechGlowLanguage(const Actor* actor) {
+    if (actor == nullptr) return -1;
+    if (gPlayState != nullptr) {
+        const auto* identity = SohExtreme::ResolveNpcSpeechIdentity(
+            actor->id, gPlayState->sceneNum, actor->params, actor->room, LINK_IS_ADULT,
+            static_cast<int>(actor->home.pos.x), static_cast<int>(actor->home.pos.y),
+            static_cast<int>(actor->home.pos.z));
+        if (identity != nullptr) return identity->language;
+    }
+
+    // Languages: Deku=0, Gerudo=1, Goron=2, Hylian=3, Kokiri=4, Zora=5.
+    // The alternate grotto-scrub identity resolves to Deku as well.
+    switch (actor->id) {
+        case ACTOR_EN_DNS:
+        case ACTOR_EN_DNT_JIJI:
+        case ACTOR_EN_HINTNUTS:
+        case ACTOR_EN_KAKASI:
+        case ACTOR_EN_KAKASI2:
+        case ACTOR_EN_KAKASI3:
+        case ACTOR_OBJ_DEKUJR:
+            return 0;
+        case ACTOR_EN_GE1:
+        case ACTOR_EN_GE3:
+        case ACTOR_EN_NB:
+            return 1;
+        case ACTOR_EN_GO:
+        case ACTOR_EN_GO2:
+        case ACTOR_EN_GM:
+        case ACTOR_EN_DU:
+            return 2;
+        case ACTOR_EN_KO:
+        case ACTOR_EN_SA:
+        case ACTOR_EN_MD:
+        case ACTOR_EN_SKJ:
+            return 4;
+        case ACTOR_EN_DIVING_GAME:
+        case ACTOR_EN_KZ:
+        case ACTOR_EN_RU1:
+        case ACTOR_EN_RU2:
+        case ACTOR_EN_ZO:
+            return 5;
+        case ACTOR_EN_OSSAN:
+            switch (actor->params) {
+                case OSSAN_TYPE_KOKIRI: return 4;
+                case OSSAN_TYPE_GORON: return 2;
+                case OSSAN_TYPE_ZORA: return 5;
+                case OSSAN_TYPE_KAKARIKO_POTION:
+                case OSSAN_TYPE_BOMBCHUS:
+                case OSSAN_TYPE_MARKET_POTION:
+                case OSSAN_TYPE_BAZAAR:
+                case OSSAN_TYPE_ADULT:
+                case OSSAN_TYPE_TALON:
+                case OSSAN_TYPE_INGO:
+                case OSSAN_TYPE_MASK:
+                    return 3;
+                default: return -1;
+            }
+        case ACTOR_EN_ANI:
+        case ACTOR_EN_BOM_BOWL_MAN:
+        case ACTOR_EN_CS:
+        case ACTOR_EN_DAIKU:
+        case ACTOR_EN_DAIKU_KAKARIKO:
+        case ACTOR_EN_DS:
+        case ACTOR_EN_FU:
+        case ACTOR_EN_GB:
+        case ACTOR_EN_GIRLA:
+        case ACTOR_EN_GUEST:
+        case ACTOR_EN_HEISHI1:
+        case ACTOR_EN_HEISHI2:
+        case ACTOR_EN_HEISHI3:
+        case ACTOR_EN_HEISHI4:
+        case ACTOR_EN_HS:
+        case ACTOR_EN_HS2:
+        case ACTOR_EN_HY:
+        case ACTOR_EN_IN:
+        case ACTOR_EN_JS:
+        case ACTOR_EN_MA1:
+        case ACTOR_EN_MA2:
+        case ACTOR_EN_MA3:
+        case ACTOR_EN_MK:
+        case ACTOR_EN_MM:
+        case ACTOR_EN_MM2:
+        case ACTOR_EN_MS:
+        case ACTOR_EN_MU:
+        case ACTOR_EN_NIW_GIRL:
+        case ACTOR_EN_NIW_LADY:
+        case ACTOR_EN_SSH:
+        case ACTOR_EN_STH:
+        case ACTOR_EN_SYATEKI_MAN:
+        case ACTOR_EN_TA:
+        case ACTOR_EN_TAKARA_MAN:
+        case ACTOR_EN_TG:
+        case ACTOR_EN_TK:
+        case ACTOR_EN_PO_RELAY:
+        case ACTOR_EN_TORYO:
+        case ACTOR_EN_XC:
+        case ACTOR_EN_ZL1:
+        case ACTOR_EN_ZL2:
+        case ACTOR_EN_ZL3:
+        case ACTOR_EN_ZL4:
+        case ACTOR_FISHING:
+        case ACTOR_EN_OWL:
+            return 3;
+        default:
+            return -1;
+    }
+}
+
 bool ArchipelagoClient::ShouldHighlightNpcSpeech(const Actor* actor) const {
     if (!IsGameplaySessionActive() || gPlayState == nullptr || actor == nullptr ||
         actor->init != nullptr || actor->draw == nullptr || actor->update == nullptr ||
@@ -4519,6 +4664,14 @@ bool ArchipelagoClient::ShouldHighlightNpcSpeech(const Actor* actor) const {
         !CVarGetInteger(CVAR_RANDOMIZER_SETTING("NpcSpeechSanity"), 0)) return false;
     if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && !Flags_GetRandomizerInf(RAND_INF_NPC_SOUL) &&
         !MegaSoul_IsPathBlockingNpc(actor)) return false;
+
+    // No glow while the current NPC's language is unavailable. Unknown legacy
+    // identities fail closed when Speak is shuffled; never advertise a check
+    // whose required language cannot be verified. Speak off remains unchanged.
+    if (RAND_GET_OPTION(RSK_SHUFFLE_SPEAK)) {
+        const int language = Archipelago_NpcSpeechGlowLanguage(actor);
+        if (language < 0 || !Archipelago_HasNpcLanguage(language)) return false;
+    }
 
     // The same immutable character identity as the first-talk hooks, including
     // moving NPCs, age variants, shopkeepers and the exact grotto scrub.
@@ -4665,9 +4818,9 @@ bool ArchipelagoClient::ReportNpcSpeechLocation(int64_t speechLocation) {
     return true;
 }
 
-// Physical crossing IDs from SceneTransitionData.inc are always age-independent.
-// Resolve the server identity only when reporting/probing the active manifest;
-// never change the native crossing catalog used by ER or the door journal.
+// Physical crossings always use their original age-independent catalogue ID.
+// The APWorld's age-dependent mode publishes separate Child/Adult location IDs;
+// resolve the server ID only when probing/reporting, never in the route journal.
 static int64_t Archipelago_TransitionLocationForAge(int64_t original, bool child) {
     if (!original) return 0;
     if (CVarGetInteger(CVAR_RANDOMIZER_SETTING("SceneTransitionChecks"), 0) == 2) {
@@ -4684,7 +4837,7 @@ void ArchipelagoClient::ReportTransition(int64_t location) {
     if (!location || !HasSceneTransitionChecks() || !IsGameplaySessionActive()) return;
     const int64_t resolved = Archipelago_TransitionLocationForAge(location, LINK_IS_CHILD);
     if (!IsLocationActive(resolved) || IsLocationSubmitted(resolved)) return;
-    // The durable outbox deduplicates cross-scene sends and retries on reconnect.
+    // The saved outbox handles deduplication and reconnect retry.
     SendLocation(resolved, true);
     if (IsLocationSubmitted(resolved)) CheckTracker::RecalculateAvailableChecks();
 }
@@ -4761,13 +4914,9 @@ void ArchipelagoClient::AdvanceDoorTransition() {
     if (gPlayState->transitionTrigger==TRANS_TRIGGER_OFF) gCrossingJournal.CancelPendingWarpSong();
     const Player* player=GET_PLAYER(gPlayState);
     if (!player) return;
-    const int64_t completedDoor = gCrossingJournal.AdvanceDoor(
-        gPlayState->sceneNum, gPlayState->roomCtx.curRoom.num,
-        player->actor.world.pos.x, player->actor.world.pos.z,
-        gSaveContext.health > 0 && gPlayState->gameOverCtx.state == GAMEOVER_INACTIVE);
-    if (completedDoor > 0) SohExtreme::EntranceRuntime::DiscoverCrossingLocation(completedDoor);
-    ReportTransition(completedDoor);
-    SohExtreme::EntranceRuntime::FlushDiscoveredEndpoints();
+    ReportTransition(gCrossingJournal.AdvanceDoor(gPlayState->sceneNum,gPlayState->roomCtx.curRoom.num,
+        player->actor.world.pos.x,player->actor.world.pos.z,
+        gSaveContext.health>0 && gPlayState->gameOverCtx.state==GAMEOVER_INACTIVE));
 }
 
 void ArchipelagoClient::SendLocation(int64_t locationId, bool notifyRemote) {
@@ -4812,7 +4961,6 @@ void ArchipelagoClient::RegisterHooks() {
         ArchipelagoClient::GetInstance().Update();
     });
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>([]() {
-        SohExtreme::EntranceRuntime::FlushDiscoveredEndpoints();
         ArchipelagoClient::GetInstance().AdvanceDoorTransition();
         ArchipelagoClient::GetInstance().ReofferPendingPresentation();
     });

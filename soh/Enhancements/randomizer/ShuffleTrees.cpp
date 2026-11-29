@@ -2,6 +2,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "static_data.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
 #include "item_category_adj.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
@@ -38,8 +39,47 @@ static Gfx* D_80B3BF70[] = {
 
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 
+// A bush keeps its physical check identity until the item is actually
+// collected. The separate marker prevents repeat drops while the pickup is
+// waiting on the ground; clearing the check identity made bushes stop showing
+// their unchecked state prematurely.
+struct BushRandomizerDropPending {};
+static ObjectExtension::Register<BushRandomizerDropPending> bushDropPendingRegistration;
+
+extern "C" bool EnWood02_RandomizerBushNeedsGlow(const Actor* actor) {
+    if (actor == nullptr || actor->id != ACTOR_EN_WOOD02 || !IS_RANDO ||
+        !Rando::Context::GetInstance()->GetOption(RSK_SHUFFLE_BUSHES).Get()) {
+        return false;
+    }
+    const s16 type = actor->params & 0xFF;
+    if (type <= WOOD_TREE_KAKARIKO_ADULT || type > WOOD_BUSH_BLACK_LARGE_SPAWNED) {
+        return false;
+    }
+    const auto* identity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
+    if (identity == nullptr || identity->randomizerCheck == RC_UNKNOWN_CHECK ||
+        identity->randomizerCheck == RC_MAX || identity->randomizerInf == RAND_INF_MAX ||
+        Flags_GetRandomizerInf(identity->randomizerInf)) {
+        return false;
+    }
+    // When connected to AP, a server-confirmed check is complete even if its
+    // native randomizer flag has not yet been synchronized on this frame.
+    if (Archipelago_IsCurrentSaveFile()) {
+        const int64_t location = ArchipelagoClient::GetInstance().GetApLocationForCheck(
+            identity->randomizerCheck);
+        if (location <= 0 || !Archipelago_IsLocationActive(location) ||
+            Archipelago_IsLocationSubmitted(location)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
 uint8_t EnWood02_RandomizerHoldsItem(EnWood02* treeActor, PlayState* play) {
     // Don't pull randomized item if tree isn't randomized or is already checked
+    if (ObjectExtension::GetInstance().Has<BushRandomizerDropPending>(&treeActor->actor)) {
+        return false;
+    }
     const auto treeIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(&treeActor->actor);
     return treeIdentity != nullptr && treeIdentity->randomizerCheck != RC_UNKNOWN_CHECK &&
            treeIdentity->randomizerInf != RAND_INF_MAX && !Flags_GetRandomizerInf(treeIdentity->randomizerInf);
@@ -223,7 +263,10 @@ void RegisterShuffleTrees() {
             item00->itemEntry =
                 Rando::Context::GetInstance()->GetFinalGIEntry(treeIdentity->randomizerCheck, true, GI_NONE);
             item00->actor.draw = (ActorFunc)EnItem00_DrawRandomizedItem;
-            treeIdentity->randomizerCheck = RC_UNKNOWN_CHECK;
+            // The check is not collected merely because its drop spawned.
+            // Keep the identity for the glow until the pickup sets the flag.
+            ObjectExtension::GetInstance().Set<BushRandomizerDropPending>(
+                &treeActor->actor, BushRandomizerDropPending{});
             treeActor->unk_14C = -0x15;
         }
     });

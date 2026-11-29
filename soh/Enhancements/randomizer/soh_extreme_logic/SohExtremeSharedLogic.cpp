@@ -117,10 +117,11 @@ bool CheckReachable(const CheckDef& check, const ItemSet& items, const SettingMa
 
 bool IsSoulItem(const std::string& itemName) {
     static const std::set<std::string> souls = {
-        "Enemy Soul", "NPC Soul", "Animal Soul", "Pot Soul", "Crate Soul", "Grass / Bush Soul",
-        "Rock / Boulder Soul", "Tree Soul", "Beehive Soul", "Scrub Soul", "Sign Soul", "Icicle Soul", "Red Ice Soul",
+        "Enemy Soul", "NPC Soul", "Animal Soul", "Pot Soul", "Crate Soul", "Grass Soul", "Bush Soul",
+        "Rock Soul", "Boulder Soul", "Tree Soul", "Beehive Soul", "Scrub Soul", "Sign Soul", "Icicle Soul", "Red Ice Soul",
     };
-    return souls.count(itemName) != 0 || EndsWith(itemName, " Soul");
+    return souls.count(itemName) != 0 || EndsWith(itemName, " Soul") ||
+           StartsWith(itemName, "Grass Soul Section ") || StartsWith(itemName, "Grass Soul ");
 }
 
 bool IsSongNoteItem(const std::string& itemName) {
@@ -145,7 +146,7 @@ const std::vector<std::string>& ImportantItemNames() {
         "Progressive Sword", "Progressive Shield", "Progressive Strength", "Progressive Scale", "Progressive Wallet",
         "Progressive Hookshot", "Iron Boots", "Hover Boots", "Lens of Truth", "Goron Tunic", "Zora Tunic",
         "Shovel", "Flow of Time", "Open Chest", "Speak", "Roll", "Grab / Power Bracelet", "Crawl", "Climb",
-        "Enemy Soul", "NPC Soul", "Animal Soul", "Pot Soul", "Crate Soul", "Grass / Bush Soul", "Rock / Boulder Soul",
+        "Enemy Soul", "NPC Soul", "Animal Soul", "Pot Soul", "Crate Soul", "Grass Soul", "Bush Soul", "Rock Soul", "Boulder Soul",
         "Tree Soul", "Beehive Soul", "Scrub Soul", "Sign Soul", "Icicle Soul", "Red Ice Soul",
     };
     return items;

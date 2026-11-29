@@ -193,8 +193,9 @@ void EnKusa_RandomizerInit(void* actorRef) {
 
 void RegisterShuffleGrass() {
     bool shouldRegister = IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_GRASS);
+    bool shouldIdentify = IS_RANDO && (shouldRegister || RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Get());
 
-    COND_ID_HOOK(OnActorInit, ACTOR_EN_KUSA, shouldRegister, EnKusa_RandomizerInit);
+    COND_ID_HOOK(OnActorInit, ACTOR_EN_KUSA, shouldIdentify, EnKusa_RandomizerInit);
 
     COND_VB_SHOULD(VB_GRASS_SETUP_DRAW, shouldRegister, {
         EnKusa* grassActor = va_arg(args, EnKusa*);

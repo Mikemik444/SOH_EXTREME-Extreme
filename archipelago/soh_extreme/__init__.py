@@ -1,6 +1,5 @@
 from typing import ClassVar, Any, Callable
 from collections import deque, Counter
-from functools import lru_cache
 import pkgutil
 import json
 import dataclasses
@@ -48,6 +47,8 @@ from .Options import SohExtremeOptions, extreme_option_groups
 from .SongNotes import SONG_NOTE_LAYOUT, selected_song_names, song_note_mask
 from .ForkLocations import FORK_LOCATIONS, FORK_LOCATION_NAME_TO_ID, RETIRED_FORK_LOCATION_IDS
 from .PhysicalChestTypes import CHEST_TYPES_BY_AP_ID
+from .GrassSoulCatalog import (GRASS_AREAS, GRASS_RECEIPTS, GRASS_BY_AP_ID,
+    GRASS_REGION_ID_BASE, GRASS_SECTION_ID_BASE, active_soul_items, soul_for_grass_location)
 from .EnemyDropLocations import ENEMY_DROP_LOCATIONS, ENEMY_DROP_LOCATION_NAME_TO_ID, ENEMY_UNUSED_OBJECT_IDS
 from .NativeRegionMap import FORK_NATIVE_REGIONS
 from .SpeechLocations import SPEECH_LOCATIONS, SPEECH_LOCATION_NAME_TO_ID
@@ -55,7 +56,7 @@ from . import NpcSpeech, SceneTransitions, EntranceRandomizer, EntranceSpoiler
 from .CheckDescriptions import CHECK_NAME_ALIASES, canonical_location_name, normalize_location_options
 from .NativeLogic import (
     NATIVE_REGION_EDGES, NATIVE_CUSTOM_ENTRANCES, NATIVE_CUSTOM_LOCATIONS,
-    NATIVE_LOCATION_METADATA_RULES,
+    NATIVE_CUSTOM_EVENTS, NATIVE_LOCATION_METADATA_RULES, NATIVE_UNMAPPED_LOCATION_RULES,
 )
 from .NativeLogicAlternatives import (
     NATIVE_ENTRANCE_ALTERNATIVES, NATIVE_LOCATION_ALTERNATIVES, NATIVE_EVENT_ALTERNATIVES,
@@ -90,8 +91,10 @@ EXTREME_ITEMS = {
     "Animal Soul": 9500008,
     "Pot Soul": 9500009,
     "Crate Soul": 9500010,
-    "Grass / Bush Soul": 9500011,
-    "Rock / Boulder Soul": 9500012,
+    "Grass Soul": 9500011,
+    "Rock Soul": 9500012,
+    "Bush Soul": 9500450,
+    "Boulder Soul": 9500451,
     "Tree Soul": 9500013,
     "Beehive Soul": 9500014,
     "Sign Soul": 9500015,
@@ -216,6 +219,13 @@ SILVER_GROUP_ITEMS = {
     "Ganon's Castle Silver: Water": 9500180,
     "Ganon's Castle Silver: Shadow": 9500181,
 }
+# Region and section receipts are immutable IDs even when the seed uses another mode.
+# Define all 344 sections so future MQ seeds can reuse existing saved IDs.
+EXTREME_ITEMS.update({"Grass Soul " + area: GRASS_REGION_ID_BASE + i
+                      for i, area in enumerate(GRASS_AREAS)})
+EXTREME_ITEMS.update({f"Grass Soul Section {i + 1}": GRASS_SECTION_ID_BASE + i
+                      for i in range(len(GRASS_RECEIPTS))})
+
 EXTREME_ITEMS.update(SILVER_GROUP_ITEMS)
 
 # AP currently exposes the vanilla dungeon layouts.  These sixteen groups are
@@ -655,8 +665,9 @@ class SohExtremeLogicState(LogicMixin):
         # physical Strength Upgrade grants Grab/Power Bracelet only; the second is
         # the first real strength tier (Goron Bracelet).
         self._soh_extreme_virtual_grab = {player: False for player in players}
-        # SlotLock owns its unlock items under the SlotLock player ID.  A
-        # remote unlock will not trigger SohExtremeWorld.collect() for SOH.
+        # SlotLock owns unlock items in a different player world.  Such receipts
+        # do not call SohExtremeWorld.collect(), so a changed remote unlock must
+        # invalidate our cached age-specific region graphs on demand.
         self._soh_extreme_slotlock_signature = {player: None for player in players}
 
     def copy_mixin(self, new_state):
@@ -698,11 +709,12 @@ class SohExtremeLogicState(LogicMixin):
         self._soh_extreme_stale[player] = True
 
     def _soh_extreme_refresh_external_unlocks(self, player):
-        """Invalidate age reachability when a SlotLock player's unlock changes.
+        """Refresh SOH age reachability when a SlotLock unlock changes.
 
-        SlotLock gates our origin exits using an item owned by the SlotLock
-        player; a normal SOH item collect never fires when that item changes.
-        Only check actual SlotLock worlds that lock this SOH slot.
+        An unlock belongs to the separate SlotLock world and doesn't trigger
+        SohExtremeWorld.collect().  Only SlotLock worlds actually locking this
+        SOH slot contribute to the signature.  Non-SlotLock single-player seeds
+        stabilize at the empty signature after the first check.
         """
         target = self.multiworld.worlds[player].player_name
         signature = tuple(
@@ -716,15 +728,13 @@ class SohExtremeLogicState(LogicMixin):
             self._soh_extreme_invalidate(player)
 
     def _soh_extreme_update_age_reachable_regions(self, player):
-        """Vendored equivalent of stock SoH RegionAgeAccess.SohAgeLogic.
+        """Expand both age graphs to a fixed point for shuffled entrances.
 
-        Kept here so standalone SOH-EXTREME does not need to register the stock
-        Ship of Harkinian AutoWorld/mixin just to evaluate IsChild/IsAdult rules.
+        A new route available to one age may unlock another route in the
+        opposite age's graph. A single Child pass followed by a single Adult
+        pass leaves such regions falsely inaccessible in Universal Tracker.
         """
         self._soh_extreme_stale[player] = False
-        # A shuffled route may depend on a region discovered by the opposite
-        # age later in this pass. Keep expanding both graphs until no new room
-        # appears; this matches stock SohAgeLogic's fixed-point semantics.
         while True:
             before = (len(self._soh_extreme_child_reachable_regions[player]),
                       len(self._soh_extreme_adult_reachable_regions[player]))
@@ -760,10 +770,6 @@ class SohExtremeLogicState(LogicMixin):
                         self.path[new_region] = (new_region.name, self.path.get(connection, None))
                         self.multiworld.worlds[player].reached_region(self, new_region)
 
-                        # A switch-side approach can become reachable after its
-                        # dependent door was examined. Retry only those blocked
-                        # exits, using this age's graph and AP's registered region
-                        # dependencies; do not latch a temporary switch as an item.
                         entrances = self.multiworld.indirect_connections.get(new_region)
                         if entrances is not None:
                             relevant = entrances.intersection(blocked)
@@ -1599,10 +1605,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             self.options.shuffle_pots.value = 3
         if self.options.shuffle_crate_soul.value and self.options.shuffle_crates.value == 0:
             self.options.shuffle_crates.value = 3
-        if (self.options.shuffle_grass_bush_soul.value and self.options.shuffle_grass.value == 0
-                and not self.options.shuffle_bushes.value):
-            # The shared Soul needs a sanity family to provide a location, but
-            # do not turn Grass Sanity on when Bush Sanity was explicitly chosen.
+        if self.options.shuffle_grass_soul.value and self.options.shuffle_grass.value == 0:
+            # Grass souls require named grass checks; Bush Soul is independent.
             self.options.shuffle_grass.value = 3
         if self.options.shuffle_tree_soul.value and self.options.shuffle_trees.value == 0:
             self.options.shuffle_trees.value = 1
@@ -1629,10 +1633,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             self.options.shuffle_pots.value = 3
         if self.options.shuffle_crate_soul.value and self.options.shuffle_crates.value == 0:
             self.options.shuffle_crates.value = 3
-        if (self.options.shuffle_grass_bush_soul.value and self.options.shuffle_grass.value == 0
-                and not self.options.shuffle_bushes.value):
-            # The shared Soul needs a sanity family to provide a location, but
-            # do not turn Grass Sanity on when Bush Sanity was explicitly chosen.
+        if self.options.shuffle_grass_soul.value and self.options.shuffle_grass.value == 0:
+            # Grass souls require named grass checks; Bush Soul is independent.
             self.options.shuffle_grass.value = 3
         if self.options.shuffle_tree_soul.value and self.options.shuffle_trees.value == 0:
             self.options.shuffle_trees.value = 1
@@ -1746,15 +1748,13 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
         self.set_completion_rule()
 
-        # Age Dependent transition checks are created before the entrance
-        # shuffle. Now that entrances and local prefill are final, discard only
-        # child/adult variants impossible with the complete item inventory.
-        # This preserves Full accessibility without adding phantom check slots.
+        # Age-specific scene/door checks are constructed before entrance shuffle.
+        # Retire only variants that are physically unreachable for their age
+        # with every item, before Archipelago assigns an item to that check.
         SceneTransitions.retire_unreachable_age_checks(self)
-        # Goal Reachable permits optional disconnected rooms. When AP Full is
-        # also selected, exclude only provably impossible, unfilled check slots
-        # before the core fill, rather than forcing thousands of full-coverage
-        # probes after every candidate swap.
+
+        # With Goal Reachable + Full, optional unreachable checks likewise must
+        # be removed before placement. Keep goal and reachable checks intact.
         SceneTransitions.retire_unreachable_goal_checks(self)
 
     def create_item(self, name: str, create_as_event: bool = False, classification: ItemClassification = None):
@@ -2343,8 +2343,10 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 "NPC Soul": bool(o.shuffle_npc_soul.value),
                 "Pot Soul": bool(o.shuffle_pot_soul.value),
                 "Crate Soul": bool(o.shuffle_crate_soul.value),
-                "Grass / Bush Soul": bool(o.shuffle_grass_bush_soul.value),
-                "Rock / Boulder Soul": bool(o.shuffle_rock_boulder_soul.value),
+                "Grass Soul": o.shuffle_grass_soul.value == 1,
+                "Bush Soul": bool(o.shuffle_bush_soul.value),
+                "Rock Soul": bool(o.shuffle_rock_soul.value),
+                "Boulder Soul": bool(o.shuffle_boulder_soul.value),
                 "Tree Soul": bool(o.shuffle_tree_soul.value),
                 "Beehive Soul": bool(o.shuffle_beehive_soul.value),
                 "Sign Soul": bool(o.shuffle_sign_soul.value),
@@ -2456,7 +2458,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                           if region.player == self.player and
                           not region.name.startswith("EXTREME Enemy Route: ")}
 
-        @lru_cache(maxsize=None)
         def rr_direct_region_name(rr_token: str):
             token = rr_token[3:] if rr_token.startswith("RR_") else rr_token
             alias = native_region_aliases.get(token, token)
@@ -2526,7 +2527,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             # dependency and therefore contributes TRUE to the custom overlay.
             return edge_alternatives.get((source_rr, target_rr), ((),))
 
-        @lru_cache(maxsize=None)
         def native_paths_custom_dnf(ap_source_name, ap_target_name, max_depth=10):
             starts = rr_by_ap_region.get(ap_source_name, ())
             goals = set(rr_by_ap_region.get(ap_target_name, ()))
@@ -2556,7 +2556,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                         stack.append((nxt, next_dnf, seen | {nxt}, depth + 1))
             return dnf_reduce(tuple(all_branches)) if all_branches else None
 
-        @lru_cache(maxsize=None)
         def native_location_path_custom_dnf(ap_source_name, goal_rr, max_depth=24):
             """Custom requirements from an AP parent region to one exact native RR.
 
@@ -2601,6 +2600,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
             return dnf_reduce(tuple(all_branches)) if all_branches else None
 
+        native_entrance_hits = 0
+        native_entrance_custom_gates = 0
+        unresolved_ap_entrances = 0
         for source_region in actual_regions.values():
             for entrance in source_region.exits:
                 target_region = getattr(entrance, "connected_region", None)
@@ -2608,12 +2610,15 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                     continue
                 alternatives = native_paths_custom_dnf(source_region.name, target_region.name)
                 if alternatives is None:
+                    unresolved_ap_entrances += 1
                     continue
+                native_entrance_hits += 1
                 rule = native_alternative_rule(alternatives)
                 # native_alternative_rule() returns an unresolved Rule AST here.
                 # Only resolved rule nodes expose always_true/always_false in
                 # Archipelago 0.6.7, so test the raw True_ sentinel directly.
                 if not isinstance(rule, True_):
+                    native_entrance_custom_gates += 1
                     add_resolved_rule(entrance, rule, register_indirects=True)
 
 
@@ -2688,8 +2693,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # Bronze/basic swim, #2 Silver, and #3 Golden.
         from ._vendor_oot_soh.LogicHelpers import HasLiveAmmo
         gc_route = (Has("Progressive Bomb Bag") & HasLiveAmmo(4, True_())) | (Has("Bombchu Bag") & HasLiveAmmo(8, True_()))
-        if o.shuffle_rock_boulder_soul.value:
-            gc_route = gc_route & Has("Rock / Boulder Soul")
+        if o.shuffle_boulder_soul.value:
+            gc_route = gc_route & Has("Boulder Soul")
 
         scale_route = deep_swim_route()
 
@@ -2825,6 +2830,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "Shovel": bool(o.shuffle_shovel.value),
             "Flow of Time": bool(o.shuffle_flow_of_time.value),
         }
+        native_hard_ability_hits = 0
         for ap_id, abilities in NATIVE_HARD_ABILITIES_BY_AP_ID.items():
             location = locations_by_address.get(ap_id)
             if location is None:
@@ -2832,6 +2838,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             for ability in abilities:
                 if ability_enabled.get(ability, False):
                     require_native_existing(location, Has(ability))
+                    native_hard_ability_hits += 1
 
         for ap_id, source_region_names in getattr(
             self, "_fork_multi_region_sources", {}
@@ -2857,10 +2864,14 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
         # Exact location overlay.  Preserve C++ OR alternatives rather than
         # requiring the flattened union of every helper/action mentioned.
+        native_location_hits = 0
+        native_location_custom_gates = 0
+        native_location_path_hits = 0
         for native_region, native_rc, ap_id, alternatives in NATIVE_LOCATION_ALTERNATIVES:
             location = locations_by_address.get(ap_id)
             if location is None:
                 continue
+            native_location_hits += 1
 
             # Local check requirements AND parent/native-room path requirements.
             # If the exact room cannot be projected, preserve the pre-existing
@@ -2871,11 +2882,13 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             combined_alternatives = alternatives
             if path_alternatives is not None:
                 combined_alternatives = dnf_and(path_alternatives, alternatives)
+                native_location_path_hits += 1
 
             rule = native_alternative_rule(combined_alternatives)
             # Same unresolved-rule compatibility rule as the entrance pass.
             if isinstance(rule, True_):
                 continue
+            native_location_custom_gates += 1
             require_native_existing(location, rule)
 
         # Location-local silver requirements which are not a room transition.
@@ -2900,6 +2913,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
         # Fork-native checks also inherit their exact native-room path. This is
         # critical for sanity checks living behind an internal silver door.
+        fork_native_path_hits = 0
         for fork_loc in FORK_LOCATIONS:
             if not self._fork_location_enabled(fork_loc):
                 continue
@@ -2930,6 +2944,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             if isinstance(path_rule, True_):
                 continue
 
+            fork_native_path_hits += 1
             require_native_existing(fork_location, path_rule)
 
         # SOH-EXTREME: GV cow / upper-stream ledge route.
@@ -3047,18 +3062,31 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 else:
                     require(location, item_name)
 
+        native_unmapped_rule_count = len(NATIVE_UNMAPPED_LOCATION_RULES)
+
         # Do NOT apply NATIVE_EVENT_ALTERNATIVES by region union.  0.7.5 did
         # that and accidentally made unrelated stock events depend on every
         # custom helper used anywhere in the region.  Exact stock event gates
         # (Mido, GC woods warp, fish/bugs, Baba/pot resources, etc.) are applied
         # below by their actual event names and physical source.
 
+        logger.info(
+            "SOH-EXTREME native audit 0.9.9: %d AP entrances matched (%d custom-gated); "
+            "%d exact native locations matched (%d custom-gated, %d inherited native-room paths); "
+            "%d fork checks inherited native-room paths; "
+            "%d AP entrances had no direct native-path projection",
+            native_entrance_hits, native_entrance_custom_gates,
+            native_location_hits, native_location_custom_gates, native_location_path_hits,
+            fork_native_path_hits,
+            unresolved_ap_entrances,
+        )
+
         def lost_woods_access_rule(include_gc_warp: bool = True):
             """The three supported physical entry routes into Lost Woods."""
             climb_route = Has("Climb") if o.shuffle_climb.value else True_()
             bomb_route = (Has("Progressive Bomb Bag") & HasLiveAmmo(4, True_())) | (Has("Bombchu Bag") & HasLiveAmmo(8, True_()))
-            if o.shuffle_rock_boulder_soul.value:
-                bomb_route = bomb_route & Has("Rock / Boulder Soul")
+            if o.shuffle_boulder_soul.value:
+                bomb_route = bomb_route & Has("Boulder Soul")
             # Use the same Silver Scale threshold as the actual river entrance.
             # The first shuffled scale grants surface Swim, not this shortcut.
             scale_route = deep_swim_route()
@@ -3365,7 +3393,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
                 if rc.startswith("RC_COLOSSUS_WONDER_GF_TREE_") or rc in {
                         "RC_COLOSSUS_WONDER_OASIS_TREE_1", "RC_COLOSSUS_WONDER_OASIS_TREE_2"}:
-                    rule = (can_use(Items.FAIRY_BOW, bundle)
+                    rule = ((is_adult(bundle) & can_use(Items.FAIRY_BOW, bundle))
                             | (is_child(bundle) & can_use(Items.FAIRY_SLINGSHOT, bundle)))
                 elif rc == "RC_COLOSSUS_WONDER_OASIS_CHILD_TREE":
                     rule = is_child(bundle) & can_use(Items.FAIRY_SLINGSHOT, bundle)
@@ -3373,9 +3401,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                     rule = is_adult(bundle) & can_use_any([Items.LONGSHOT, Items.HOVER_BOOTS], bundle)
                 elif rc in {"RC_GERUDO_TRAINING_GROUND_WONDER_BEAMOS_ROOM",
                             "RC_GERUDO_TRAINING_GROUND_WONDER_TORCH_SLUGS_ROOM"}:
-                    # Bow-only invisible triggers. Child fires actual arrows
-                    # with the first Cross-Age Equipment unlock in the patched
-                    # native client; can_use() enforces that unlock.
                     rule = can_use(Items.FAIRY_BOW, bundle)
                 elif rc == "RC_GERUDO_TRAINING_GROUND_WONDER_EYE_STATUE_ROOM":
                     rule = can_use(Items.HOVER_BOOTS, bundle) | Has("Bunny Hood")
@@ -3436,10 +3461,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 elif rc == "RC_SHADOW_TEMPLE_WONDER_THREE_POTS":
                     rule = can_use(Items.FAIRY_BOW, bundle)
                 elif rc.startswith("RC_TH_WONDER_") and rc != "RC_TH_WONDER_KITCHEN_SOUP":
-                    # These skull Wonder triggers need real Bow arrows, not seeds.
-                    # With level-1 Cross-Age Equipment, Child Link can fire
-                    # actual arrows. can_use(Bow) retains the age requirement
-                    # for any seed without this optional unlock.
                     rule = can_use(Items.FAIRY_BOW, bundle)
                 elif rc == "RC_TH_WONDER_KITCHEN_SOUP":
                     # Native normal route:
@@ -3470,8 +3491,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                     #   B) Rock/Boulder Soul + Bomb Bag/Bombchu.
                     deep_dive_route = deep_swim_route()
                     rock_break_route = (Has("Progressive Bomb Bag") & HasLiveAmmo(4, True_())) | (Has("Bombchu Bag") & HasLiveAmmo(8, True_()))
-                    if o.shuffle_rock_boulder_soul.value:
-                        rock_break_route &= Has("Rock / Boulder Soul")
+                    if o.shuffle_boulder_soul.value:
+                        rock_break_route &= Has("Boulder Soul")
                     upper_child_route = deep_dive_route | rock_break_route
 
                     if rc.startswith("RC_ZR_WONDER_LOWER_RIVER_"):
@@ -3547,10 +3568,12 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                         require_native_fork(location, can_use(item, bundle))
                         break
 
-            if o.shuffle_rock_boulder_soul.value and family in ("rock", "boulder"):
-                require(location, "Rock / Boulder Soul")
-            if o.shuffle_grass_bush_soul.value and family == "bush":
-                require(location, "Grass / Bush Soul")
+            if o.shuffle_rock_soul.value and family == "rock":
+                require(location, "Rock Soul")
+            if o.shuffle_boulder_soul.value and family == "boulder":
+                require(location, "Boulder Soul")
+            if o.shuffle_bush_soul.value and family == "bush":
+                require(location, "Bush Soul")
             # The Royal Tomb "grave" is a destructible Lullaby event, not
             # a readable sign. Its native item is granted when the grave
             # opens, including when Sign Soul has removed nearby signs.
@@ -3785,8 +3808,13 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
             if o.shuffle_crate_soul.value and is_crate_check:
                 require(location, 'Crate Soul')
-            if o.shuffle_grass_bush_soul.value and ((tags & grass_tags) or is_named_grass or is_named_bush):
-                require(location, 'Grass / Bush Soul')
+            if o.shuffle_grass_soul.value and ((tags & grass_tags) or is_named_grass):
+                grass_soul = soul_for_grass_location(location.address, o.shuffle_grass_soul.value,
+                                                      o.shuffle_section_count.value)
+                if grass_soul is not None:
+                    require(location, grass_soul)
+            if o.shuffle_bush_soul.value and is_named_bush:
+                require(location, 'Bush Soul')
 
             # Match En_Kusa's carry gate: Grab plus real Strength, OR a valid
             # cutting method. Basic Grab alone cannot lift grass in either age.
@@ -3842,8 +3870,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 # boulder maze.  Do not let stock BlastOrSmash/region reachability
                 # skip any part of the real interaction chain.
                 if getattr(location, "address", None) == 509:
-                    if o.shuffle_rock_boulder_soul.value:
-                        require(location, 'Rock / Boulder Soul')
+                    if o.shuffle_boulder_soul.value:
+                        require(location, 'Boulder Soul')
                     require_native_existing(location, (Has("Progressive Bomb Bag") & HasLiveAmmo(4, True_())) | (Has("Bombchu Bag") & HasLiveAmmo(8, True_())))
                     if o.shuffle_crate_soul.value:
                         require(location, 'Crate Soul')
@@ -3852,8 +3880,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             # expose the Center/Right chests simply from Open Chest + BlastOrSmash
             # even while Rock/Boulder Soul is missing.
             if upper_name.startswith("GC MAZE ") or upper_name.startswith("EXTREME GC MAZE "):
-                if o.shuffle_rock_boulder_soul.value:
-                    require(location, 'Rock / Boulder Soul')
+                if o.shuffle_boulder_soul.value:
+                    require(location, 'Boulder Soul')
                 # Entering the maze needs an actual boulder-breaking method. Keep
                 # this broad enough for the native legal methods; more restrictive
                 # sub-check rules (silver/bronze boulders, crate, etc.) still stack.
@@ -3953,13 +3981,13 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # even though the bombable shortcut rock does not exist before Rock Soul.
         stock_event_soul_requirements = {}
 
-        if o.shuffle_rock_boulder_soul.value:
+        if o.shuffle_boulder_soul.value:
             stock_event_soul_requirements.update({
                 # The Lost Woods <-> Goron City shortcut event is set by removing
                 # the bombable obstruction.  If rocks/boulders are absent, the
                 # interaction that sets the event cannot happen.
-                "GC Woods Warp From Woods": ("Rock / Boulder Soul",),
-                "GC Woods Warp": ("Rock / Boulder Soul",),
+                "GC Woods Warp From Woods": ("Boulder Soul",),
+                "GC Woods Warp": ("Boulder Soul",),
             })
 
         # NPC Speech Sanity locations are real talk interactions. Region reachability
@@ -4042,12 +4070,18 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
             # Bug rocks/grass additionally need the object that releases them to
             # exist in the scene.
-            if o.shuffle_rock_boulder_soul.value and "BUG ROCK" in upper_event:
-                require(event_location, "Rock / Boulder Soul")
-            if o.shuffle_grass_bush_soul.value and (
-                "BUG GRASS" in upper_event or "BUG SHRUB" in upper_event
-            ):
-                require(event_location, "Grass / Bush Soul")
+            if o.shuffle_rock_soul.value and "BUG ROCK" in upper_event:
+                require(event_location, "Rock Soul")
+            if o.shuffle_bush_soul.value and "BUG SHRUB" in upper_event:
+                require(event_location, "Bush Soul")
+            if o.shuffle_grass_soul.value and "BUG GRASS" in upper_event:
+                # Grass farming requires at least one unlocked physical group;
+                # the event's original parent region still gates local reach.
+                enabled_grass = active_soul_items(o.shuffle_grass_soul.value, o.shuffle_section_count.value)
+                grass_resource_rule = Has(enabled_grass[0])
+                for grass_name in enabled_grass[1:]:
+                    grass_resource_rule |= Has(grass_name)
+                require_native_existing(event_location, grass_resource_rule)
 
             # Stock "Can Farm Sticks/Nuts" events inherit the physical source.
             # Deku Babas are enemies; stick/nut pots are pots.
@@ -4189,19 +4223,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         except Exception:
             pass
 
-        # The above-jail crate is absent in the Child fortress scene.  An
-        # entrance-shuffled Child can reach this rooftop but cannot collect a
-        # nonexistent crate.  Apply this to the AP check as well as the vendored
-        # native region so item fill and Universal Tracker agree.
-        try:
-            gf_jail_crate = self.get_location("GF Above Jail Crate")
-        except KeyError:
-            gf_jail_crate = None
-        if gf_jail_crate is not None:
-            gf_crate_bundle = native_bundle_for_location(gf_jail_crate)
-            if gf_crate_bundle is not None:
-                require_native_existing(gf_jail_crate, is_adult(gf_crate_bundle))
-
         # Graveyard PoH and its crate share their physical route in graveyard.py.
         # Its planted-bean event checks the enabled Bean Soul setting. Keeping a
         # second unconditional soul overlay here used to exclude valid alternate
@@ -4264,37 +4285,32 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                     source.tags is not None and source.tags & LocTag.Scrub):
                 require(location, "Scrub Soul")
 
-        # Preserve the physical rock/boulder obstruction on *source* edges.
-        # Scene-transition checks and randomized entrance sources get the same
-        # requirement from BoulderEntrances.  When not shuffled, this covers
-        # stock region-to-region routes (including the extra DMT cow path),
-        # without incorrectly gating a return EXIT from a grotto or a shuffled
-        # arrival at an unrelated grotto destination.
-        if o.shuffle_rock_boulder_soul.value:
-            from .BoulderEntrances import BOULDER_BLOCKED_ENDPOINTS
-            physical_pairs = set()
-            boulder_grotto_targets = set()
-            for endpoint_id in BOULDER_BLOCKED_ENDPOINTS:
-                endpoint = EntranceRandomizer.ENDPOINTS[endpoint_id]
-                target = EntranceRandomizer.region_name(endpoint['target'])
-                if endpoint['category'] == 'grottos':
-                    boulder_grotto_targets.add(target)
-                else:
-                    physical_pairs.add((
-                        EntranceRandomizer.region_name(endpoint['source']), target,
-                    ))
+        # Bomb/rock-hidden grottos keep their physical blocker in SOH-EXTREME.
+        # Shovel reveals/permits the grotto system, but these particular holes
+        # additionally require Rock / Boulder Soul before the blocker can be
+        # removed.  The inherited physical rule still supplies the attack/tool
+        # requirement; this overlay prevents AP from routing through the blocker
+        # while its Soul is missing.
+        if o.shuffle_boulder_soul.value:
+            rock_blocked_grotto_rr = {
+                "RR_COLOSSUS_GROTTO", "RR_DMC_SCRUB_GROTTO", "RR_DMC_UPPER_GROTTO",
+                "RR_DMT_COW_GROTTO", "RR_GV_OCTOROK_GROTTO", "RR_HF_COW_GROTTO",
+                "RR_HF_FAIRY_GROTTO", "RR_HF_INSIDE_FENCE_GROTTO", "RR_HF_NEAR_KAK_GROTTO",
+                "RR_HF_NEAR_MARKET_GROTTO", "RR_HF_SOUTHEAST_GROTTO", "RR_HF_TEKTITE_GROTTO",
+                "RR_KAK_REDEAD_GROTTO", "RR_LW_NEAR_SHORTCUTS_GROTTO",
+                "RR_LW_SCRUBS_GROTTO", "RR_SFM_WOLFOS_GROTTO", "RR_ZR_FAIRY_GROTTO",
+            }
+            rock_blocked_grotto_regions = {
+                rr_direct_region_name(rr) for rr in rock_blocked_grotto_rr
+                if rr_direct_region_name(rr) is not None
+            }
             for region in self.multiworld.regions:
                 if region.player != self.player:
                     continue
                 for entrance in region.exits:
-                    target = getattr(entrance, 'connected_region', None)
-                    if target is None:
-                        continue
-                    if (target.name in boulder_grotto_targets or
-                            (region.name, target.name) in physical_pairs):
-                        add_resolved_rule(
-                            entrance, Has('Rock / Boulder Soul'),
-                            register_indirects=True)
+                    connected = getattr(entrance, "connected_region", None)
+                    if connected is not None and connected.name in rock_blocked_grotto_regions:
+                        add_resolved_rule(entrance, Has("Boulder Soul"), register_indirects=True)
 
         # SOH-EXTREME Shovel semantics: EVERY grotto is unavailable without
         # Shovel, including normally-open holes.  Gate both the physical AP
@@ -4321,14 +4337,14 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # Freestanding pickups physically covered by a rock/boulder must not be
         # reachable merely because AP can see the pickup actor.  The obstacle
         # stays in-world and is unbreakable until Rock / Boulder Soul exists.
-        if o.shuffle_rock_boulder_soul.value:
+        if o.shuffle_boulder_soul.value:
             for location_name in (
                 "LW Boulder Rupee",
                 "DMT Blue Rupee Under Boulder",
                 "DMT Red Rupee Under Boulder",
             ):
                 try:
-                    require(self.get_location(location_name), "Rock / Boulder Soul")
+                    require(self.get_location(location_name), "Boulder Soul")
                 except Exception:
                     pass
 
@@ -4505,16 +4521,22 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # Global sanity-object audit.  Every enabled Grass/Bush check must carry
         # the existence soul regardless of whether it came from stock LocTags,
         # a generated EXTREME name, or a native micro-region projection.
-        if o.shuffle_grass_bush_soul.value:
+        if o.shuffle_grass_soul.value:
             for location in self.get_locations():
-                lname = location.name.upper()
-                data = location_data_table.get(location.name)
-                tags = data.tags if data is not None and data.tags is not None else LocTag(0)
-                # Only actual grass/bush sanity locations inherit Grass/Bush Soul.
-                # Freestanding rupees/hearts that happen to be placed in grass remain
-                # independent checks and must not be hidden behind the soul.
-                if tags & grass_tags:
-                    require(location, "Grass / Bush Soul")
+                grass_soul = soul_for_grass_location(location.address, o.shuffle_grass_soul.value,
+                                                      o.shuffle_section_count.value)
+                if grass_soul is not None:
+                    require(location, grass_soul)
+
+        # All named En_Kusa grass checks use the same canonical physical
+        # index as native MegaSouls. This is independent of the path used to
+        # enter a shuffled region, so sections never unlock unrelated checks.
+        if o.shuffle_grass_soul.value:
+            for grass_check in self.get_locations():
+                soul = soul_for_grass_location(grass_check.address, o.shuffle_grass_soul.value,
+                                                o.shuffle_section_count.value)
+                if soul is not None:
+                    require(grass_check, soul)
 
         # Deku Tree micro-location reachability.  Stock AP contracts several
         # vertical Deku Tree regions, so these checks can otherwise appear from
@@ -4563,8 +4585,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         zr_basic_swim = swim_rule()
         zr_deep_swim = deep_swim_route()
         zr_front_break = (Has("Progressive Bomb Bag") & HasLiveAmmo(4, True_())) | (Has("Bombchu Bag") & HasLiveAmmo(8, True_()))
-        if o.shuffle_rock_boulder_soul.value:
-            zr_front_break = zr_front_break & Has("Rock / Boulder Soul")
+        if o.shuffle_boulder_soul.value:
+            zr_front_break = zr_front_break & Has("Boulder Soul")
         zr_upper_child_entry = zr_deep_swim | zr_front_break
 
         # Native RR_ZR_ATOP_LADDER is contracted into broad Zora River by AP.
@@ -4672,8 +4694,10 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             zr_poh_grass = None
         if zr_poh_grass is not None:
             require_native_existing(zr_poh_grass, zr_poh_grass_rule)
-            if o.shuffle_grass_bush_soul.value:
-                require(zr_poh_grass, "Grass / Bush Soul")
+            if o.shuffle_grass_soul.value:
+                grass_soul = soul_for_grass_location(zr_poh_grass.address, o.shuffle_grass_soul.value,
+                                                      o.shuffle_section_count.value)
+                if grass_soul is not None: require(zr_poh_grass, grass_soul)
 
         # Re-assert Saria at the very end of rule construction.  This prevents
         # any inherited stock/event rule installed later from exposing the song
@@ -4794,8 +4818,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             (o.shuffle_npc_soul, "NPC Soul"),
             (o.shuffle_pot_soul, "Pot Soul"),
             (o.shuffle_crate_soul, "Crate Soul"),
-            (o.shuffle_grass_bush_soul, "Grass / Bush Soul"),
-            (o.shuffle_rock_boulder_soul, "Rock / Boulder Soul"),
+            (o.shuffle_bush_soul, "Bush Soul"),
+            (o.shuffle_rock_soul, "Rock Soul"),
+            (o.shuffle_boulder_soul, "Boulder Soul"),
             (o.shuffle_tree_soul, "Tree Soul"),
             (o.shuffle_beehive_soul, "Beehive Soul"),
             (o.shuffle_sign_soul, "Sign Soul"),
@@ -4805,6 +4830,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             (o.shuffle_flow_of_time, "Flow of Time"),
         ]
         extras.extend(name for enabled, name in toggles if enabled.value)
+        extras.extend(active_soul_items(o.shuffle_grass_soul.value, o.shuffle_section_count.value))
 
         # Six persistent locks separate the entrance from the final prize.
         # The shuffled owner no longer guarantees a key, so the full set must
@@ -5143,14 +5169,15 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                     + ", ".join(bypasses)
                     + ". Use Progressive song items in plando, or remove that song from Song Note Songs."
                 )
-        # Archipelago core owns the final beatability/accessibility validation.
-        # The duplicate SOH-only full playthrough audit was misleading after
-        # item placement and is intentionally not called here.
+        from .FrontierFill import validate_filled_world
+        validate_filled_world(self)
 
     @classmethod
     def stage_pre_output(cls, multiworld) -> None:
-        # Optional SOH hint generation only. AP core owns progression placement,
-        # completion and accessibility validation for the entire multiworld.
+        # Archipelago owns final multiworld fill and accessibility validation.
+        # FrontierFill provides validate_filled_world (called in post_fill),
+        # not validate_final_multiworld. Do not import a nonexistent function
+        # after the seed has successfully completed placement and validation.
         from .HintAreas import prepare_hint_areas
         for player in multiworld.player_ids:
             world = multiworld.worlds[player]
@@ -5230,23 +5257,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             for location in self.multiworld.get_locations(self.player)
             if isinstance(location.address, int)
         })
-        if int(self.options.scene_transition_checks.value):
-            scene_ids = {entry['id'] for entry in self._scene_transition_entries}
-            active_scenes = scene_ids.intersection(active_locations)
-            if not active_scenes:
-                raise OptionError(
-                    'Scene transition checks are enabled, but this seed has zero '
-                    'active physical scene or dungeon-door checks. Refusing to '
-                    'export a seed whose transitions would be invisible to the '
-                    'client and tracker.')
-            child_count = sum(i >= SceneTransitions.CHILD_CHECK_OFFSET and
-                              i < SceneTransitions.ADULT_CHECK_OFFSET for i in active_scenes)
-            adult_count = sum(i >= SceneTransitions.ADULT_CHECK_OFFSET for i in active_scenes)
-            logger.info(
-                'SOH-EXTREME active scene-transition checks: %d total '
-                '(Child %d, Adult %d); mode %d; %d active network checks',
-                len(active_scenes), child_count, adult_count,
-                int(self.options.scene_transition_checks.value), len(active_locations))
         # Standalone-world compatibility bridge for the native SOH client.  The
         # C++ side must not assume stock oot_soh names/IDs after SOH-EXTREME became
         # its own game.  Publish the exact active location namespace for this seed.
@@ -5508,8 +5518,11 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "ShuffleEnemyDrops": o.shuffle_enemy_drops.value,
             "ShuffleEnemySoul": o.shuffle_enemy_soul.value, "EnemySoulBehavior": o.enemy_soul_behavior.value, "ShuffleNpcSoul": o.shuffle_npc_soul.value,
             "ShuffleAnimalSoul": o.shuffle_animal_soul.value, "ShufflePotSoul": o.shuffle_pot_soul.value,
-            "ShuffleCrateSoul": o.shuffle_crate_soul.value, "ShuffleGrassSoul": o.shuffle_grass_bush_soul.value,
-            "ShuffleRockSoul": o.shuffle_rock_boulder_soul.value, "ShuffleTreeSoul": o.shuffle_tree_soul.value,
+            "ShuffleCrateSoul": o.shuffle_crate_soul.value, "ShuffleGrassSoul": o.shuffle_grass_soul.value,
+            "ShuffleSectionCount": o.shuffle_section_count.value,
+            "ShuffleBushSoul": o.shuffle_bush_soul.value,
+            "ShuffleRockSoul": o.shuffle_rock_soul.value, "ShuffleBoulderSoul": o.shuffle_boulder_soul.value,
+            "ShuffleTreeSoul": o.shuffle_tree_soul.value,
             "ShuffleBeehiveSoul": o.shuffle_beehive_soul.value, "ShuffleSignSoul": o.shuffle_sign_soul.value,
             "ShuffleSkulltulaSoul": o.shuffle_skulltula_soul.value,
             "ShuffleBusinessScrubSoul": o.shuffle_business_scrub_soul.value,
@@ -5591,8 +5604,11 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "shuffle_animal_soul": o.shuffle_animal_soul.value,
             "shuffle_pot_soul": o.shuffle_pot_soul.value,
             "shuffle_crate_soul": o.shuffle_crate_soul.value,
-            "shuffle_grass_bush_soul": o.shuffle_grass_bush_soul.value,
-            "shuffle_rock_boulder_soul": o.shuffle_rock_boulder_soul.value,
+            "shuffle_grass_soul": o.shuffle_grass_soul.value,
+            "shuffle_section_count": o.shuffle_section_count.value,
+            "shuffle_bush_soul": o.shuffle_bush_soul.value,
+            "shuffle_rock_soul": o.shuffle_rock_soul.value,
+            "shuffle_boulder_soul": o.shuffle_boulder_soul.value,
             "shuffle_tree_soul": o.shuffle_tree_soul.value,
             "shuffle_beehive_soul": o.shuffle_beehive_soul.value,
             "shuffle_sign_soul": o.shuffle_sign_soul.value,

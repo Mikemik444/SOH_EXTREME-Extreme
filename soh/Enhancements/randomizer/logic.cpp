@@ -1956,7 +1956,7 @@ bool Logic::CanReflectNuts() {
 }
 
 bool Logic::CanCutShrubs() {
-    if (ctx->GetOption(RSK_SHUFFLE_GRASS_SOUL) && !HasItem(RG_GRASS_SOUL)) { return false; }
+    if (ctx->GetOption(RSK_SHUFFLE_GRASS_SOUL).Get() == 1 && !HasItem(RG_GRASS_SOUL)) { return false; }
     return CanUse(RG_KOKIRI_SWORD) || CanUse(RG_BOOMERANG) || HasExplosives() || CanUse(RG_MASTER_SWORD) ||
            CanUse(RG_MEGATON_HAMMER) || CanUse(RG_BIGGORON_SWORD) || CanUse(RG_GIANTS_KNIFE);
 }
@@ -1968,7 +1968,7 @@ bool Logic::CanCollectGrass() {
 }
 
 bool Logic::CanPickUpGrass() {
-    if (ctx->GetOption(RSK_SHUFFLE_GRASS_SOUL) && !HasItem(RG_GRASS_SOUL)) {
+    if (ctx->GetOption(RSK_SHUFFLE_GRASS_SOUL).Get() == 1 && !HasItem(RG_GRASS_SOUL)) {
         return false;
     }
     // The player's carry action rejects En_Kusa without actual Strength in
