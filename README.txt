@@ -1,14 +1,21 @@
-SOH-EXTREME — vendored libultraship CMake path fix
-Based on GitHub main commit 6cd4180cd83fa619a90e7224dbc9f35b0b3571b7.
+SOH-EXTREME MULTIPLATFORM BUILD LAUNCHER - updated repository version
 
-The current repo already has the full libultraship/ folder.
-This patch updates 2 build-source files to use bb/libultraship instead of bb/../libultraship.
+Extract into the repository root E:\test\bb and preserve the tools subfolder.
+Double-click build-multiplatform.bat to choose Windows, Linux or macOS.
 
-From your bb repository root, run:
-  git apply --check libultraship-path-fix.patch
-  git apply libultraship-path-fix.patch
+Windows runs the existing build.cmd.
+Linux builds inside WSL2 Ubuntu; install native build dependencies first:
+sudo apt update
+sudo apt install -y build-essential ninja-build git pkg-config libsdl2-dev libsdl2-net-dev libgl1-mesa-dev libpulse-dev libasound2-dev
+Ensure CMake >=3.26 (Ubuntu's default version may be older).
 
-Then reconfigure your CMake build directory before compiling; existing build-vs caches may still contain references to the old dependency location.
+macOS runs through SSH to a real Mac with a checkout of the repository,
+Xcode command line tools, CMake >=3.26 and Ninja. Local changes are not
+automatically synced.
 
-This is a standard git diff, not a script; no runtime, game logic or assets are modified.
-The change is untested as a full Windows/Linux/macOS build.
+The UPDATED repository correctly vendors libultraship at bb/libultraship.
+The Unix script now validates this internal path, not ../libultraship.
+
+This is a build launcher, not a promise of tested Linux/macOS compatibility.
+Dependencies, platform-specific source, runtime assets and .apworld packaging
+may still require changes. Windows build.cmd retains its existing build flow.
