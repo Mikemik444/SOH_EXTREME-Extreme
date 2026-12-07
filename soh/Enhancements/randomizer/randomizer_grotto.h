@@ -31,6 +31,7 @@ s16 Grotto_GetEntranceValueHandlingGrottoRando(s16 nextEntranceIndex);
 s16 Grotto_OverrideSpecialEntrance(s16 nextEntranceIndex);
 void Grotto_OverrideActorEntrance(Actor* thisx);
 s32 Grotto_ActorRequiresShovel(Actor* thisx);
+s32 Grotto_ActorCanReveal(Actor* thisx);
 // Exterior grotto returns resolve a safe stationary landing on the first
 // player update, after room actors and dynamic background lookup initialize.
 // Resolve returns 0 for no request, 1 for a placed landing, 2 for native emergence.

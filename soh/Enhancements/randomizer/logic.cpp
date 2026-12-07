@@ -2085,9 +2085,6 @@ bool Logic::CanOpenBombGrotto() {
     if (ctx->GetOption(RSK_SHUFFLE_SHOVEL) && !HasItem(RG_SHOVEL)) {
         return false;
     }
-    if (ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL).Get() == 1 && !HasItem(RG_ROCK_SOUL)) {
-        return false;
-    }
     return BlastOrSmash() && HasItem(RG_STONE_OF_AGONY);
 }
 

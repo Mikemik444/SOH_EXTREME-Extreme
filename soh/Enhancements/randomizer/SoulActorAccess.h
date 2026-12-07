@@ -25,6 +25,7 @@ bool MegaSoul_CanUseRock(void);
 bool MegaSoul_CanUseRockAtActor(const struct Actor* actor);
 bool MegaSoul_CanUseBoulder(void);
 bool MegaSoul_CanUseBoulderAtActor(const struct Actor* actor);
+bool MegaSoul_CanUseRedBoulderAtActor(const struct Actor* actor);
 bool MegaSoul_CanUseSilverBoulder(void);
 bool MegaSoul_CanUseGoldenBoulder(void);
 bool MegaSoul_CanUseBush(void);

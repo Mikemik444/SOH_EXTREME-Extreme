@@ -100,12 +100,47 @@ def retire_unreachable(world):
     if world.using_ut or not getattr(world, '_age_chest_records', ()): return 0
     state = world.multiworld.get_all_state(False, allow_partial_entrances=True)
     locations = [loc for pair in world._age_chest_records for loc in pair]
-    inaccessible = [loc for loc in locations if not loc.can_reach(state)]
-    if not inaccessible: return 0
     starter = CollectionState(world.multiworld)
     starter.sweep_for_advancements()
-    inaccessible = [loc for loc in inaccessible if not loc.can_reach(starter)]
+    inaccessible = [loc for loc in locations
+                    if not loc.can_reach(state) and not loc.can_reach(starter)]
     if not inaccessible: return 0
+
+    def source_region_reachable(location, probe):
+        # The location itself may have an incorrect switch/age rule while the
+        # physical room is reachable. Such checks must be audited, not silently
+        # removed. Use the correct age on the *same* state as the location test.
+        age = Ages.ADULT if location.address >= ADULT_CHECK_OFFSET else Ages.CHILD
+        ages = getattr(probe, '_soh_extreme_age', None)
+        if ages is None or world.player not in ages:
+            return False
+        previous = ages[world.player]
+        try:
+            ages[world.player] = age
+            return location.parent_region.can_reach(probe)
+        finally:
+            ages[world.player] = previous
+
+    # A reachable parent region does NOT imply that every chest in it can be
+    # reached or opened. Individual chest rules may impose age/puzzle gates.
+    # Test the whole location rule, not just its parent region. If a variant
+    # cannot be reached in either the all-items or starting state, retire that
+    # variant for this seed, but log it for subsequent physical-rule audits.
+    restricted_chests = [loc for loc in inaccessible
+                         if source_region_reachable(loc, state) or
+                            source_region_reachable(loc, starter)]
+    if restricted_chests:
+        import logging
+        logging.getLogger('SOH_EXTREME').warning(
+            'Age-dependent chests: %d age slot(s) have a reachable parent '
+            'region but an unreachable chest-specific rule even with all '
+            'items; excluding only these age slots (not the other age). '
+            'Sample: %s',
+            len(restricted_chests),
+            ', '.join(f'{loc.address}: {loc.name}' for loc in restricted_chests[:35]))
+
+    # These are checks AP currently considers unreachable for their age.
+    # This may reflect a real physical gate or a rule requiring another audit.
     if any(loc.item is not None for loc in inaccessible):
         names = ', '.join(loc.name for loc in inaccessible if loc.item is not None)
         raise OptionError('Age-dependent chest plando uses an impossible age: '+names)
@@ -125,5 +160,5 @@ def retire_unreachable(world):
     world._age_chest_records = [pair for pair in world._age_chest_records if not all(
         loc in removed for loc in pair)]
     import logging
-    logging.getLogger('SOH_EXTREME').info('Age-dependent chests: omitted %d physically unreachable age slots', len(inaccessible))
+    logging.getLogger('SOH_EXTREME').warning('Age-dependent chests: retired %d age-specific checks unreachable under current full-inventory logic: %s', len(inaccessible), ', '.join(f'{loc.address}:{loc.name}' for loc in inaccessible[:35]))
     return len(inaccessible)

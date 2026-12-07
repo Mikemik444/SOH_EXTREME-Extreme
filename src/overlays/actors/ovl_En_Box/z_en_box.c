@@ -1,4 +1,6 @@
 #include "z_en_box.h"
+#include "soh/Enhancements/randomizer/randomizer_grotto.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_box/object_box.h"
 #include "soh_assets.h"
 #include <assert.h>
@@ -40,6 +42,13 @@ typedef enum {
     ENBOX_STATE_1, // used only temporarily, maybe "player is ready" ?
     ENBOX_STATE_2  // waiting for something message context-related
 } EnBoxStateUnk1FB;
+
+static s32 EnBox_SfmWolfosEnemiesPending(PlayState* play) {
+    if (!IS_RANDO || !Archipelago_IsCurrentSaveActive() || play->sceneNum != SCENE_GROTTOS ||
+        Grotto_CurrentGrotto() != GROTTO_SFM_WOLFOS_OFFSET) return false;
+    return (Archipelago_IsLocationActive(9800505LL) && !Archipelago_IsLocationSubmitted(9800505LL)) ||
+           (Archipelago_IsLocationActive(9800506LL) && !Archipelago_IsLocationSubmitted(9800506LL));
+}
 
 void EnBox_Init(Actor* thisx, PlayState* play);
 void EnBox_Destroy(Actor* thisx, PlayState* play);
@@ -134,6 +143,10 @@ void EnBox_Init(Actor* thisx, PlayState* play2) {
     this->dyna.actor.minVelocityY = -50.0f;
 
     if (play) {} // helps the compiler store play2 into s1
+
+    if (EnBox_SfmWolfosEnemiesPending(play)) {
+        Flags_UnsetClear(play, this->dyna.actor.room);
+    }
 
     if (GameInteractor_Should(VB_CHEST_CONSIDER_CHEST_OPEN, Flags_GetTreasure(play, this->dyna.actor.params & 0x1F),
                               this)) {

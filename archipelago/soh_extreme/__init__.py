@@ -4391,23 +4391,22 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # destination grotto: that would incorrectly require another area's
         # Soul and can cause invalid/unsatisfiable tracker routes.
         if not o.shuffle_grotto_entrances.value:
+            # Physical obstruction classes must match native entrance rules.
+            # Small carryable rocks use Rock Soul; bomb-triggered holes with no
+            # covering rock do not gain a fictitious Boulder Soul requirement.
+            # The DMC Scrub grotto is a genuine red-boulder/Hammer entrance.
             fixed_grotto_blockers = {
-                'RR_COLOSSUS_GROTTO': 'Normal Boulder Soul',
+                'RR_COLOSSUS_GROTTO': 'Rock Soul',
                 'RR_DMC_SCRUB_GROTTO': 'Red Boulder Soul',
-                'RR_DMC_UPPER_GROTTO': 'Normal Boulder Soul',
-                'RR_DMT_COW_GROTTO': 'Normal Boulder Soul',
+                'RR_DMC_UPPER_GROTTO': 'Rock Soul',
+                'RR_DMT_COW_GROTTO': 'Rock Soul',
                 'RR_GV_OCTOROK_GROTTO': 'Rock Soul',
-                'RR_HF_FAIRY_GROTTO': 'Normal Boulder Soul',
-                'RR_HF_INSIDE_FENCE_GROTTO': 'Normal Boulder Soul',
-                'RR_HF_NEAR_KAK_GROTTO': 'Normal Boulder Soul',
-                'RR_HF_NEAR_MARKET_GROTTO': 'Normal Boulder Soul',
-                'RR_HF_SOUTHEAST_GROTTO': 'Normal Boulder Soul',
-                'RR_HF_TEKTITE_GROTTO': 'Normal Boulder Soul',
-                'RR_KAK_REDEAD_GROTTO': 'Normal Boulder Soul',
-                'RR_LW_NEAR_SHORTCUTS_GROTTO': 'Normal Boulder Soul',
-                'RR_LW_SCRUBS_GROTTO': 'Normal Boulder Soul',
-                'RR_SFM_WOLFOS_GROTTO': 'Normal Boulder Soul',
-                'RR_ZR_FAIRY_GROTTO': 'Normal Boulder Soul',
+                'RR_HF_FAIRY_GROTTO': 'Rock Soul',
+                'RR_HF_NEAR_MARKET_GROTTO': 'Rock Soul',
+                'RR_HF_SOUTHEAST_GROTTO': 'Rock Soul',
+                'RR_LW_NEAR_SHORTCUTS_GROTTO': 'Rock Soul',
+                'RR_LW_SCRUBS_GROTTO': 'Rock Soul',
+                'RR_ZR_FAIRY_GROTTO': 'Rock Soul',
             }
             gated_grotto_regions = {
                 resolved: (kind, object_soul_area_from_region(rr))

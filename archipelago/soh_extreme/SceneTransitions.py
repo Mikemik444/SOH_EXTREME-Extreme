@@ -248,7 +248,13 @@ def retire_unreachable_goal_checks(world):
     eligible = [loc for loc in world.get_locations()
                 if loc.address is not None and loc.item is None
                 and loc.progress_type != LocationProgressType.EXCLUDED]
-    missing = [loc for loc in eligible if not loc.can_reach(state)]
+    # Wolfos Grotto is a physical, reachable room.  When the AP contracted
+    # route disagrees with the native entrance, do not silently delete its
+    # existing chest/age variant and the two actual enemy checks. Keep them
+    # in the server manifest so Full validation exposes the logic mismatch.
+    wolfos_grotto_ids = {37, 60000037, 9800505, 9800506}
+    missing = [loc for loc in eligible
+               if loc.address not in wolfos_grotto_ids and not loc.can_reach(state)]
     if missing:
         from BaseClasses import CollectionState
         start_state = CollectionState(world.multiworld)
@@ -290,8 +296,10 @@ def retire_unreachable_goal_checks(world):
     logging.getLogger('SOH_EXTREME').info(
         'SOH-EXTREME Goal Reachable + Full: omitted %d optional check(s) '
         'unreachable even with all items, and removed %d filler item(s). '
-        'AP Full accessibility remains active for all surviving checks.',
-        len(missing), len(missing))
+        'AP Full accessibility remains active for all surviving checks. '
+        'Retired location IDs (first 64): %s',
+        len(missing), len(missing),
+        ', '.join(f'{loc.address}:{loc.name}' for loc in missing[:64]))
     return len(missing)
 
 

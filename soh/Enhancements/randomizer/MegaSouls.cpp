@@ -157,6 +157,10 @@ static bool MegaSoul_CanUseRedBoulderActor(const Actor* actor) {
                            RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0, actor);
 }
 
+extern "C" bool MegaSoul_CanUseRedBoulderAtActor(const Actor* actor) {
+    return MegaSoul_CanUseRedBoulderActor(actor);
+}
+
 extern "C" bool MegaSoul_CanUseSilverBoulder(void) {
     return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
                            RAND_INF_SILVER_BOULDER_SOUL, RAND_INF_SILVER_BOULDER_SOUL_REGION_0);
@@ -1214,16 +1218,36 @@ extern "C" void MegaSoul_CaptureEnemyDefeatIdentity(Actor* actor) {
 extern "C" int32_t MegaSoul_FindEnemyDefeatSpawn(int16_t scene, int8_t room, int16_t actorIndex,
                                                  int16_t actorId, uint16_t params,
                                                  float x, float y, float z) {
-    if (!IS_RANDO || !Archipelago_IsCurrentSaveActive() || actorIndex < 0) return -1;
+    // Scripted/room-created Wolfos may have no original actor-list index.
+    // Keep their provenance strict by matching only this exact physical grotto.
+    if (!IS_RANDO || !Archipelago_IsCurrentSaveActive()) return -1;
     // The entrance tracker's cached ID is only set by shuffled entrances.
     // The native resolver also identifies normal entrances from return data.
     const int16_t grotto = scene == SCENE_GROTTOS ? static_cast<int16_t>(Grotto_CurrentGrotto()) : -1;
     const SohExtreme::EnemySpawnKey key{scene, room, grotto, actorIndex, actorId, params,
         static_cast<int32_t>(x), static_cast<int32_t>(y), static_cast<int32_t>(z)};
-    const int32_t exact = SohExtreme::FindExactEnemySpawn(key);
+    const int32_t exact = actorIndex >= 0 ? SohExtreme::FindExactEnemySpawn(key) : -1;
     if (exact >= 0) return exact;
     if (scene == SCENE_FOREST_TEMPLE && actorId == ACTOR_EN_PO_SISTERS && !(params & 0x1C00))
         return 566 + ((params >> 8) & 3); // existing, append-only legacy IDs
+
+    // SFM Wolfos Grotto's two authored Wolfos can be born without the
+    // actor-list index exported by the room catalogue (e.g. a controller
+    // spawning them).  Pair each live Wolfos with one of its TWO existing
+    // locations.  Never create an AP check, reuse an occupied placement,
+    // match another grotto, or award a location absent from the server seed.
+    if (scene == SCENE_GROTTOS && room == 7 && grotto == GROTTO_SFM_WOLFOS_OFFSET &&
+        actorId == ACTOR_EN_WF && params == 0xFF00) {
+        for (size_t i = 0; i < kEnemyPlacementCount; ++i) {
+            const auto& entry = kEnemyDefeatPlacements[i];
+            if ((entry.locationId != 9800505LL && entry.locationId != 9800506LL) ||
+                gLiveEnemyPlacements[i] != nullptr ||
+                !EnemyDefeatLocationStillPending(static_cast<int32_t>(i), entry.locationId)) continue;
+            return static_cast<int32_t>(i);
+        }
+    }
+    if (actorIndex < 0) return -1;
+
     // Grotto templates have a distinct saved identity for each physical grotto.
     if (grotto >= 0 && actorIndex >= 0) {
         for (size_t i = 0; i < kEnemyPlacementCount; ++i) {

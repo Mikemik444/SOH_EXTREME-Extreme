@@ -5,6 +5,8 @@
  */
 
 #include "z_en_wf.h"
+#include "soh/Enhancements/randomizer/randomizer_grotto.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "vt.h"
 #include "overlays/actors/ovl_En_Encount1/z_en_encount1.h"
 #include "objects/object_wf/object_wf.h"
@@ -250,6 +252,14 @@ void EnWf_Init(Actor* thisx, PlayState* play) {
     }
 
     EnWf_SetupWaitToAppear(this);
+
+    // SOH-EXTREME: pending physical Wolfos checks own their grotto clear state.
+    if (IS_RANDO && Archipelago_IsCurrentSaveActive() && play->sceneNum == SCENE_GROTTOS &&
+        Grotto_CurrentGrotto() == GROTTO_SFM_WOLFOS_OFFSET &&
+        ((Archipelago_IsLocationActive(9800505LL) && !Archipelago_IsLocationSubmitted(9800505LL)) ||
+         (Archipelago_IsLocationActive(9800506LL) && !Archipelago_IsLocationSubmitted(9800506LL)))) {
+        Flags_UnsetClear(play, thisx->room);
+    }
 
     if ((this->switchFlag != 0xFF) && Flags_GetSwitch(play, this->switchFlag) &&
         !MegaSoul_IsEnemyDefeatLocationPending(thisx)) {

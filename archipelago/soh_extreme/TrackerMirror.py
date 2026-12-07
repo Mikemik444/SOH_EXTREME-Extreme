@@ -17,7 +17,7 @@ PROTOCOL = "SOHExtremeFinder1"
 VERSION = "1.8.22"
 TAG = "SOHExtremeUT"
 MAX_ENTRIES = 20000
-MAX_BYTES = 750000
+MAX_BYTES = 2000000
 MAGIC = b"SEFT1\0"
 
 
@@ -193,5 +193,47 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
             seen.add(check_id)
             rows.append({'id': check_id, 'state': row_state,
                          'name': label, 'region': region})
+    # An AP location can be active and physically present without appearing
+    # in Universal Tracker's proven in-logic or glitched enumeration. This is
+    # especially common for custom enemy drops and age-dependent chests. Not
+    # including those rows makes the native Check Finder *look* as though the
+    # location was never generated, even when the server owns it.
+    #
+    # The manifest is authoritative for membership; UT is authoritative for
+    # accessibility. All other active, unchecked locations are explicitly
+    # UNVERIFIED (state 3), never guessed reachable.
+    missing = active.difference(checked, seen)
+    if missing:
+        by_id = {}
+        try:
+            by_id = {loc.address: loc for loc in world.get_locations()
+                     if type(loc.address) is int}
+        except Exception:
+            logging.getLogger('Client').exception(
+                'SOH-EXTREME: unable to enumerate UT locations for fallback display')
+        # UT may omit a location which *is* present in the generated server
+        # manifest. Global AP names remain useful for display, not for logic.
+        by_name = {}
+        for name, loc_id in getattr(world, 'location_name_to_id', {}).items():
+            if type(loc_id) is int and loc_id in missing and loc_id not in by_name:
+                by_name[loc_id] = str(name)
+        child_chests = {base.address for base, _ in getattr(world, '_age_chest_records', ())}
+        for check_id in sorted(missing):
+            loc = by_id.get(check_id)
+            if loc is not None:
+                label = getattr(world, '_er_labels', {}).get(check_id, str(loc.name))
+                try:
+                    region = display_region(loc)
+                except Exception:
+                    region = 'Unverified region'
+            else:
+                label = by_name.get(check_id, f'AP location {check_id}')
+                region = 'Unverified region'
+            # The base ID is the Child variant when this seed splits a chest.
+            # Never let the current-age display present it to Adult Link.
+            if check_id in child_chests and not str(label).endswith(' [Child]'):
+                label += ' [Child]'
+            rows.append({'id': check_id, 'state': 3,
+                         'name': str(label), 'region': region})
     rows.sort(key=lambda r:(r['state'],r['region'],r['name'],r['id']))
     return rows

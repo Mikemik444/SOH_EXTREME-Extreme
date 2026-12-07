@@ -15,7 +15,7 @@
 
 namespace SohExtreme {
 constexpr size_t kTrackerMaxEntries = 20000;
-constexpr size_t kTrackerMaxBytes = 750000;
+constexpr size_t kTrackerMaxBytes = 2000000;
 constexpr const char* kTrackerProtocol = "SOHExtremeFinder1";
 // Release metadata only. Display compatibility is defined by the wire format,
 // not by matching client/APWorld release labels (including future releases).

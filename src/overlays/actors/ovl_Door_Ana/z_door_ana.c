@@ -105,7 +105,7 @@ void DoorAna_Destroy(Actor* thisx, PlayState* play) {
 void DoorAna_WaitClosed(DoorAna* this, PlayState* play) {
     u32 openGrotto = false;
 
-    if (DoorAna_ShovelMissing(this)) {
+    if (DoorAna_ShovelMissing(this) || !Grotto_ActorCanReveal(&this->actor)) {
         // Shovel-hidden grottos do not exist visually or interactively yet.
         // Leave the actor dormant so obtaining Shovel can unlock it immediately
         // without requiring the room to be reloaded.
@@ -148,7 +148,7 @@ void DoorAna_WaitOpen(DoorAna* this, PlayState* play) {
     Player* player;
     s32 destinationIdx;
 
-    if (DoorAna_ShovelMissing(this)) {
+    if (DoorAna_ShovelMissing(this) || !Grotto_ActorCanReveal(&this->actor)) {
         // This also handles open Door_Ana holes that are physically hidden by
         // a boulder/rock in vanilla (for example LW Near Shortcuts Grotto).
         Actor_SetScale(&this->actor, 0.0f);

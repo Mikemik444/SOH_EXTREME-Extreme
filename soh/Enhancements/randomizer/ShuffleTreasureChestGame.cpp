@@ -3,10 +3,12 @@
 #include "soh/Enhancements/randomizer/item_location.h"
 #include "soh/Enhancements/randomizer/randomizer_check_tracker.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
+#include "soh/Enhancements/randomizer/randomizer_grotto.h"
 #include "soh/Enhancements/randomizer/randomizerEnums.h"
 #include "soh/Enhancements/randomizer/AgeChestLookup.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/OTRGlobals.h"
+#include <spdlog/spdlog.h>
 
 
 extern "C" {
@@ -16,12 +18,26 @@ extern "C" {
 extern PlayState* gPlayState;
 }
 
+// Physical SFM Wolfos grotto: one chest, with independent AP check 37.
+static bool IsSfmWolfosChest(Actor* chest) {
+    return chest != nullptr && chest->id == ACTOR_EN_BOX && gPlayState != nullptr &&
+           gPlayState->sceneNum == SCENE_GROTTOS &&
+           Grotto_CurrentGrotto() == GROTTO_SFM_WOLFOS_OFFSET &&
+           Archipelago_IsCurrentSaveActive();
+}
+
 static bool GetActiveAgeChest(Actor* actor, int64_t* id) {
     if (!actor || actor->id != ACTOR_EN_BOX || !gPlayState || !Archipelago_IsCurrentSaveActive()) return false;
     const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
     if (mode == 0 || gPlayState->sceneNum == SCENE_TREASURE_BOX_SHOP) return false;
-    const RandomizerCheck rc = OTRGlobals::Instance->gRandomizer->GetCheckFromActor(
-        actor->id, gPlayState->sceneNum, actor->params);
+    // The physical Wolfos grotto is unambiguous, but the actor-to-check
+    // lookup can collide with other chests sharing the generic grotto scene.
+    // Never let a different chest's age slot mark this chest open.
+    const RandomizerCheck rc = gPlayState->sceneNum == SCENE_GROTTOS &&
+        Grotto_CurrentGrotto() == GROTTO_SFM_WOLFOS_OFFSET
+        ? RC_SFM_WOLFOS_GROTTO_CHEST
+        : OTRGlobals::Instance->gRandomizer->GetCheckFromActor(
+              actor->id, gPlayState->sceneNum, actor->params);
     *id = SohExtreme::AgeChestLocation(rc, mode, LINK_IS_CHILD);
     return *id != 0;
 }
@@ -91,10 +107,26 @@ void EnTakaraMan_RandomizerInit(void* actorRef) {
 
 void EnBox_RandomizerInit(void* actorRef) {
     Actor* chest = static_cast<Actor*>(actorRef);
+    if (chest == nullptr || gPlayState == nullptr) return;
+    // A confirmed absent age variant is not a collected chest. Do not show
+    // an opened chest, and do not allow an excluded AP location to grant a
+    // non-network item by accidentally following the ordinary En_Box path.
+    // Only act AFTER the server's active-location manifest is resident.
+    int64_t ageId = 0;
+    if (GetActiveAgeChest(chest, &ageId) && Archipelago_GetActiveLocationCount() > 0 &&
+        !Archipelago_IsLocationActive(ageId)) {
+        SPDLOG_WARN("[SOH-EXTREME] Age chest in scene {} (params={}) has no active AP slot {} "
+                    "for age {}; hiding inactive physical chest rather than treating it as collected",
+                    gPlayState->sceneNum, chest->params, ageId, LINK_IS_CHILD ? "Child" : "Adult");
+        Actor_Kill(chest);
+        return;
+    }
     RandomizerInf randInf;
 
-    if (GetChestGameRandInf(chest, &randInf)) {
-        // the chests are see-through until the lens reveals them, but there is nothing left to reveal
+    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_CHEST_MINIGAME) &&
+        GetChestGameRandInf(chest, &randInf)) {
+        // Keep the Treasure Chest Shop enhancement conditional on its own
+        // setting even though the age-chest safety hook is registered globally.
         chest->flags &= ~ACTOR_FLAG_REACT_TO_LENS;
     }
 }
@@ -108,25 +140,44 @@ void RegisterShuffleTreasureChestGame() {
     // Vanilla treasure bits cannot represent independent age-owned rewards.
     COND_VB_SHOULD(VB_CHEST_CONSIDER_CHEST_OPEN, true, {
         Actor* chest = va_arg(args, Actor*);
-        int64_t ageId = 0;
-        if (GetActiveAgeChest(chest, &ageId)) {
-            // An impossible age variant is removed server-side; prevent a
-            // useless opening that could consume the other age's chest state.
-            *should = !Archipelago_IsLocationActive(ageId) ||
-                      Archipelago_IsLocationSubmitted(ageId);
+        if (IsSfmWolfosChest(chest)) {
+            int64_t id = SohExtreme::AgeChestLocation(RC_SFM_WOLFOS_GROTTO_CHEST,
+                CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), LINK_IS_CHILD);
+            if (id == 0) id = 37LL;
+            // A missing AP variant is NOT evidence of opening this physical
+            // chest.  Only the correct server receipt may open it on load.
+            *should = Archipelago_IsLocationSubmitted(id);
+        } else {
+            int64_t ageId = 0;
+            if (GetActiveAgeChest(chest, &ageId)) {
+                // A location excluded from the seed is not an opened chest.
+                // In particular, do not turn a server manifest mismatch into
+                // an already-open animation on a fresh save. A real submitted
+                // AP receipt is the only authority for the opened state.
+                *should = Archipelago_IsLocationSubmitted(ageId);
+            }
         }
     });
     COND_VB_SHOULD(VB_CHEST_SET_TREASURE_FLAG, true, {
         Actor* chest = va_arg(args, Actor*);
-        int64_t ageId = 0;
-        if (GetActiveAgeChest(chest, &ageId)) {
-            if (Archipelago_IsLocationActive(ageId) &&
-                !Archipelago_IsLocationSubmitted(ageId)) {
-                // The AP client's persisted outbox survives disconnects and
-                // keeps this age-specific check from being awarded twice.
-                Archipelago_ReportLocation(ageId);
+        if (IsSfmWolfosChest(chest)) {
+            int64_t id = SohExtreme::AgeChestLocation(RC_SFM_WOLFOS_GROTTO_CHEST,
+                CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), LINK_IS_CHILD);
+            if (id == 0) id = 37LL;
+            if (Archipelago_IsLocationActive(id) && !Archipelago_IsLocationSubmitted(id))
+                Archipelago_ReportLocation(id);
+            *should = false; // preserve other shared grotto treasure bits
+        } else {
+            int64_t ageId = 0;
+            if (GetActiveAgeChest(chest, &ageId)) {
+                if (Archipelago_IsLocationActive(ageId) &&
+                    !Archipelago_IsLocationSubmitted(ageId)) {
+                    // The AP client's persisted outbox survives disconnects and
+                    // keeps this age-specific check from being awarded twice.
+                    Archipelago_ReportLocation(ageId);
+                }
+                *should = false; // NEVER consume the other age's vanilla flag.
             }
-            *should = false; // NEVER consume the other age's vanilla flag.
         }
     });
 
@@ -170,7 +221,10 @@ void RegisterShuffleTreasureChestGame() {
     COND_ID_HOOK(OnActorInit, ACTOR_DOOR_SHUTTER, shouldRegister, DoorShutter_RandomizerInit);
     COND_ID_HOOK(OnActorInit, ACTOR_ITEM_ETCETERA, shouldRegister, ItemEtcetera_RandomizerInit);
     COND_ID_HOOK(OnActorInit, ACTOR_EN_CHANGER, shouldRegister, EnChanger_RandomizerInit);
-    COND_ID_HOOK(OnActorInit, ACTOR_EN_BOX, shouldRegister, EnBox_RandomizerInit);
+    // Age-dependent chests are independent of the Treasure Chest Shop option.
+    // The original conditional registration silently skipped their actor hook
+    // whenever the minigame was not shuffled.
+    COND_ID_HOOK(OnActorInit, ACTOR_EN_BOX, true, EnBox_RandomizerInit);
     COND_ID_HOOK(OnActorInit, ACTOR_EN_TAKARA_MAN, shouldRegister, EnTakaraMan_RandomizerInit);
 }
 

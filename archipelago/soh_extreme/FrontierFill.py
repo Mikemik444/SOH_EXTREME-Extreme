@@ -264,6 +264,12 @@ def retire_unreachable_physical_actor_checks(world) -> int:
     for loc in world.get_locations():
         if loc.address is None:
             continue
+        # This room demonstrably exists for both ages. Its two Wolfos must
+        # not be silently pruned because an AP-derived grotto route is stale.
+        # Any genuinely inconsistent route should fail Full validation instead
+        # of creating a seed with enemies but no associated checks.
+        if loc.address in (9800505, 9800506):
+            continue
         if loc.name in enemy_grottos:
             sources = [(loc.parent_region, "either")]
         elif loc.name in interactions and interactions[loc.name].category == "switch":
@@ -351,6 +357,6 @@ def retire_unreachable_physical_actor_checks(world) -> int:
         "SOH-EXTREME retired %d optional physical actor check(s) whose actual "
         "rooms are inaccessible in both ages even with all items; removed %d "
         "filler item(s), no progression items: %s",
-        len(missing), len(missing), ", ".join(loc.name for loc in missing[:24])
+        len(missing), len(missing), ", ".join(f"{loc.address}:{loc.name}" for loc in missing[:64])
     )
     return len(missing)

@@ -147,6 +147,37 @@ s32 Grotto_ActorRequiresShovel(Actor* thisx) {
     return false;
 }
 
+// Grotto access is determined by the actual physical obstruction, not by a
+// static grotto-index table. Most bomb-triggered Door_Ana actors have NO rock
+// above them, and a large proximity search must not make a nearby rock count.
+// A soul never substitutes for breaking/lifting the covering rock.
+s32 Grotto_ActorCanReveal(Actor* hole) {
+    if (hole == NULL || gPlayState == NULL || !IS_RANDO) return true;
+
+    for (s32 category = 0; category < ACTORCAT_MAX; ++category) {
+        for (Actor* actor = gPlayState->actorCtx.actorLists[category].head;
+             actor != NULL; actor = actor->next) {
+            if (actor == hole || actor->update == NULL) continue;
+            if (actor->id != ACTOR_EN_ISHI && actor->id != ACTOR_OBJ_BOMBIWA &&
+                actor->id != ACTOR_OBJ_HAMISHI) continue;
+
+            const f32 dx = actor->world.pos.x - hole->world.pos.x;
+            const f32 dz = actor->world.pos.z - hole->world.pos.z;
+            // A true cover is centered on the hidden entrance. Do not treat
+            // nearby decorative rocks or boulders as an entrance cover.
+            const f32 radius = actor->id == ACTOR_EN_ISHI ? 48.0f : 65.0f;
+            if (fabsf(actor->world.pos.y - hole->world.pos.y) > 105.0f ||
+                dx * dx + dz * dz > radius * radius) continue;
+
+            // Keep the grotto concealed until its rock is physically gone.
+            // The ordinary actor interaction already applies the appropriate
+            // regional/global soul and the required explosive/lifting method.
+            return false;
+        }
+    }
+    return true;
+}
+
 // Initialize both lists so that each index refers to itself. An index referring
 // to itself means that the entrance is not shuffled. Indices will be overwritten
 // later in Entrance_Init() in entrance.c if entrance shuffle is enabled.
@@ -454,16 +485,34 @@ s16 Grotto_GetRenamedGrottoIndexFromOriginal(s8 content, s8 scene) {
 }
 
 s8 Grotto_CurrentGrotto() {
+    // Physical grotto templates share SCENE_GROTTOS, so the return-spawn
+    // metadata is not always reliable during the first actor initialization.
+    // The Wolfos template has a unique native entrance (ENTR_GROTTOS_8).
+    // Prioritize it only with vanilla entrances: an entrance-randomized seed
+    // must keep the source/destination grotto identity supplied by grottoId.
+    if (gPlayState != NULL && gPlayState->sceneNum == SCENE_GROTTOS &&
+        gPlayState->roomCtx.curRoom.num == 7 &&
+        !Archipelago_EntranceShuffleActive() &&
+        !Randomizer_GetSettingValue(RSK_SHUFFLE_GROTTO_ENTRANCES) &&
+        !Randomizer_GetSettingValue(RSK_SHUFFLE_OVERWORLD_SPAWNS) &&
+        !Randomizer_GetSettingValue(RSK_SHUFFLE_WARP_SONGS) &&
+        gSaveContext.entranceIndex == ENTR_GROTTOS_8) {
+        return GROTTO_SFM_WOLFOS_OFFSET;
+    }
     if (Archipelago_EntranceShuffleActive() || Randomizer_GetSettingValue(RSK_SHUFFLE_GROTTO_ENTRANCES) ||
         Randomizer_GetSettingValue(RSK_SHUFFLE_OVERWORLD_SPAWNS) ||
         Randomizer_GetSettingValue(RSK_SHUFFLE_WARP_SONGS)) {
-        return grottoId;
-    } else {
-        s16 entrance = gSaveContext.respawn[RESPAWN_MODE_RETURN].entranceIndex;
-        s8 scene = gEntranceTable[entrance].scene;
-        s8 data = gSaveContext.respawn[RESPAWN_MODE_RETURN].data;
-        return Grotto_GetRenamedGrottoIndexFromOriginal(data, scene) & 0xFF;
+        if (grottoId >= 0 && grottoId < NUM_GROTTOS) return grottoId;
     }
+    // Last-entrance / vanilla Door_Ana fallback. Never guess grotto zero.
+    const s16 entrance = gSaveContext.respawn[RESPAWN_MODE_RETURN].entranceIndex;
+    const s8 scene = gEntranceTable[entrance].scene;
+    const s8 content = gSaveContext.respawn[RESPAWN_MODE_RETURN].data;
+    for (s16 i = 0; i < NUM_GROTTOS; ++i) {
+        if (grottoLoadTable[i].content == content && grottoLoadTable[i].scene == scene)
+            return (s8)i;
+    }
+    return (s8)-1;
 }
 
 // SOH-EXTREME exterior grotto landing ownership and geometry.
