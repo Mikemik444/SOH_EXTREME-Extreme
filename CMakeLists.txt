@@ -122,7 +122,7 @@ set(GBI_UCODE "F3DEX_GBI_2" CACHE STRING "Specify the GBI ucode version" FORCE)
 set(INCLUDE_MPQ_SUPPORT ON CACHE BOOL "Enable StormLib and MPQ archive support" FORCE)
 
 if (NOT TARGET libultraship)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../libultraship ${CMAKE_BINARY_DIR}/libultraship SYSTEM)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/libultraship ${CMAKE_BINARY_DIR}/libultraship SYSTEM)
 endif()
 target_compile_definitions(libultraship PUBLIC INCLUDE_MPQ_SUPPORT)
 include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeTlutSafety.cmake")

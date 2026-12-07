@@ -40,7 +40,7 @@ if(MSVC)
 endif()
 
 # Follow the library actually selected by this build when available.
-set(_soh_shader_dir "${_soh_extreme_root}/../libultraship/src/fast/shaders")
+set(_soh_shader_dir "${_soh_extreme_root}/libultraship/src/fast/shaders")
 if(TARGET libultraship)
     get_target_property(_soh_lus_dir libultraship SOURCE_DIR)
     if(_soh_lus_dir AND EXISTS "${_soh_lus_dir}/src/fast/shaders")
