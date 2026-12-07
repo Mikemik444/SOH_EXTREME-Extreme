@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/CMakeFiles/gsl-populate"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/CMakeFiles/gsl-populate.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/CMakeFiles/gsl-populate-complete.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-build.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-configure.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-download.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-install.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-mkdir.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-patch.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-test.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/gsl-subbuild/gsl-populate-prefix/src/gsl-populate-stamp/gsl-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"gsl-populate"
+		],
+		"name" : "gsl-populate"
+	}
+}

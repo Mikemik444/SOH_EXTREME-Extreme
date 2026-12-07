@@ -1,0 +1,6 @@
+# This is a generated file and its contents are an internal implementation detail.
+# The update step will be re-executed if anything in this file changes.
+# No other meaning or use of this file is supported.
+
+command=/usr/bin/cmake;-Dpatch_file=/mnt/e/test/bb/libultraship/cmake/dependencies/patches/imgui-fixes-and-config.patch;-Dwith_reset=TRUE;-P;/mnt/e/test/bb/libultraship/cmake/dependencies/git-patch.cmake
+work_dir=/mnt/e/test/bb/build-linux/_deps/imgui-src

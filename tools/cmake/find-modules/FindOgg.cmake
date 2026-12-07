@@ -1,0 +1,13 @@
+# Native Unix discovery for Ogg, backed by pkg-config.
+include(FindPackageHandleStandardArgs)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(SOH_OGG_0 QUIET IMPORTED_TARGET ogg)
+endif()
+find_package_handle_standard_args(Ogg REQUIRED_VARS SOH_OGG_0_FOUND)
+if(Ogg_FOUND)
+    if(NOT TARGET Ogg::ogg)
+        add_library(Ogg::ogg INTERFACE IMPORTED)
+        target_link_libraries(Ogg::ogg INTERFACE PkgConfig::SOH_OGG_0)
+    endif()
+endif()

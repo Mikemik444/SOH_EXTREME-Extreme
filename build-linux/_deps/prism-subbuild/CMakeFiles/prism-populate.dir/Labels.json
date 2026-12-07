@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/CMakeFiles/prism-populate"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/CMakeFiles/prism-populate.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/CMakeFiles/prism-populate-complete.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-build.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-configure.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-download.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-install.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-mkdir.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-patch.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-test.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"prism-populate"
+		],
+		"name" : "prism-populate"
+	}
+}

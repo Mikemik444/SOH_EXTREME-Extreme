@@ -1,61 +1,48 @@
-# In variables: patch_file, with_reset
+# SOH-EXTREME: portable dependency patch applicator.
+# Inputs from FetchContent: patch_file and with_reset.
+# IMPORTANT: patch files use LF, but upstream StormLib has CRLF in some files.
+# Git's --ignore-whitespace supports this without changing upstream sources.
 
-function(patch)
-    execute_process(
-        COMMAND git apply ${patch_file}
-        RESULT_VARIABLE ret
-        ERROR_QUIET
-    )
-    set(ret ${ret} PARENT_SCOPE)
-endfunction()
-
-function(check_patch)
-    execute_process(
-        COMMAND git apply --reverse --check ${patch_file}
-        RESULT_VARIABLE ret
-        ERROR_QUIET
-    )
-    set(ret ${ret} PARENT_SCOPE)
-endfunction()
-
-# Applies the patch or checks if it has already been applied successfully previously. Will error otherwise.
-function(patch_if_needed)
-    patch()
-    if(NOT ret EQUAL 0)
-        check_patch()
-    endif()
-    set(ret ${ret} PARENT_SCOPE)
-endfunction()
-
-# Resets code and reapply patch, if old (potentially incompatible) patch applied
-function(patch_if_needed_with_reset)
-    patch_if_needed()
-    if(NOT ret EQUAL 0)
-        message(STATUS "Failed to patch in current state, clearing changes to reapply")
-        execute_process(
-            COMMAND git status --porcelain
-            RESULT_VARIABLE is_changed
-        )
-        if(NOT is_changed EQUAL 0)
-            message(WARNING "Patch inapplyable in clean state")
-            set(ret 1)
-        else()
-            execute_process(COMMAND git reset --hard)
-            patch_if_needed()
-        endif()
-    endif()
-    set(ret ${ret} PARENT_SCOPE)
-endfunction()
-
-message(STATUS "Trying to apply patch ${patch_file}")
-if(with_reset)
-    patch_if_needed_with_reset()
-else()
-    patch_if_needed()
+if(NOT DEFINED patch_file OR NOT EXISTS "${patch_file}")
+    message(FATAL_ERROR "Dependency patch file is missing: ${patch_file}")
 endif()
 
-if(NOT ret EQUAL 0)
-    message(FATAL_ERROR "Failed to apply patch ${patch_file}")
-else()
-    message(STATUS "Successfully patched with ${patch_file}")
+function(run_git result_var)
+    execute_process(
+        COMMAND git ${ARGN}
+        RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _out
+        ERROR_VARIABLE _err
+    )
+    set(${result_var} "${_rc}" PARENT_SCOPE)
+    set(_git_message "${_out}\n${_err}" PARENT_SCOPE)
+endfunction()
+
+message(STATUS "Checking dependency patch ${patch_file}")
+
+# Checking reverse first makes reruns idempotent, including previously patched
+# CRLF sources. Use the SAME whitespace mode on check and apply.
+run_git(_already apply --reverse --check --ignore-whitespace "${patch_file}")
+if(_already EQUAL 0)
+    message(STATUS "Dependency patch already applied: ${patch_file}")
+    return()
 endif()
+
+run_git(_applicable apply --check --ignore-whitespace "${patch_file}")
+if(_applicable EQUAL 0)
+    run_git(_applied apply --ignore-whitespace "${patch_file}")
+    if(_applied EQUAL 0)
+        message(STATUS "Successfully applied dependency patch: ${patch_file}")
+        return()
+    endif()
+    message(FATAL_ERROR "Patch application failed: ${patch_file}\n${_git_message}")
+endif()
+
+# Do not run 'git reset --hard' automatically: avoid discarding changes in
+# dependency checkouts. Show the underlying Git error to diagnose a real drift.
+message(FATAL_ERROR
+    "Dependency patch does not match its checkout: ${patch_file}\n"
+    "${_git_message}\n"
+    "The pinned dependency version may have changed, or this checkout may be modified. "
+    "Inspect git status in the dependency source checkout before resetting anything."
+)

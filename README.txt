@@ -1,21 +1,26 @@
-SOH-EXTREME MULTIPLATFORM BUILD LAUNCHER - updated repository version
+SOH-EXTREME Linux/macOS audio CMake discovery fix
 
-Extract into the repository root E:\test\bb and preserve the tools subfolder.
-Double-click build-multiplatform.bat to choose Windows, Linux or macOS.
+Cause: Ubuntu installs the Vorbis/Opus libraries and pkg-config metadata, but
+SOH-EXTREME calls find_package(Vorbis REQUIRED) etc. without bundled find modules.
+Installing libraries again will not generate VorbisConfig.cmake.
 
-Windows runs the existing build.cmd.
-Linux builds inside WSL2 Ubuntu; install native build dependencies first:
-sudo apt update
-sudo apt install -y build-essential ninja-build git pkg-config libsdl2-dev libsdl2-net-dev libgl1-mesa-dev libpulse-dev libasound2-dev
-Ensure CMake >=3.26 (Ubuntu's default version may be older).
+HOW TO APPLY
+1. Extract this ZIP into your SOH-EXTREME checkout, preserving folders.
+2. On Ubuntu run from the checkout root:
+   bash install-audio-cmake-fix.sh
+   bash build-linux.sh
 
-macOS runs through SSH to a real Mac with a checkout of the repository,
-Xcode command line tools, CMake >=3.26 and Ninja. Local changes are not
-automatically synced.
+The installer backs up the existing tools/build-unix.sh before changing it.
+It adds a CMAKE_PROJECT_TOP_LEVEL_INCLUDES option to every cmake -S invocation
+(including the dependency probe). The injected file extends CMAKE_MODULE_PATH.
+Four Find modules discover ogg, vorbis, vorbisenc, vorbisfile, opus and opusfile
+through pkg-config, and expose the imported target names SOH uses.
 
-The UPDATED repository correctly vendors libultraship at bb/libultraship.
-The Unix script now validates this internal path, not ../libultraship.
+Ubuntu/Debian prerequisites (your auto-installer should handle these):
+  sudo apt install libogg-dev libvorbis-dev libopus-dev libopusfile-dev pkg-config
 
-This is a build launcher, not a promise of tested Linux/macOS compatibility.
-Dependencies, platform-specific source, runtime assets and .apworld packaging
-may still require changes. Windows build.cmd retains its existing build flow.
+macOS prerequisites (Homebrew):
+  brew install pkg-config libogg libvorbis opus opusfile
+
+Do not overwrite your Windows build scripts or delete build-linux.
+This is a CMake package discovery fix, not proof that all C++ code builds.

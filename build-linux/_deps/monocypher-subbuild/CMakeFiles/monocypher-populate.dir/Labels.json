@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/CMakeFiles/monocypher-populate"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/CMakeFiles/monocypher-populate.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/CMakeFiles/monocypher-populate-complete.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-build.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-configure.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-download.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-install.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-mkdir.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-patch.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-test.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/monocypher-populate-prefix/src/monocypher-populate-stamp/monocypher-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"monocypher-populate"
+		],
+		"name" : "monocypher-populate"
+	}
+}

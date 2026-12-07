@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/CMakeFiles/threadpool-populate"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/CMakeFiles/threadpool-populate.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/CMakeFiles/threadpool-populate-complete.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-build.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-configure.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-download.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-install.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-mkdir.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-patch.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-test.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/threadpool-subbuild/threadpool-populate-prefix/src/threadpool-populate-stamp/threadpool-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"threadpool-populate"
+		],
+		"name" : "threadpool-populate"
+	}
+}

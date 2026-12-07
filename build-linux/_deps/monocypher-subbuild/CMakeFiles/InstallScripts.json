@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/mnt/e/test/bb/build-linux/_deps/monocypher-subbuild/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

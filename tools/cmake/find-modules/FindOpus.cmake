@@ -1,0 +1,13 @@
+# Native Unix discovery for Opus, backed by pkg-config.
+include(FindPackageHandleStandardArgs)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(SOH_OPUS_0 QUIET IMPORTED_TARGET opus)
+endif()
+find_package_handle_standard_args(Opus REQUIRED_VARS SOH_OPUS_0_FOUND)
+if(Opus_FOUND)
+    if(NOT TARGET Opus::opus)
+        add_library(Opus::opus INTERFACE IMPORTED)
+        target_link_libraries(Opus::opus INTERFACE PkgConfig::SOH_OPUS_0)
+    endif()
+endif()

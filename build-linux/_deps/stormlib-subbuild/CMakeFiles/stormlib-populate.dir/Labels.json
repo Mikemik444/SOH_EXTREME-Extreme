@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/CMakeFiles/stormlib-populate"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/CMakeFiles/stormlib-populate.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/CMakeFiles/stormlib-populate-complete.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-build.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-configure.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-download.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-install.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-mkdir.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-patch.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-test.rule"
+		},
+		{
+			"file" : "/mnt/e/test/bb/build-linux/_deps/stormlib-subbuild/stormlib-populate-prefix/src/stormlib-populate-stamp/stormlib-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"stormlib-populate"
+		],
+		"name" : "stormlib-populate"
+	}
+}

@@ -9,6 +9,7 @@ x64/
 .idea/
 cmake-build-debug
 venv/
+artifacts/
 
 # Project-specific ignores
 build/

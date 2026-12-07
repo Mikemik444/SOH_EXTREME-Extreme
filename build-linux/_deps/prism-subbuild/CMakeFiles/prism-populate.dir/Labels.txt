@@ -1,0 +1,14 @@
+# Target labels
+ prism-populate
+# Source files and their labels
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/CMakeFiles/prism-populate
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/CMakeFiles/prism-populate.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/CMakeFiles/prism-populate-complete.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-build.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-configure.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-download.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-install.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-mkdir.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-patch.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-test.rule
+/mnt/e/test/bb/build-linux/_deps/prism-subbuild/prism-populate-prefix/src/prism-populate-stamp/prism-populate-update.rule
