@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "rc": "RC_DMC_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_DEATH_MOUNTAIN_CRATER",
+      "params": 14341,
+      "fairy": "DMC_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Death Mountain Crater",
+      "id": 9780000
+    },
+    {
+      "rc": "RC_DMT_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_DEATH_MOUNTAIN_TRAIL",
+      "params": 14340,
+      "fairy": "DMT_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Death Mountain Trail",
+      "id": 9780001
+    },
+    {
+      "rc": "RC_COLOSSUS_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_DESERT_COLOSSUS",
+      "params": 14362,
+      "fairy": "COLOSSUS_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Desert Colossus",
+      "id": 9780002
+    },
+    {
+      "rc": "RC_DODONGOS_CAVERN_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_DODONGOS_CAVERN",
+      "params": 4372,
+      "fairy": "DODONGOS_CAVERN_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Dodongo's Cavern",
+      "id": 9780003
+    },
+    {
+      "rc": "RC_GV_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GERUDO_VALLEY",
+      "params": 14353,
+      "fairy": "GV_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Gerudo Valley",
+      "id": 9780004
+    },
+    {
+      "rc": "RC_GC_MAZE_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GORON_CITY",
+      "params": 14357,
+      "fairy": "GC_MAZE_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Goron City Boulder Maze",
+      "id": 9780005
+    },
+    {
+      "rc": "RC_GC_MEDIGORON_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GORON_CITY",
+      "params": 14873,
+      "fairy": "GC_MEDIGORON_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Goron City Medigoron",
+      "id": 9780006
+    },
+    {
+      "rc": "RC_GRAVEYARD_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GRAVEYARD",
+      "params": 14346,
+      "fairy": "GRAVEYARD_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Graveyard",
+      "id": 9780007
+    },
+    {
+      "rc": "RC_HC_MALON_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_HYRULE_CASTLE",
+      "params": 14610,
+      "fairy": "HC_MALON_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Castle Near Malon",
+      "id": 9780008
+    },
+    {
+      "rc": "RC_HC_ROCK_WALL_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_HYRULE_CASTLE",
+      "params": 14347,
+      "fairy": "HC_ROCK_WALL_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Castle Rock Wall",
+      "id": 9780009
+    },
+    {
+      "rc": "RC_HC_STORMS_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": 14355,
+      "fairy": "HC_STORMS_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Castle Storms Grotto",
+      "id": 9780010
+    },
+    {
+      "rc": "RC_KF_DEKU_TREE_LEFT_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_KOKIRI_FOREST",
+      "params": 14623,
+      "fairy": "KF_DEKU_TREE_LEFT_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Kokiri Forest Left Deku Tree Path",
+      "id": 9780011
+    },
+    {
+      "rc": "RC_KF_DEKU_TREE_RIGHT_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_KOKIRI_FOREST",
+      "params": 14880,
+      "fairy": "KF_DEKU_TREE_RIGHT_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Kokiri Forest Right Deku Tree Path",
+      "id": 9780012
+    },
+    {
+      "rc": "RC_KF_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_KOKIRI_FOREST",
+      "params": 14366,
+      "fairy": "KF_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Kokiri Forest",
+      "id": 9780013
+    },
+    {
+      "rc": "RC_KF_STORMS_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22988,
+      "fairy": "KF_STORMS_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Kokiri Forest Storms Grotto",
+      "id": 9780014
+    },
+    {
+      "rc": "RC_LH_LAB_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_LAKE_HYLIA",
+      "params": 14339,
+      "fairy": "LH_LAB_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Lake Hylia Laboratory",
+      "id": 9780015
+    },
+    {
+      "rc": "RC_LH_SOUTHEAST_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_LAKE_HYLIA",
+      "params": 14863,
+      "fairy": "LH_SOUTHEAST_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Lake Hylia Southeast",
+      "id": 9780016
+    },
+    {
+      "rc": "RC_LH_SOUTHWEST_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_LAKE_HYLIA",
+      "params": 14600,
+      "fairy": "LH_SOUTHWEST_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Lake Hylia Southwest",
+      "id": 9780017
+    },
+    {
+      "rc": "RC_LW_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_LOST_WOODS",
+      "params": 14365,
+      "fairy": "LW_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Lost Woods",
+      "id": 9780018
+    },
+    {
+      "rc": "RC_SFM_MAZE_LOWER_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_SACRED_FOREST_MEADOW",
+      "params": 14358,
+      "fairy": "SFM_MAZE_LOWER_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Sacred Forest Meadow Lower Maze",
+      "id": 9780019
+    },
+    {
+      "rc": "RC_SFM_MAZE_UPPER_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_SACRED_FOREST_MEADOW",
+      "params": 14615,
+      "fairy": "SFM_MAZE_UPPER_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Sacred Forest Meadow Upper Maze",
+      "id": 9780020
+    },
+    {
+      "rc": "RC_SFM_SARIA_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_SACRED_FOREST_MEADOW",
+      "params": 14876,
+      "fairy": "SFM_SARIA_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Sacred Forest Meadow Near Saria",
+      "id": 9780021
+    },
+    {
+      "rc": "RC_ZD_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_ZORAS_DOMAIN",
+      "params": 14345,
+      "fairy": "ZD_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Zora's Domain",
+      "id": 9780022
+    },
+    {
+      "rc": "RC_ZR_NEAR_GROTTOS_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_ZORAS_RIVER",
+      "params": 14605,
+      "fairy": "ZR_NEAR_GROTTOS_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Zora's River Near Grottos",
+      "id": 9780023
+    },
+    {
+      "rc": "RC_ZR_NEAR_DOMAIN_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_ZORAS_RIVER",
+      "params": 14860,
+      "fairy": "ZR_NEAR_DOMAIN_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Zora's River Near Domain",
+      "id": 9780024
+    },
+    {
+      "rc": "RC_HF_COW_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": 14363,
+      "fairy": "HF_COW_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Field Cow Grotto",
+      "id": 9780025
+    },
+    {
+      "rc": "RC_HF_NEAR_MARKET_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22944,
+      "fairy": "HF_NEAR_MARKET_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Field Near Market Grotto",
+      "id": 9780026
+    },
+    {
+      "rc": "RC_HF_SOUTHEAST_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22978,
+      "fairy": "HF_SOUTHEAST_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Field Southeast Grotto",
+      "id": 9780027
+    },
+    {
+      "rc": "RC_HF_OPEN_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22947,
+      "fairy": "HF_OPEN_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Hyrule Field Open Grotto",
+      "id": 9780028
+    },
+    {
+      "rc": "RC_KAK_OPEN_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22984,
+      "fairy": "KAK_OPEN_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Kakariko Village Open Grotto",
+      "id": 9780029
+    },
+    {
+      "rc": "RC_ZR_OPEN_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22985,
+      "fairy": "ZR_OPEN_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Zora's River Open Grotto",
+      "id": 9780030
+    },
+    {
+      "rc": "RC_LW_NEAR_SHORTCUTS_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -22964,
+      "fairy": "LW_TUNNEL_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Lost Woods Shortcut Grotto",
+      "id": 9780031
+    },
+    {
+      "rc": "RC_DMT_STORMS_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -23255,
+      "fairy": "DMT_STORMS_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Death Mountain Trail Storms Grotto",
+      "id": 9780032
+    },
+    {
+      "rc": "RC_DMC_UPPER_GROTTO_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_GROTTOS",
+      "params": -23802,
+      "fairy": "DMC_UPPER_GROTTO_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Death Mountain Crater Upper Grotto",
+      "id": 9780033
+    },
+    {
+      "rc": "RC_TOT_LEFTMOST_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY",
+      "params": 14342,
+      "fairy": "MARKET_TOT_LEFT_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Temple of Time Path Leftmost",
+      "id": 9780034
+    },
+    {
+      "rc": "RC_TOT_LEFT_CENTER_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY",
+      "params": 14599,
+      "fairy": "MARKET_TOT_LEFT_CENTER_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Temple of Time Path Left Center",
+      "id": 9780035
+    },
+    {
+      "rc": "RC_TOT_RIGHT_CENTER_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY",
+      "params": 14862,
+      "fairy": "MARKET_TOT_RIGHT_CENTER_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Temple of Time Path Right Center",
+      "id": 9780036
+    },
+    {
+      "rc": "RC_TOT_RIGHTMOST_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY",
+      "params": 15120,
+      "fairy": "MARKET_TOT_RIGHT_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Temple of Time Path Rightmost",
+      "id": 9780037
+    }
+  ]
+}

@@ -15,6 +15,7 @@ from .TrackerMirror import PROTOCOL, VERSION, TAG, encode_snapshot, snapshot_row
 from .HintBridge import HintBridge
 from .TrackerBootstrap import install_slot_data_core
 from .AmmoRefillRules import refill_mask, validate_observed_sources
+from .TrackerFallback import unverified_rows
 
 
 def make_context_class(base):
@@ -182,6 +183,8 @@ def make_context_class(base):
                 # advice; no availability can be published without a world.
                 result = self.tracker_core.updateTracker()
                 self._mirror_last_state = result
+                if self._mirror_subscription:
+                    self._publish_unverified()
                 return result
             if world is not None:
                 # UT builds a fresh CollectionState on every update, so removing
@@ -191,11 +194,61 @@ def make_context_class(base):
                 world._extreme_live_clock=self._mirror_live_clock
                 world._extreme_live_time_flags=self._mirror_live_time_flags
                 world._extreme_live_ammo=self._mirror_live_ammo
-            result=super().updateTracker()
-            self._mirror_last_state=result
-            if self._mirror_subscription and getattr(result,'state',None) is not None:
-                self._publish_mirror(result)
-            return result
+            try:
+                result=super().updateTracker()
+                self._mirror_last_state=result
+                if self._mirror_subscription and getattr(result,'state',None) is not None:
+                    self._publish_mirror(result)
+                elif self._mirror_subscription:
+                    self._publish_unverified()
+                return result
+            except Exception:
+                logging.getLogger('Client').exception(
+                    'SOH-EXTREME reachability evaluation failed; publishing unverified locations')
+                if self._mirror_subscription:
+                    self._publish_unverified()
+                if self._mirror_last_state is not None:
+                    return self._mirror_last_state
+                # The upstream TrackerCore defines the same empty-state tuple
+                # for both an installed UT and our bundled engine.
+                import importlib
+                upstream_type = type(self.tracker_core).__mro__[1]
+                core_module = importlib.import_module(upstream_type.__module__)
+                tracker_package = importlib.import_module(core_module.__package__)
+                return tracker_package.CurrentTrackerState.init_empty_state()
+
+        def _enqueue_mirror(self, nonce, payload):
+            self._mirror_packet={'cmd':'Bounce','slots':[self.slot],
+                'data':{'soh_extreme_tracker':PROTOCOL,'kind':'snapshot','nonce':nonce,'payload':payload}}
+            if self._mirror_sender is None or self._mirror_sender.done():
+                self._mirror_sender=asyncio.create_task(self._send_mirror(),name='SOH tracker mirror')
+
+        def _publish_unverified(self):
+            """Keep the Finder useful when slot reconstruction or UT fails.
+
+            This is a manifest-only display. It cannot establish reachability,
+            age, Souls, key requirements, or ammo refills. It is never a proof.
+            """
+            if not self._mirror_subscription or self.game != 'SOH-EXTREME' or self.slot is None:
+                return
+            try:
+                from worlds.AutoWorld import AutoWorldRegister
+                world_type=AutoWorldRegister.world_types.get('SOH-EXTREME')
+                active=set(self.server_locations)
+                checked=set(self.checked_locations) & active
+                rows=unverified_rows(world_type,active,checked)
+                nonce,request=self._mirror_subscription
+                self._mirror_revision+=1
+                payload=encode_snapshot(nonce=nonce,request=request,revision=self._mirror_revision,
+                    slot=self.slot,producer=self._mirror_producer,
+                    received=len(self.tracker_items_received),active=active,checked=checked,
+                    rows=rows,manual_count=0,ignored_count=0,version=VERSION + ' manifest-only',
+                    live_shields=self._mirror_live_shields,live_time=self._mirror_live_time,
+                    live_clock=self._mirror_live_clock,live_time_flags=self._mirror_live_time_flags)
+            except Exception:
+                logging.getLogger('Client').exception('SOH-EXTREME manifest-only tracker fallback failed')
+                return
+            self._enqueue_mirror(nonce,payload)
 
         def _publish_mirror(self, result):
             if self.game!='SOH-EXTREME' or self.slot is None:return
@@ -251,15 +304,13 @@ def make_context_class(base):
                     live_ammo=self._mirror_live_ammo, live_ammo_owned=self._mirror_live_ammo_owned,
                     live_rupees=self._mirror_live_rupees, live_ammo_flags=self._mirror_live_ammo_flags,
                     live_ammo_state=self._mirror_live_ammo_state, ammo_refills=refills)
-            except (ValueError,KeyError,AttributeError,TypeError):
-                logging.getLogger('Client').exception('SOH-EXTREME tracker mirror rejected an invalid snapshot')
+            except Exception:
+                logging.getLogger('Client').exception('SOH-EXTREME tracker mirror could not build a complete snapshot')
+                self._publish_unverified()
                 return
             # A single sender coalesces bursts from receipts/hints and prevents
             # old queued snapshots from overtaking new ones.
-            self._mirror_packet={'cmd':'Bounce','slots':[self.slot],
-                'data':{'soh_extreme_tracker':PROTOCOL,'kind':'snapshot','nonce':nonce,'payload':payload}}
-            if self._mirror_sender is None or self._mirror_sender.done():
-                self._mirror_sender=asyncio.create_task(self._send_mirror(),name='SOH tracker mirror')
+            self._enqueue_mirror(nonce,payload)
 
         async def _send_mirror(self):
             try:
@@ -311,14 +362,10 @@ async def _main(args, ut):
 
 
 def run(*args):
-    try:
-        from worlds.tracker import TrackerClient as ut
-    except ImportError as e:
-        from Utils import messagebox
-        messagebox('Universal Tracker required',
-            'Install tracker.apworld alongside soh_extreme.apworld, then restart Archipelago Launcher.\n'
-            'SOH-EXTREME uses Universal Tracker itself; no alternate logic engine is bundled here.',error=True)
-        raise RuntimeError('Universal Tracker is not available') from e
+    # The release APWorld carries its own headless tracker engine. If an
+    # independently installed UT is available, the loader can reuse it.
+    from .BundledTracker import load_tracker_client
+    ut = load_tracker_client()
     parser=ut.get_base_parser(description='SOH-EXTREME Universal Tracker and in-game Check Finder')
     parser.add_argument('--name',default=None,help='Archipelago slot name')
     parser.add_argument('url',nargs='?',help='Archipelago connection URL')

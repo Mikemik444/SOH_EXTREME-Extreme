@@ -73,7 +73,7 @@ void RegionTable_Init_LostWoods() {
         ENTRANCE(RR_ZR_FROM_SHORTCUT,         logic->HasItem(RG_SILVER_SCALE) || logic->CanUse(RG_IRON_BOOTS) || (ctx->GetTrickOption(RT_LOST_WOOD_NAVI_DIVE) && logic->IsChild && logic->HasItem(RG_BRONZE_SCALE) && logic->CanJumpslash())),
         // Adult Mido still blocks while hidden; playing his song must lead to a real Kokiri conversation.
         ENTRANCE(RR_LW_BEYOND_MIDO,           logic->IsChild || (logic->CanUse(RG_SARIAS_SONG) && logic->CanSpeakToPathBlockingNpc(RG_SPEAK_KOKIRI)) || ctx->GetTrickOption(RT_LW_MIDO_BACKFLIP)),
-        ENTRANCE(RR_LW_NEAR_SHORTCUTS_GROTTO, AnyAgeTime([]{return logic->CanBreakRocks();})),
+        ENTRANCE(RR_LW_NEAR_SHORTCUTS_GROTTO, AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_LOST_WOODS));})),
     });   
     
     areaTable[RR_LW_UNDER_BRIDGE] = Region("Lost Woods Under the Bridge", SCENE_LOST_WOODS, {
@@ -101,7 +101,7 @@ void RegionTable_Init_LostWoods() {
         LOCATION(RC_LW_DEKU_SCRUB_NEAR_DEKU_THEATER_LEFT,  logic->IsChild && logic->CanStunDeku() && logic->HasItem(RG_SPEAK_DEKU) && GetCheckPrice() <= GetWalletCapacity()),
         LOCATION(RC_LW_GS_ABOVE_THEATER,                   logic->IsAdult && ((logic->BeanPlanted(LOGIC_PLANT_LOST_WOODS_THEATER_BEAN) && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA)) || (ctx->GetTrickOption(RT_LW_GS_BEAN) && logic->CanUse(RG_HOOKSHOT) && (logic->CanUse(RG_LONGSHOT) || logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_FAIRY_SLINGSHOT) || logic->CanUse(RG_BOMBCHU_5) || logic->CanUse(RG_DINS_FIRE)))) && logic->CanGetNightTimeGS()),
         LOCATION(RC_LW_GS_BEAN_PATCH_NEAR_THEATER,         logic->CanSpawnSoilSkull(RG_LOST_WOODS_BEAN_SOUL) && (logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA) || (ctx->GetOption(RSK_SHUFFLE_SCRUBS).Is(RO_SCRUBS_OFF) && logic->CanReflectNuts()))),
-        LOCATION(RC_LW_BOULDER_RUPEE,                      (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL)) && logic->BlastOrSmash()),
+        LOCATION(RC_LW_BOULDER_RUPEE,                      LogicHasBoulderSoul(RCAREA_LOST_WOODS, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash()),
         LOCATION(RC_LW_BEAN_SPROUT_NEAR_THEATER_FAIRY_1,   logic->IsChild && logic->BeanPlanted(LOGIC_PLANT_LOST_WOODS_THEATER_BEAN) && logic->CanUse(RG_SONG_OF_STORMS)),
         LOCATION(RC_LW_BEAN_SPROUT_NEAR_THEATER_FAIRY_2,   logic->IsChild && logic->BeanPlanted(LOGIC_PLANT_LOST_WOODS_THEATER_BEAN) && logic->CanUse(RG_SONG_OF_STORMS)),
         LOCATION(RC_LW_BEAN_SPROUT_NEAR_THEATER_FAIRY_3,   logic->IsChild && logic->BeanPlanted(LOGIC_PLANT_LOST_WOODS_THEATER_BEAN) && logic->CanUse(RG_SONG_OF_STORMS)),
@@ -120,7 +120,7 @@ void RegionTable_Init_LostWoods() {
         ENTRANCE(RR_THE_LOST_WOODS,   logic->IsChild || (logic->CanUse(RG_SARIAS_SONG) && logic->CanSpeakToPathBlockingNpc(RG_SPEAK_KOKIRI))),
         ENTRANCE(RR_SFM_ENTRYWAY,     true),
         ENTRANCE(RR_DEKU_THEATER,     !ctx->GetOption(RSK_SHUFFLE_SHOVEL) || logic->HasItem(RG_SHOVEL)),
-        ENTRANCE(RR_LW_SCRUBS_GROTTO, AnyAgeTime([]{return logic->CanBreakRocks();})),
+        ENTRANCE(RR_LW_SCRUBS_GROTTO, AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_LOST_WOODS));})),
     });
 
     areaTable[RR_LW_NEAR_SHORTCUTS_GROTTO] = Region("LW Near Shortcuts Grotto", SCENE_GROTTOS, grottoEvents, {

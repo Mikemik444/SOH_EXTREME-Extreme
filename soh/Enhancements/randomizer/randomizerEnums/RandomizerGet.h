@@ -442,6 +442,12 @@ RANDO_ENUM_ITEM(RG_AP_NOTE_PRELUDE)
 // Two-copy Archipelago ability. Append-only to preserve saved RandomizerGet values.
 RANDO_ENUM_ITEM(RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT)
 
+// Independent collectible Boulder Souls. Existing Boulder receipt ID is normal.
+RANDO_ENUM_ITEM(RG_NORMAL_BOULDER_SOUL)
+RANDO_ENUM_ITEM(RG_SILVER_BOULDER_SOUL)
+RANDO_ENUM_ITEM(RG_GOLDEN_BOULDER_SOUL)
+RANDO_ENUM_ITEM(RG_RED_BOULDER_SOUL)
+
 RANDO_ENUM_ITEM(RG_MAX)
 RANDO_ENUM_END(RandomizerGet)
 

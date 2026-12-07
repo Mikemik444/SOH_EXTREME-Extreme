@@ -6,6 +6,7 @@ No locations/items are granted or checked by this module. Strings use UTF-8.
 from __future__ import annotations
 import base64
 import struct
+import logging
 from .NpcSpeech import display_region
 from typing import Any
 
@@ -61,7 +62,7 @@ def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
         if i in seen or i not in active or i in checked:
             raise ValueError("Duplicate, inactive, or checked tracker row")
         seen.add(i);u64(i)
-        out.append(_integer(row['state'],1,2))
+        out.append(_integer(row['state'],1,3))
         text(row['name']);text(row['region'])
     # Append only for a client that requested this extension. Older clients
     # continue receiving the original wire layout, independent of release labels.
@@ -99,8 +100,18 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
         state=getattr(tracker_state,'state' if status==1 else 'glitches_state',None)
         age_state=state.copy() if state is not None and names else None
         for name in names:
-            loc=world.get_location(name)
-            i=loc.address
+            try:
+                loc=world.get_location(name)
+                i=loc.address
+            except Exception:
+                # A broken lookup must not blank all the OTHER proven checks.
+                # If this source knows the network ID, show that one check as
+                # unverified rather than incorrectly claiming it reachable.
+                i=getattr(world, 'location_name_to_id', {}).get(name)
+                if type(i) is int and i in active and i not in checked and i not in seen:
+                    seen.add(i)
+                    rows.append({'id':i,'state':3,'name':str(name),'region':'Unverified location'})
+                continue
             if type(i) is not int:
                 continue  # Non-network events are not location checks.
             if i not in active or i in checked:
@@ -108,7 +119,10 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
                 # seed. The live server manifest, not the local source catalog,
                 # decides which checks belong to this connection.
                 continue
-            if i in seen:raise ValueError('UT returned duplicate network check: '+str(name))
+            if i in seen:
+                # Keep the first (normal before glitched) result, avoiding a
+                # single duplicate from discarding the rest of the snapshot.
+                continue
             seen.add(i)
             label=getattr(world,"_er_labels",{}).get(i,str(loc.name))
             if i in aliases:label+=' ('+str(aliases[i])+')'
@@ -117,13 +131,21 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
                 # their permanent identity. Don't append the same age twice.
                 # Keep transport-only use independent of AP's rule modules.
                 from ._vendor_oot_soh.Enums import Ages
-                child=loc.can_reach_as_age(age_state,Ages.CHILD)
-                adult=loc.can_reach_as_age(age_state,Ages.ADULT)
-                if child and adult:label+=' [Any age]'
-                elif child:label+=' [Child]'
-                elif adult:label+=' [Adult]'
-            rows.append({'id':i,'state':status,'name':label,
-                         'region':display_region(loc)})
+                try:
+                    child=loc.can_reach_as_age(age_state,Ages.CHILD)
+                    adult=loc.can_reach_as_age(age_state,Ages.ADULT)
+                    if child and adult:label+=' [Any age]'
+                    elif child:label+=' [Child]'
+                    elif adult:label+=' [Adult]'
+                except Exception:
+                    # UT has already evaluated this location's reachability.
+                    # Only its optional age annotation is unverified.
+                    logging.getLogger('Client').warning('Unable to annotate age of AP location %d',i)
+            try:
+                region=display_region(loc)
+            except Exception:
+                region='Unassigned region'
+            rows.append({'id':i,'state':status,'name':label,'region':region})
     # Age-dependent scene/room checks are AP-only locations, not stock SoH
     # checks. Some Universal Tracker versions omit these extra numeric locations
     # from their default location enumeration even though their source regions
@@ -154,14 +176,22 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
             check_id = entry['id']
             if check_id not in active or check_id in checked or check_id in seen:
                 continue
-            location = world.get_location(entry['name'])
-            if not location.can_reach(probe_state):
-                continue
+            try:
+                location = world.get_location(entry['name'])
+                reachable = location.can_reach(probe_state)
+                if not reachable:
+                    continue
+                label = getattr(world, '_er_labels', {}).get(check_id, str(location.name))
+                region = display_region(location)
+                row_state = 1
+            except Exception:
+                # One native transition actor may have an invalid inherited
+                # rule/room anchor. Preserve all other proven checks.
+                label = str(entry.get('name', f'AP location {check_id}'))
+                region = 'Unverified location'
+                row_state = 3
             seen.add(check_id)
-            rows.append({
-                'id': check_id, 'state': 1,
-                'name': getattr(world, '_er_labels', {}).get(check_id, str(location.name)),
-                'region': display_region(location),
-            })
+            rows.append({'id': check_id, 'state': row_state,
+                         'name': label, 'region': region})
     rows.sort(key=lambda r:(r['state'],r['region'],r['name'],r['id']))
     return rows

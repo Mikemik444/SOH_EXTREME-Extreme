@@ -1,5 +1,6 @@
 #include "ArchipelagoClient.h"
 #include "NpcSpeechIdentity.h"
+#include "DestructibleChecks.h"
 #include "SceneTransitionChecks.h"
 #include "TrackerWorkerConfig.h"
 #include "AmmoPolicy.h"
@@ -16,6 +17,8 @@ static bool ParseFlatStringIntObject(const std::string& raw, std::unordered_map<
 #include <set>
 #include <random>
 #include <limits>
+#include <cmath>
+#include <unordered_set>
 #include <nlohmann/json.hpp>
 #include <ship/Context.h>
 #include <ship/window/Window.h>
@@ -32,6 +35,7 @@ static bool ParseFlatStringIntObject(const std::string& raw, std::unordered_map<
 #include "soh/Enhancements/randomizer/savefile.h"
 #include "soh/Enhancements/randomizer/settings.h"
 #include "soh/Enhancements/randomizer/SoulActorAccess.h"
+#include "soh/Enhancements/randomizer/AgeChestLookup.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/Enhancements/randomizer/static_data.h"
@@ -49,6 +53,9 @@ extern "C" {
 #include "overlays/actors/ovl_En_Ossan/z_en_ossan.h"
 extern PlayState* gPlayState;
 }
+
+// Gossip read checks use SCENE_* constants from z64.h. Include after game headers.
+#include "GossipReadChecks.h"
 
 extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry);
 extern "C" u8 Randomizer_GetSettingValue(RandomizerSettingKey randoSettingKey);
@@ -72,6 +79,112 @@ constexpr int64_t AP_EXTREME_ITEM_BASE = 9500000;
 constexpr int64_t AP_EXTREME_SPEECH_BASE = 9600000;
 constexpr int64_t AP_EXTREME_SPEECH_FALLBACK_BASE = 9650000;
 constexpr int64_t AP_EXTREME_SPEECH_FALLBACK_COUNT = 512;
+
+// Scene+actor verified AP interactions. Generated IDs are shared with
+// InteractionLocations.py and are never inferred from generic scene flags.
+struct ApInteraction {
+    int scene, room, actorId, params, x, y, z;
+    int64_t checkId, offCheckId, effectId;
+    int flag, songType, fountainSlot, autoActivate; // Last: 1 = safe persistent entry activation.
+};
+static constexpr ApInteraction kApInteractionCatalog[] = {
+#include "InteractionCatalog.inc"
+};
+static const std::pair<int64_t, const char*> kApInteractionNames[] = {
+#include "InteractionItemNames.inc"
+};
+static std::unordered_set<int64_t> gOwnedInteractionEffects;
+
+static bool IsInteractionEffect(int64_t itemId) {
+    for (const auto& row : kApInteractionCatalog)
+        if (row.effectId == itemId && itemId != 0) return true;
+    return false;
+}
+
+// Same ROM room is loaded by three distinct Great Fairy entry destinations.
+// The vanilla scene number/room/actor params are identical for all three.
+static int CurrentFairyFountainSlot() {
+    switch (gSaveContext.entranceIndex) {
+        case ENTR_GREAT_FAIRYS_FOUNTAIN_MAGIC_DMT:
+        case ENTR_GREAT_FAIRYS_FOUNTAIN_SPELLS_FARORES_ZF: return 1;
+        case ENTR_GREAT_FAIRYS_FOUNTAIN_MAGIC_DMC:
+        case ENTR_GREAT_FAIRYS_FOUNTAIN_SPELLS_DINS_HC: return 2;
+        case ENTR_GREAT_FAIRYS_FOUNTAIN_MAGIC_OGC_DD:
+        case ENTR_GREAT_FAIRYS_FOUNTAIN_SPELLS_NAYRUS_COLOSSUS: return 3;
+        default: return 0;
+    }
+}
+
+// An actor may shift its Y position (floor switches) or clear frozen bit 7.
+// Use immutable home coordinates and authored params rather than only room flag.
+static const ApInteraction* FindApInteraction(const Actor* actor) {
+    if (!actor || !gPlayState) return nullptr;
+    const int scene = gPlayState->sceneNum;
+    const int room = actor->room >= 0 ? actor->room : gPlayState->roomCtx.curRoom.num;
+    for (const auto& row : kApInteractionCatalog) {
+        if (row.scene != scene || row.room != room || row.actorId != actor->id ||
+            (static_cast<uint16_t>(row.params) & ~0x80) !=
+            (static_cast<uint16_t>(actor->params) & ~0x80)) continue;
+        if (row.fountainSlot && CurrentFairyFountainSlot() != row.fountainSlot) continue;
+        if (std::abs(actor->home.pos.x - row.x) <= 8.0f &&
+            std::abs(actor->home.pos.y - row.y) <= 8.0f &&
+            std::abs(actor->home.pos.z - row.z) <= 8.0f) return &row;
+    }
+    return nullptr;
+}
+
+static bool InteractionOptionOn(const char* name) {
+    return ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() &&
+           CVarGetInteger((std::string(CVAR_RANDOMIZER_SETTING("")) + name).c_str(), 0) != 0;
+}
+
+// Triggered on room actor init, before vanilla checks its original switch.
+// Only apply the *same actor's* received effect, never every flag in the scene.
+static void ApplyApInteractionEffect(const Actor* actor) {
+    const auto* row = FindApInteraction(actor);
+    if (!row || row->effectId == 0 || !gPlayState ||
+        !gOwnedInteractionEffects.contains(row->effectId)) return;
+    if (row->songType < 0 ? !InteractionOptionOn("SwitchFlagItem") :
+                            !InteractionOptionOn("SongCheckLocations")) return;
+    // Timed, toggle, pressure/blue switches MUST be physically operated, even
+    // after their item has been received: auto-setting their flags could
+    // instantly time out, change toggle states, or trap the player.
+    if (row->songType < 0 && !row->autoActivate) return;
+    // Fairies and Water Temple water emblems remain physical song actions.
+    // Before receipt the song reports its AP check only; afterwards the same
+    // song activates the original action. Never set water/fairy flags here.
+    if (row->songType >= 0 &&
+        (row->fountainSlot != 0 || row->scene == SCENE_WATER_TEMPLE)) return;
+    if (row->flag >= 0 && row->flag < 63)
+        Flags_SetSwitch(gPlayState, row->flag);
+    // A collected switch-effect item activates the real switch automatically.
+    // Its independent activation check must not become impossible just because
+    // the flag was already set before Link physically stepped on the switch.
+    if (row->songType < 0 && InteractionOptionOn("SwitchSendsCheck")) {
+        auto& ap = ArchipelagoClient::GetInstance();
+        if (ap.IsLocationActive(row->checkId)) ap.SendLocation(row->checkId, true);
+    }
+    if (row->songType == 1) Flags_SetEventChkInf(EVENTCHKINF_OPENED_ZORAS_DOMAIN);
+    if (row->songType == 2) Flags_SetEventChkInf(EVENTCHKINF_DRAINED_WELL_IN_KAKARIKO);
+    if (row->songType == 4) Flags_SetEventChkInf(EVENTCHKINF_OPENED_THE_DOOR_OF_TIME);
+    if (row->songType == 6) Flags_SetEventChkInf(EVENTCHKINF_DESTROYED_ROYAL_FAMILY_TOMB);
+}
+
+// Complete one AP effect receipt only after the get-item animation actually
+// invokes OnItemReceive (or silently for a historical save reconstruction).
+// Never unlock the room on the mere OFFER of the overhead item.
+static void CommitApInteractionEffect(int64_t itemId) {
+    if (!IsInteractionEffect(itemId)) return;
+    gOwnedInteractionEffects.insert(itemId);
+    if (!gPlayState) return;
+    for (int category = 0; category < ACTORCAT_MAX; ++category) {
+        for (Actor* actor = gPlayState->actorCtx.actorLists[category].head;
+             actor != nullptr; actor = actor->next) {
+            const auto* row = FindApInteraction(actor);
+            if (row && row->effectId == itemId) ApplyApInteractionEffect(actor);
+        }
+    }
+}
 
 // AP hot-path state intentionally lives in this translation unit.  None of this
 // needs to be serialized: saved RandomizerCheck state and ReceivedItems replay
@@ -178,6 +291,7 @@ constexpr int64_t AP_ITEM_ROLL = 9500000;
 constexpr int64_t AP_ITEM_GRAB = 9500001;
 constexpr int64_t AP_ITEM_CLIMB = 9500002;
 constexpr int64_t AP_ITEM_CRAWL = 9500003;
+constexpr int64_t AP_ITEM_ADULT_CRAWL = 9500452;
 constexpr int64_t AP_ITEM_SPEAK = 9500004;
 constexpr int64_t AP_ITEM_OPEN_CHEST = 9500005;
 constexpr int64_t AP_ITEM_ENEMY_SOUL = 9500006;
@@ -188,9 +302,28 @@ constexpr int64_t AP_ITEM_CRATE_SOUL = 9500010;
 constexpr int64_t AP_ITEM_GRASS_SOUL = 9500011;
 constexpr int64_t AP_ITEM_ROCK_SOUL = 9500012;
 constexpr int64_t AP_ITEM_BUSH_SOUL = 9500450;
-constexpr int64_t AP_ITEM_BOULDER_SOUL = 9500451;
+constexpr int64_t AP_ITEM_BOULDER_SOUL = 9500451; // Normal boulders, original stable ID
+constexpr int64_t AP_ITEM_SILVER_BOULDER_SOUL = 9500453;
+constexpr int64_t AP_ITEM_GOLDEN_BOULDER_SOUL = 9500454;
+constexpr int64_t AP_ITEM_RED_BOULDER_SOUL = 9500455;
 constexpr int64_t AP_ITEM_GRASS_REGION_BASE = 9501000;
 constexpr int64_t AP_ITEM_GRASS_SECTION_BASE = 9502000;
+constexpr int64_t AP_ITEM_POT_REGION_BASE = 9503000;
+constexpr int64_t AP_ITEM_NORMAL_BOULDER_REGION_BASE = 9503100;
+constexpr int64_t AP_ITEM_SILVER_BOULDER_REGION_BASE = 9503200;
+constexpr int64_t AP_ITEM_GOLDEN_BOULDER_REGION_BASE = 9503300;
+constexpr int64_t AP_ITEM_RED_BOULDER_REGION_BASE = 9503400;
+constexpr int64_t AP_ITEM_ROCK_REGION_BASE = 9503500;
+constexpr int64_t AP_ITEM_OBJECT_REGION_COUNT = 32;
+
+static bool IsRegionalObjectSoul(int64_t item) {
+    return (item >= AP_ITEM_POT_REGION_BASE && item < AP_ITEM_POT_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
+           (item >= AP_ITEM_NORMAL_BOULDER_REGION_BASE && item < AP_ITEM_NORMAL_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
+           (item >= AP_ITEM_SILVER_BOULDER_REGION_BASE && item < AP_ITEM_SILVER_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
+           (item >= AP_ITEM_GOLDEN_BOULDER_REGION_BASE && item < AP_ITEM_GOLDEN_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
+           (item >= AP_ITEM_RED_BOULDER_REGION_BASE && item < AP_ITEM_RED_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
+           (item >= AP_ITEM_ROCK_REGION_BASE && item < AP_ITEM_ROCK_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT);
+}
 constexpr int64_t AP_ITEM_TREE_SOUL = 9500013;
 constexpr int64_t AP_ITEM_BEEHIVE_SOUL = 9500014;
 constexpr int64_t AP_ITEM_SIGN_SOUL = 9500015;
@@ -340,6 +473,24 @@ static RandomizerGet MapApItemNameToRandomizerGet(const std::string& itemName) {
         return it->second;
     }
 
+    // These are locally owned progression effects, not generic filler models.
+    // The actual item ID is resolved again on receipt; scouting by name should
+    // already show the colored IMPORTANT Archipelago model in the world.
+    if (itemName.rfind("Unlocked Switch: ", 0) == 0 ||
+        itemName.rfind("Switch Effect: ", 0) == 0 ||
+        itemName.rfind("Song Effect: ", 0) == 0) {
+        return RG_AP_REMOTE_IMPORTANT;
+    }
+
+    // Regional object Souls have distinct AP item IDs/names but deliberately
+    // reuse the matching native Soul model. Resolve names for scouting and
+    // placed-item previews as well as for the live item receipt.
+    if (itemName.rfind("Pot Soul - ", 0) == 0) return RG_POT_SOUL;
+    if (itemName.rfind("Normal Boulder Soul - ", 0) == 0) return RG_NORMAL_BOULDER_SOUL;
+    if (itemName.rfind("Silver Boulder Soul - ", 0) == 0) return RG_SILVER_BOULDER_SOUL;
+    if (itemName.rfind("Golden Boulder Soul - ", 0) == 0) return RG_GOLDEN_BOULDER_SOUL;
+    if (itemName.rfind("Red Boulder Soul - ", 0) == 0) return RG_RED_BOULDER_SOUL;
+
     if (itemName.rfind("Progressive ", 0) == 0) {
         const auto song = GetApProgressiveSongDisplay(itemName);
         if (song != RG_NONE) return song;
@@ -478,17 +629,101 @@ static std::string BuildApSongNotePickupDescription(int64_t itemId) {
         (collected == song.count ? "&Song complete!" : ".");
 }
 
+static const char* ApInteractionPlaceName(int scene) {
+    switch (scene) {
+        case 0: return "Deku Tree";
+        case 1: return "Dodongo's Cavern";
+        case 3: return "Forest Temple";
+        case 4: return "Fire Temple";
+        case 5: return "Water Temple";
+        case 6: return "Spirit Temple";
+        case 7: return "Shadow Temple";
+        case 8: return "Bottom of the Well";
+        case 11: return "Gerudo Training Ground";
+        case 13: return "Ganon's Castle";
+        case 67: return "Temple of Time";
+        case 72: return "Kakariko Windmill";
+        case 83: return "Graveyard";
+        case 84: return "Zora's River";
+        case 93: return "Desert Colossus";
+        default: return "Unknown Scene";
+    }
+}
+
+static std::string GetApInteractionEffectDisplayName(int64_t itemId) {
+    for (const auto& row : kApInteractionCatalog) {
+        if (!row.effectId || row.effectId != itemId) continue;
+        if (row.fountainSlot != 0) {
+            // All six Great Fairy locations share just two scene/actor layouts.
+            // Use the entry slot to name the actual fountain, not the reused room.
+            if (row.scene == SCENE_GREAT_FAIRYS_FOUNTAIN_MAGIC) {
+                switch (row.fountainSlot) {
+                    case 1: return "Song Effect: Death Mountain Trail Great Fairy Fountain";
+                    case 2: return "Song Effect: Death Mountain Crater Great Fairy Fountain";
+                    case 3: return "Song Effect: Outside Ganon's Castle Great Fairy Fountain";
+                }
+            }
+            if (row.scene == SCENE_GREAT_FAIRYS_FOUNTAIN_SPELLS) {
+                switch (row.fountainSlot) {
+                    case 1: return "Song Effect: Zora's Fountain Great Fairy Fountain";
+                    case 2: return "Song Effect: Hyrule Castle Great Fairy Fountain";
+                    case 3: return "Song Effect: Desert Colossus Great Fairy Fountain";
+                }
+            }
+        }
+        const std::string place = ApInteractionPlaceName(row.scene);
+        if (row.songType >= 0) {
+            // The named overworld tags produce specific permanent events.
+            switch (row.scene) {
+                case 67: return "Song Effect: Temple of Time - Door of Time";
+                case 72: return "Song Effect: Kakariko Windmill - Drain the Well";
+                case 83: return "Song Effect: Graveyard - Royal Family's Tomb";
+                case 84: return "Song Effect: Zora's River - Open the Waterfall";
+                default: break;
+            }
+            return "Song Effect: " + place + " Room " + std::to_string(row.room);
+        }
+        // Some permanent switch flags are shared by actors in different rooms.
+        // Their ONE effect item must name both rooms rather than just the first.
+        std::string rooms = std::to_string(row.room);
+        for (const auto& other : kApInteractionCatalog) {
+            if (other.effectId == itemId && other.room != row.room &&
+                other.scene == row.scene && other.songType < 0) {
+                rooms += "/" + std::to_string(other.room);
+                break;
+            }
+        }
+        const std::string flag = row.flag < 10 ? "0" + std::to_string(row.flag) : std::to_string(row.flag);
+        return "Unlocked Switch: " + place + " Room " + rooms + " (Flag " + flag + ")";
+    }
+    return {};
+}
+
 static std::string GetApItemDisplayName(int64_t itemId) {
+    // The APWorld's canonical key may be "Scene 4 Flag 08", but the player must
+    // see which physical dungeon/room that permanent effect belongs to.
+    if (IsInteractionEffect(itemId)) return GetApInteractionEffectDisplayName(itemId);
     static constexpr const char* kRegionNames[] = {"Bottom of the Well", "Death Mountain Crater", "Death Mountain Trail", "Deku Tree", "Dodongo's Cavern", "Graveyard", "Hyrule Castle", "Hyrule Field", "Jabu-Jabu's Belly", "Kakariko Village", "Kokiri Forest", "Lake Hylia", "Lost Woods", "Market", "Zora's River"};
     if (itemId >= AP_ITEM_GRASS_REGION_BASE && itemId < AP_ITEM_GRASS_REGION_BASE + 15)
         return "Grass Soul " + std::string(kRegionNames[itemId - AP_ITEM_GRASS_REGION_BASE]);
     if (itemId >= AP_ITEM_GRASS_SECTION_BASE && itemId < AP_ITEM_GRASS_SECTION_BASE + 344)
         return "Grass Soul Section " + std::to_string(itemId - AP_ITEM_GRASS_SECTION_BASE + 1);
+    static constexpr const char* kObjectRegionNames[] = {"Kokiri Forest", "Lost Woods", "Sacred Forest Meadow", "Hyrule Field", "Lake Hylia", "Gerudo Valley", "Gerudo Fortress", "Haunted Wasteland", "Desert Colossus", "Hyrule Market", "Hyrule Castle", "Kakariko Village", "Graveyard", "Death Mountain Trail", "Goron City", "Death Mountain Crater", "Zora's River", "Zora's Domain", "Zora's Fountain", "Lon Lon Ranch", "Deku Tree", "Dodongo's Cavern", "Jabu Jabu's Belly", "Forest Temple", "Fire Temple", "Water Temple", "Spirit Temple", "Shadow Temple", "Bottom of the Well", "Ice Cavern", "Gerudo Training Ground", "Ganon's Castle"};
+    for (const auto& kind : {std::pair<int64_t, const char*>(AP_ITEM_POT_REGION_BASE, "Pot Soul"),
+                             {AP_ITEM_NORMAL_BOULDER_REGION_BASE, "Normal Boulder Soul"},
+                             {AP_ITEM_SILVER_BOULDER_REGION_BASE, "Silver Boulder Soul"},
+                             {AP_ITEM_GOLDEN_BOULDER_REGION_BASE, "Golden Boulder Soul"},
+                             {AP_ITEM_RED_BOULDER_REGION_BASE, "Red Boulder Soul"},
+                             {AP_ITEM_ROCK_REGION_BASE, "Rock Soul"}}) {
+        if (itemId >= kind.first && itemId < kind.first + AP_ITEM_OBJECT_REGION_COUNT)
+            return std::string(kind.second) + " - " + kObjectRegionNames[itemId - kind.first];
+    }
     switch (itemId) {
         case AP_ITEM_ROLL: return "Roll";
         case AP_ITEM_GRAB: return "Grab / Power Bracelet";
         case AP_ITEM_CLIMB: return "Climb";
         case AP_ITEM_CRAWL: return "Crawl";
+        case AP_ITEM_ADULT_CRAWL: return "Adult Link Crawl";
         case AP_ITEM_SPEAK: return "Speak";
         case AP_ITEM_OPEN_CHEST: return "Open Chest";
         case AP_ITEM_ENEMY_SOUL: return "Enemy Soul";
@@ -498,7 +733,10 @@ static std::string GetApItemDisplayName(int64_t itemId) {
         case AP_ITEM_CRATE_SOUL: return "Crate Soul";
         case AP_ITEM_GRASS_SOUL: return "Grass Soul";
         case AP_ITEM_BUSH_SOUL: return "Bush Soul";
-        case AP_ITEM_BOULDER_SOUL: return "Boulder Soul";
+        case AP_ITEM_BOULDER_SOUL: return "Normal Boulder Soul";
+        case AP_ITEM_SILVER_BOULDER_SOUL: return "Silver Boulder Soul";
+        case AP_ITEM_GOLDEN_BOULDER_SOUL: return "Golden Boulder Soul";
+        case AP_ITEM_RED_BOULDER_SOUL: return "Red Boulder Soul";
         case AP_ITEM_ROCK_SOUL: return "Rock Soul";
         case AP_ITEM_TREE_SOUL: return "Tree Soul";
         case AP_ITEM_BEEHIVE_SOUL: return "Beehive Soul";
@@ -623,6 +861,8 @@ static std::string GetApItemDisplayName(int64_t itemId) {
         }
     }
 
+    for (const auto& item : kApInteractionNames)
+        if (item.first == itemId) return item.second;
     return "Item " + std::to_string(itemId);
 }
 
@@ -1124,8 +1364,23 @@ void ArchipelagoClient::RefreshFinderMirror() {
 }
 
 void ArchipelagoClient::RestartFinderWorker() {
+    // Restarting this worker is NOT a new Archipelago seed/session. Keep its
+    // last valid read-only snapshot and nonce for the Finder's stale view.
+    // A real save/connection identity change still calls ResetFinderMirror().
     std::scoped_lock lock(queueMutex);
-    ResetFinderMirror();
+    finderWorker.Stop();
+    finderWorkerStarted = false;
+    finderWorkerAttempts = 0;
+    finderWorkerNextPoll = 0.0;
+    finderWorkerRetryAt = 0.0;
+    finderWorkerError.clear();
+    finderMirrorError.clear();
+    finderNextRequest = 0.0;
+    finderRequestPacer.Reset();
+    pendingFinderPayload.clear();
+    pendingFinderNonce.clear();
+    ammoRefillMask = 0;
+    ammoRefillUntil = 0.0;
 }
 
 const std::string& ArchipelagoClient::GetFinderRuntimePath() const {
@@ -1159,12 +1414,11 @@ void ArchipelagoClient::ServiceFinderWorker() {
     if (now < finderWorkerNextPoll) return;
     finderWorkerNextPoll = now + 0.1;
     if (finderWorkerStarted && !finderWorker.IsRunning(finderWorkerError)) {
+        // Keep the old, clearly labeled stale Finder snapshot while the
+        // background UT evaluator restarts. Never retain its gameplay proof.
         const auto attempts = finderWorkerAttempts;
         const auto error = finderWorkerError;
-        {
-            std::scoped_lock lock(queueMutex);
-            ResetFinderMirror();
-        }
+        RestartFinderWorker();
         finderWorkerAttempts = attempts;
         finderWorkerError = error;
         finderWorkerRetryAt = now + 5.0;
@@ -1296,9 +1550,56 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
     // Rendering keeps its own complete, same-session snapshot while it updates.
     const auto* display = finderMirror.Display(slot, received, active, checked, now, status,
         liveShields, liveTime, liveClock, liveTimeFlags, liveAmmo, liveAmmoState);
-    if (!finderWorkerError.empty()) status = finderWorkerError;
-    else if (!result && !finderMirrorError.empty()) status += " " + finderMirrorError;
-    return display;
+    if (!finderWorkerError.empty()) {
+        status = "Tracker worker unavailable: " + finderWorkerError +
+            (display ? " Showing STALE/UNVERIFIED results, not confirmed current logic." : "");
+    } else if (!result && !finderMirrorError.empty()) {
+        status += " " + finderMirrorError;
+    }
+    if (display != nullptr) return display;
+
+    // Last-resort display even when UT could not start or reconstruct its
+    // MultiWorld. The AP server's active manifest is authoritative for which
+    // checks exist, but this list NEVER claims any check is reachable.
+    // Unknown rows are state 3. The mirror's strict Current() result above
+    // remains the ONLY source of gameplay refill permission.
+    static thread_local SohExtreme::TrackerSnapshot fallback;
+    static thread_local size_t previousNameCount = 0;
+    static thread_local size_t previousNativeMapCount = 0;
+    static thread_local std::string previousNonce;
+    if (fallback.slot != slot || fallback.active != active || fallback.checked != checked ||
+        previousNonce != finderMirror.Nonce() || previousNameCount != authoritativeLocationNameIndex.size() ||
+        previousNativeMapCount != apLocationToRc.size()) {
+        fallback = {};
+        fallback.slot = slot;
+        fallback.active = active;
+        fallback.checked = checked;
+        previousNameCount = authoritativeLocationNameIndex.size();
+        previousNativeMapCount = apLocationToRc.size();
+        previousNonce = finderMirror.Nonce();
+        std::unordered_map<int64_t, std::string> labels;
+        labels.reserve(authoritativeLocationNameIndex.size());
+        for (const auto& [normalized, id] : authoritativeLocationNameIndex) {
+            if (id > 0 && active.count(id) && !normalized.empty()) labels.emplace(id, normalized);
+        }
+        fallback.rows.reserve(active.size() - checked.size());
+        for (const int64_t id : active) {
+            if (checked.count(id)) continue;
+            std::string name;
+            const auto native = apLocationToRc.find(id);
+            if (native != apLocationToRc.end()) {
+                const auto* location = Rando::StaticData::GetLocation(static_cast<RandomizerCheck>(native->second));
+                if (location != nullptr) name = location->GetName();
+            }
+            if (name.empty()) {
+                const auto known = labels.find(id);
+                name = known == labels.end() ? "AP location " + std::to_string(id) : known->second;
+            }
+            fallback.rows.push_back({id, 3, name, "Unverified location"});
+        }
+    }
+    status += " Displaying unchecked AP locations as UNVERIFIED (no reachability claim).";
+    return &fallback;
 }
 
 void ArchipelagoClient::Enable() {
@@ -1471,11 +1772,19 @@ std::string ArchipelagoClient::GetReceivedCountCVar() const {
     return std::string("gNetwork.Archipelago.ReceivedItemCount.") + identity;
 }
 
+void ArchipelagoClient::LoadInteractionEffects(const std::vector<int64_t>& itemIds) {
+    gOwnedInteractionEffects.clear();
+    if (!currentSaveIsArchipelago) return;
+    for (int64_t itemId : itemIds)
+        if (IsInteractionEffect(itemId)) gOwnedInteractionEffects.insert(itemId);
+}
+
 void ArchipelagoClient::LoadSaveMetadata(bool isArchipelagoSave, uint64_t receivedItemCount,
                                                const std::string& server, const std::string& slot,
                                                const std::string& cachedSettingsJson,
                                                const SohExtreme::SaveConnectionIdentity& identity) {
     ResetRemotePresentations();
+    gOwnedInteractionEffects.clear();
     auto sameIdentity = [](const SohExtreme::SaveConnectionIdentity& a,
                            const SohExtreme::SaveConnectionIdentity& b) {
         return a.Valid() && b.Valid() && a.seed == b.seed && a.team == b.team && a.slot == b.slot;
@@ -1669,12 +1978,24 @@ void ArchipelagoClient::MarkItemApplied(uint64_t sequence) {
 
 
 static bool IsNewCategorizedSoulReceipt(int64_t apItemId) {
-    return apItemId == AP_ITEM_BUSH_SOUL || apItemId == AP_ITEM_BOULDER_SOUL ||
+    return apItemId == AP_ITEM_BUSH_SOUL ||
            (apItemId >= AP_ITEM_GRASS_REGION_BASE && apItemId < AP_ITEM_GRASS_REGION_BASE + 15) ||
-           (apItemId >= AP_ITEM_GRASS_SECTION_BASE && apItemId < AP_ITEM_GRASS_SECTION_BASE + 344);
+           (apItemId >= AP_ITEM_GRASS_SECTION_BASE && apItemId < AP_ITEM_GRASS_SECTION_BASE + 344) ||
+           IsRegionalObjectSoul(apItemId);
 }
 
 static bool ApplyExtremePersistentApItem(int64_t apItemId) {
+    for (const auto& kind : {std::pair<int64_t, RandomizerInf>(AP_ITEM_POT_REGION_BASE, RAND_INF_POT_SOUL_REGION_0),
+                             {AP_ITEM_NORMAL_BOULDER_REGION_BASE, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0},
+                             {AP_ITEM_SILVER_BOULDER_REGION_BASE, RAND_INF_SILVER_BOULDER_SOUL_REGION_0},
+                             {AP_ITEM_GOLDEN_BOULDER_REGION_BASE, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0},
+                             {AP_ITEM_RED_BOULDER_REGION_BASE, RAND_INF_RED_BOULDER_SOUL_REGION_0},
+                             {AP_ITEM_ROCK_REGION_BASE, RAND_INF_ROCK_SOUL_REGION_0}}) {
+        if (apItemId >= kind.first && apItemId < kind.first + AP_ITEM_OBJECT_REGION_COUNT) {
+            Flags_SetRandomizerInf(static_cast<RandomizerInf>(kind.second + apItemId - kind.first));
+            return true;
+        }
+    }
     // AP names and native bits share the generated GrassSoulCatalog ordering.
     // Legacy receipt IDs remain unchanged and grouped receipts use new ranges.
     if (apItemId >= AP_ITEM_GRASS_REGION_BASE && apItemId < AP_ITEM_GRASS_REGION_BASE + 15) {
@@ -1690,6 +2011,7 @@ static bool ApplyExtremePersistentApItem(int64_t apItemId) {
         case AP_ITEM_GRAB: Flags_SetRandomizerInf(RAND_INF_CAN_GRAB); return true;
         case AP_ITEM_CLIMB: Flags_SetRandomizerInf(RAND_INF_CAN_CLIMB); return true;
         case AP_ITEM_CRAWL: Flags_SetRandomizerInf(RAND_INF_CAN_CRAWL); return true;
+        case AP_ITEM_ADULT_CRAWL: Flags_SetRandomizerInf(RAND_INF_CAN_ADULT_CRAWL); return true;
         case AP_ITEM_FLOW_OF_TIME: Flags_SetRandomizerInf(RAND_INF_FLOW_OF_TIME); return true;
         case AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS:
             Flags_SetRandomizerInf(RAND_INF_CHILD_CAN_USE_ADULT_ITEMS); return true;
@@ -1780,6 +2102,9 @@ static bool ApplyExtremePersistentApItem(int64_t apItemId) {
         case AP_ITEM_GRASS_SOUL: Flags_SetRandomizerInf(RAND_INF_GRASS_SOUL); return true;
         case AP_ITEM_BUSH_SOUL: Flags_SetRandomizerInf(RAND_INF_BUSH_SOUL); return true;
         case AP_ITEM_BOULDER_SOUL: Flags_SetRandomizerInf(RAND_INF_BOULDER_SOUL); return true;
+        case AP_ITEM_SILVER_BOULDER_SOUL: Flags_SetRandomizerInf(RAND_INF_SILVER_BOULDER_SOUL); return true;
+        case AP_ITEM_GOLDEN_BOULDER_SOUL: Flags_SetRandomizerInf(RAND_INF_GOLDEN_BOULDER_SOUL); return true;
+        case AP_ITEM_RED_BOULDER_SOUL: Flags_SetRandomizerInf(RAND_INF_RED_BOULDER_SOUL); return true;
         case AP_ITEM_ROCK_SOUL: Flags_SetRandomizerInf(RAND_INF_ROCK_SOUL); return true;
         case AP_ITEM_TREE_SOUL: Flags_SetRandomizerInf(RAND_INF_TREE_SOUL); return true;
         case AP_ITEM_BEEHIVE_SOUL: Flags_SetRandomizerInf(RAND_INF_BEEHIVE_SOUL); return true;
@@ -1827,6 +2152,10 @@ void ArchipelagoClient::FinalizeMajorItemReceipt(int modIndex, int itemId, int g
         if (!ApplyApSongNote(apItemId)) return;
         RefreshSongNotes();
     }
+
+    // Live song/switch effects are IMPORTANT overhead items. The effect becomes
+    // owned only after the engine reports a completed get-item animation.
+    if (IsInteractionEffect(apItemId)) CommitApInteractionEffect(apItemId);
 
     if (apItemId == AP_ITEM_PROGRESSIVE_WALLET && RAND_GET_OPTION(RSK_FULL_WALLETS).Get()) {
         // The native grant has installed the new capacity. Finish the fill now,
@@ -1962,11 +2291,33 @@ int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
         return static_cast<int32_t>(randoGet);
     }
 
+    // Permanent switch and song effects use the colored important-item model,
+    // both as scouted placements and when held above Link's head.
+    if (IsInteractionEffect(itemId)) return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
+
+    // Grass Region/Section souls use the established textured Grass Soul model.
+    // Their AP identities remain unique; only their *visual* RandomizerGet is shared.
+    if ((itemId >= AP_ITEM_GRASS_REGION_BASE && itemId < AP_ITEM_GRASS_REGION_BASE + 15) ||
+        (itemId >= AP_ITEM_GRASS_SECTION_BASE && itemId < AP_ITEM_GRASS_SECTION_BASE + 344))
+        return static_cast<int32_t>(RG_GRASS_SOUL);
+    if (IsRegionalObjectSoul(itemId)) {
+        if (itemId < AP_ITEM_NORMAL_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_POT_SOUL);
+        if (itemId < AP_ITEM_SILVER_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_NORMAL_BOULDER_SOUL);
+        if (itemId < AP_ITEM_GOLDEN_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_SILVER_BOULDER_SOUL);
+        if (itemId < AP_ITEM_RED_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_GOLDEN_BOULDER_SOUL);
+        if (itemId < AP_ITEM_ROCK_REGION_BASE) return static_cast<int32_t>(RG_RED_BOULDER_SOUL);
+        return static_cast<int32_t>(RG_ROCK_SOUL);
+    }
+    if (itemId == AP_ITEM_BOULDER_SOUL) return static_cast<int32_t>(RG_NORMAL_BOULDER_SOUL);
+    if (itemId == AP_ITEM_SILVER_BOULDER_SOUL) return static_cast<int32_t>(RG_SILVER_BOULDER_SOUL);
+    if (itemId == AP_ITEM_GOLDEN_BOULDER_SOUL) return static_cast<int32_t>(RG_GOLDEN_BOULDER_SOUL);
+    if (itemId == AP_ITEM_RED_BOULDER_SOUL) return static_cast<int32_t>(RG_RED_BOULDER_SOUL);
     if (IsNewCategorizedSoulReceipt(itemId))
         return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
     switch (itemId) {
         case AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS:
         case AP_ITEM_ADULT_CAN_USE_CHILD_ITEMS:
+        case AP_ITEM_ADULT_CRAWL:
             return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
         case AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT:
             return static_cast<int32_t>(RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT);
@@ -2307,6 +2658,11 @@ void ArchipelagoClient::ApplySlotSettings() {
         }
         // Legacy slots have no traversal locations. Do not inherit this flag
         // from the previously connected save's AP-only CVars.
+        // Features added after this slot format must not inherit stale native
+        // settings from a previous game. New APWorlds export explicit zeros.
+        slotSettings.try_emplace("SongCheckLocations", 0);
+        slotSettings.try_emplace("SwitchSendsCheck", 0);
+        slotSettings.try_emplace("SwitchFlagItem", 0);
         slotSettings.try_emplace("SceneTransitionChecks", 0);
         slotSettings.try_emplace("SceneTransitionCatalogVersion", 0);
         // Old seeds have no entrance mapping. Never inherit a previous AP
@@ -2640,6 +2996,8 @@ ArchipelagoSaveSnapshot ArchipelagoClient::CaptureSaveSnapshot() const {
         snapshot.slot = saveSlot;
         snapshot.identity = saveConnectionIdentity;
         snapshot.settingsJson = cachedSlotSettingsJson;
+        snapshot.interactionEffectItems.assign(gOwnedInteractionEffects.begin(), gOwnedInteractionEffects.end());
+        std::sort(snapshot.interactionEffectItems.begin(), snapshot.interactionEffectItems.end());
         snapshot.fallbackNpcSpeechHashes = fallbackNpcSpeechHashes;
         snapshot.pendingLocations.assign(pendingLocationReports.begin(), pendingLocationReports.end());
         snapshot.discoveredEntrances.assign(SohExtreme::EntranceRuntime::discoveredEndpoints.begin(),
@@ -2839,6 +3197,17 @@ bool ArchipelagoClient::PrepareCheckFinderMappings() {
 }
 
 int64_t ArchipelagoClient::ResolveApLocationForCheck(int32_t randomizerCheck) {
+    // A chest owns two distinct AP rewards, never one shared RC receipt.
+    // Resolve by the actual current age *before* consulting the generic RC
+    // cache, which can only hold one id per physical actor.
+    if (currentSaveIsArchipelago) {
+        const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
+        const int64_t ageId = SohExtreme::AgeChestLocation(
+            static_cast<RandomizerCheck>(randomizerCheck), mode, LINK_IS_CHILD);
+        if (ageId != 0) {
+            return !activeLocationsLoaded || IsLocationActive(ageId) ? ageId : -1;
+        }
+    }
     auto direct = rcToApLocation.find(randomizerCheck);
     if (direct != rcToApLocation.end()) {
         return direct->second;
@@ -3169,7 +3538,15 @@ void ArchipelagoClient::RefreshPlacementForCheck(int32_t randomizerCheck) {
     if (priceIt != shopPrices.end()) {
         loc->SetCustomPrice(priceIt->second);
     }
-    if (loc->HasObtained()) return;
+    // An age-split chest reuses a single native RandomizerCheck but has two
+    // independent AP checks. The native HasObtained bit may represent Child's
+    // reward while Adult's reward is still unopened; always refresh the
+    // physical chest with the scout for the current age.
+    const bool isAgeSplitChest = SohExtreme::AgeChestLocation(
+        static_cast<RandomizerCheck>(randomizerCheck),
+        CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0),
+        LINK_IS_CHILD) != 0;
+    if (loc->HasObtained() && !isAgeSplitChest) return;
 
     auto scoutIt = scoutedLocations.find(apLocation);
     if (scoutIt == scoutedLocations.end()) return;
@@ -3306,9 +3683,24 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
     const bool historicalNewSaveReplay =
         gNewSaveReplayTargetCount != 0 && sequence < gNewSaveReplayTargetCount;
 
+    // Historical reconstruction should not replay dozens of important-item
+    // animations. Live effects instead go through the normal verified major
+    // get-item transaction below; do not unlock their flags early.
+    const bool interactionEffect = IsInteractionEffect(itemId);
+    if (interactionEffect && historicalNewSaveReplay) {
+        CommitApInteractionEffect(itemId);
+        return true;
+    }
+
     // New soul receipts are saved directly to native randomizer flags, like the
     // existing ability flags. They must not fall into the unknown-item branch.
-    if (IsNewCategorizedSoulReceipt(itemId)) {
+    // Bush/Boulder souls still use their direct persistent receipts. Grass
+    // Region/Section souls go through the regular major get-item transaction
+    // below, so Link displays the soul overhead instead of a blank instant grant.
+    const bool categorizedGrassSoul = IsRegionalObjectSoul(itemId) ||
+        (itemId >= AP_ITEM_GRASS_REGION_BASE && itemId < AP_ITEM_GRASS_REGION_BASE + 15) ||
+        (itemId >= AP_ITEM_GRASS_SECTION_BASE && itemId < AP_ITEM_GRASS_SECTION_BASE + 344);
+    if (IsNewCategorizedSoulReceipt(itemId) && !categorizedGrassSoul) {
         if (!ApplyExtremePersistentApItem(itemId)) return false;
         if (!historicalNewSaveReplay) {
             Notification::Emit({ .prefix = "Archipelago", .message = "received",
@@ -3331,7 +3723,17 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
         return true;
     }
 
-    RandomizerGet randoGet = RG_NONE;
+    // Every regional Soul keeps its own flag and item display name while using
+    // its matching native soul model for the get-item presentation.
+    RandomizerGet randoGet = interactionEffect ? RG_AP_REMOTE_IMPORTANT :
+                             (categorizedGrassSoul
+                                 ? static_cast<RandomizerGet>(MapApItemToRandomizerGet(itemId))
+                                 : RG_NONE);
+    if (categorizedGrassSoul) {
+        // Keep the section or region name in the pickup text, never misleadingly
+        // label a section unlock as the global Grass Soul.
+        songNotePickupDescription = "%g" + GetApItemDisplayName(itemId) + "%w";
+    }
     if (itemId >= AP_BASE_ITEM_MIN && itemId <= AP_BASE_ITEM_MAX) {
         switch (itemId) {
 #include "ArchipelagoItemMap.inc"
@@ -3339,13 +3741,14 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
                 SPDLOG_WARN("[Archipelago] Base item id {} has no SoH mapping yet", itemId);
                 return true;
         }
-    } else {
+    } else if (!categorizedGrassSoul && !interactionEffect) {
         switch (itemId) {
             case AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT: randoGet = RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT; break;
             case AP_ITEM_ROLL: randoGet = RG_ROLL; break;
             case AP_ITEM_GRAB: randoGet = RG_POWER_BRACELET; break;
             case AP_ITEM_CLIMB: randoGet = RG_CLIMB; break;
             case AP_ITEM_CRAWL: randoGet = RG_CRAWL; break;
+            case AP_ITEM_ADULT_CRAWL: randoGet = RG_AP_REMOTE_IMPORTANT; break;
             case AP_ITEM_SPEAK:
                 // Important AP progression item.  Do NOT set the ability here: starting
                 // the get-item animation is not a committed receive.  The consolidated
@@ -3360,6 +3763,10 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
             case AP_ITEM_POT_SOUL: randoGet = RG_POT_SOUL; break;
             case AP_ITEM_CRATE_SOUL: randoGet = RG_CRATE_SOUL; break;
             case AP_ITEM_GRASS_SOUL: randoGet = RG_GRASS_SOUL; break;
+            case AP_ITEM_BOULDER_SOUL: randoGet = RG_NORMAL_BOULDER_SOUL; break;
+            case AP_ITEM_SILVER_BOULDER_SOUL: randoGet = RG_SILVER_BOULDER_SOUL; break;
+            case AP_ITEM_GOLDEN_BOULDER_SOUL: randoGet = RG_GOLDEN_BOULDER_SOUL; break;
+            case AP_ITEM_RED_BOULDER_SOUL: randoGet = RG_RED_BOULDER_SOUL; break;
             case AP_ITEM_ROCK_SOUL: randoGet = RG_ROCK_SOUL; break;
             case AP_ITEM_TREE_SOUL: randoGet = RG_TREE_SOUL; break;
             case AP_ITEM_BEEHIVE_SOUL: randoGet = RG_BEEHIVE_SOUL; break;
@@ -3609,6 +4016,9 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
     // in the side notification feed instead. This is especially important for AP
     // starting inventory/replayed filler, which should not repeatedly stop the player.
     const bool isExtremeProgression =
+        interactionEffect || categorizedGrassSoul ||
+        itemId == AP_ITEM_BOULDER_SOUL || itemId == AP_ITEM_SILVER_BOULDER_SOUL ||
+        itemId == AP_ITEM_GOLDEN_BOULDER_SOUL || itemId == AP_ITEM_RED_BOULDER_SOUL ||
         ((itemId >= AP_EXTREME_ITEM_BASE && itemId <= AP_ITEM_ENEMY_SOUL_BIG_OCTO &&
           !IsApSongNote(itemId)) ||
          (itemId >= AP_FIRST_SILVER_ITEM && itemId <= AP_LAST_SILVER_ITEM));
@@ -3687,6 +4097,12 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
 
     if (IsApSongNote(itemId)) {
         songNotePickupDescription = BuildApSongNotePickupDescription(itemId);
+    } else if (categorizedGrassSoul) {
+        songNotePickupDescription = "%g" + GetApItemDisplayName(itemId) + "%w";
+    } else if (interactionEffect) {
+        // RG_AP_REMOTE_IMPORTANT's textbox reads this display name. Keep it
+        // until the get-item message is built, including if the offer is retried.
+        remotePickupDescription = GetApItemDisplayName(itemId);
     }
 
     if (!GiveItemEntryWithoutActor(gPlayState, giEntry)) {
@@ -4249,6 +4665,12 @@ void ArchipelagoClient::SyncCollectedLocations() {
     // next-frame gDeferredLocationReports queue above, so this path is primarily for
     // reload/reconnect recovery and never needs to flood the websocket.
     for (const auto& [rcValue, apLocation] : rcToApLocation) {
+        // The native RC has a single HasObtained flag. It cannot distinguish
+        // Child from Adult; reconciling it would incorrectly award the other
+        // age's unopened check. Age chest hook reports through persisted AP
+        // LocationChecks independently of native RC state.
+        if (SohExtreme::AgeChestLocation(static_cast<RandomizerCheck>(rcValue),
+                CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), true) != 0) continue;
         if (activeLocations.find(apLocation) == activeLocations.end()) continue;
         if (reportedLocations.find(apLocation) != reportedLocations.end()) continue;
 
@@ -4278,6 +4700,11 @@ bool ArchipelagoClient::OwnsCheck(int32_t randomizerCheck) {
 
 bool ArchipelagoClient::OwnsCheckCached(int32_t randomizerCheck) const {
     if (!currentSaveIsArchipelago || saveIdentityMismatch) return false;
+
+    const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
+    const int64_t ageChestId = SohExtreme::AgeChestLocation(
+        static_cast<RandomizerCheck>(randomizerCheck), mode, LINK_IS_CHILD);
+    if (ageChestId != 0) return !activeLocationsLoaded || IsLocationActive(ageChestId);
 
     auto it = rcToApLocation.find(randomizerCheck);
     if (it == rcToApLocation.end()) {
@@ -5008,7 +5435,20 @@ void ArchipelagoClient::RegisterHooks() {
                 if (candidate == actor) { live = true; break; }
             }
         }
-        if (!live || (actor->naviEnemyId != 0xFF &&
+        if (!live) return;
+        // A real ACTOR_EN_GS conversation is a separate Gossip Read check.
+        // It is NOT an NPC-Speech check or a song-summoned fairy check.
+        // Scene+params identify 34 physical stones uniquely; ambiguous
+        // Temple of Time/Fountain stones are deliberately not in the catalog.
+        if (actor->id == ACTOR_EN_GS) {
+            auto& client = ArchipelagoClient::GetInstance();
+            const int64_t id = SohExtreme::FindGossipReadCheck(
+                gPlayState->sceneNum, static_cast<int16_t>(actor->params));
+            if (id >= 0 && client.IsLocationActive(id) && !client.IsLocationSubmitted(id))
+                client.SendLocation(id, true);
+            return;
+        }
+        if ((actor->naviEnemyId != 0xFF &&
             gPlayState->msgCtx.textId == actor->naviEnemyId + 0x600)) return;
         // The game has already begun this conversation. Do not reject a forced
         // introduction after it happened just because it bypassed manual Speak.
@@ -5224,6 +5664,78 @@ extern "C" void Archipelago_RefreshScenePlacements(int16_t sceneNum) {
 
 extern "C" void Archipelago_ReportCheck(int32_t randomizerCheck) {
     ArchipelagoClient::GetInstance().ReportCheck(randomizerCheck);
+}
+
+extern "C" bool Archipelago_ShouldAllowSwitchFlag(int16_t sceneNum, int32_t flag) {
+    if (!ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago()) return true;
+    // Water Temple's water controller initializes and normalizes one of these
+    // flags when a room loads. Blocking that initialization would corrupt the
+    // water-level state. Physical songs are gated by OnSongInteraction below.
+    if (sceneNum == SCENE_WATER_TEMPLE && (flag == 0x1C || flag == 0x1D || flag == 0x1E)) return true;
+    bool restricted = false;
+    bool unlocked = false;
+    for (const auto& row : kApInteractionCatalog) {
+        if (row.scene != sceneNum || row.flag != flag || row.effectId == 0) continue;
+        if (row.fountainSlot && row.fountainSlot != CurrentFairyFountainSlot()) continue;
+        const bool shuffled = row.songType < 0 ? InteractionOptionOn("SwitchFlagItem") :
+                                                 InteractionOptionOn("SongCheckLocations");
+        if (!shuffled) continue;
+        restricted = true;
+        unlocked |= gOwnedInteractionEffects.contains(row.effectId);
+    }
+    return !restricted || unlocked;
+}
+
+extern "C" void Archipelago_ApplyInteractionEffectForActor(const struct Actor* actor) {
+    ApplyApInteractionEffect(actor);
+}
+
+extern "C" bool Archipelago_OnSwitchInteraction(const struct Actor* actor, bool set) {
+    const auto* row = FindApInteraction(actor);
+    if (!row || row->songType != -1) return true;
+    auto& ap = ArchipelagoClient::GetInstance();
+    if (set && InteractionOptionOn("SwitchSendsCheck") && ap.IsLocationActive(row->checkId))
+        ap.SendLocation(row->checkId, true);
+    if (!set && row->offCheckId && InteractionOptionOn("SwitchSendsCheck") &&
+        ap.IsLocationActive(row->offCheckId))
+        ap.SendLocation(row->offCheckId, true);
+    if (!set) return true;
+    return row->effectId == 0 || !InteractionOptionOn("SwitchFlagItem") ||
+           gOwnedInteractionEffects.contains(row->effectId);
+}
+
+extern "C" bool Archipelago_HasPendingSongCheck(const struct Actor* actor) {
+    const auto* row = FindApInteraction(actor);
+    if (!row || row->songType < 0 || !InteractionOptionOn("SongCheckLocations")) return false;
+    auto& ap = ArchipelagoClient::GetInstance();
+    return ap.IsLocationActive(row->checkId) && !ap.IsLocationSubmitted(row->checkId);
+}
+
+extern "C" bool Archipelago_OnSongInteraction(const struct Actor* actor) {
+    const auto* row = FindApInteraction(actor);
+    if (!row || row->songType < 0 || !InteractionOptionOn("SongCheckLocations")) return true;
+    auto& ap = ArchipelagoClient::GetInstance();
+    if (ap.IsLocationActive(row->checkId)) ap.SendLocation(row->checkId, true);
+    return gOwnedInteractionEffects.contains(row->effectId);
+}
+
+extern "C" void Archipelago_OnDestructibleDestroyed(const struct Actor* actor) {
+    if (actor == nullptr || gPlayState == nullptr) return;
+    // Falling Deku Tree floor webs set actor->room = -1 while they break;
+    // the current room may already have changed. A unique physical position
+    // fallback in FindDestructibleCheck resolves those without guessing a room.
+    const int room = actor->room;
+    // Only cataloged, physical, already-destroyed actor instances report checks.
+    // Use home coordinates: a floor/actor may have moved after spawning.
+    const int64_t check = SohExtreme::FindDestructibleCheck(
+        gPlayState->sceneNum, room, actor->id,
+        static_cast<int>(std::round(actor->home.pos.x)),
+        static_cast<int>(std::round(actor->home.pos.y)),
+        static_cast<int>(std::round(actor->home.pos.z)));
+    if (check < 0) return;
+    auto& ap = ArchipelagoClient::GetInstance();
+    if (ap.IsLocationActive(check) && !ap.IsLocationSubmitted(check))
+        ap.SendLocation(check, true);
 }
 
 extern "C" void Archipelago_ReportLocation(int64_t locationId) {

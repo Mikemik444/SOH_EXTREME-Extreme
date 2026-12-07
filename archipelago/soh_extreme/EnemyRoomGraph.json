@@ -91,7 +91,7 @@
       {
         "target": "RR_BOTW_BEHIND_MOAT",
         "region": "RR_BOTW_PERIMETER",
-        "condition": "((logic->Get(LOGIC_BOTW_LOWERED_WATER) && (logic->HasItem(RG_CLIMB) || logic->CanUse(RG_HOOKSHOT))) || logic->HasItem(RG_BRONZE_SCALE) || \n                                                (logic->IsAdult && logic->CanUse(RG_IRON_BOOTS) && logic->CanUse(RG_HOOKSHOT)))",
+        "condition": "((logic->Get(LOGIC_BOTW_LOWERED_WATER) && (logic->HasItem(RG_CLIMB) || logic->CanUse(RG_HOOKSHOT))) || logic->HasItem(RG_BRONZE_SCALE) || \n                                                (logic->CanUse(RG_IRON_BOOTS) && logic->CanUse(RG_HOOKSHOT)))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\bottom_of_the_well.cpp",
         "line": 51
       },
@@ -361,7 +361,7 @@
       {
         "target": "RR_BOTW_PERIMETER",
         "region": "RR_BOTW_BEHIND_MOAT",
-        "condition": "(logic->Get(LOGIC_BOTW_LOWERED_WATER) || logic->HasItem(RG_BRONZE_SCALE) || \n                                     (logic->IsAdult && logic->CanUse(RG_IRON_BOOTS) && logic->CanUse(RG_HOOKSHOT))) && (logic->HasItem(RG_CLIMB) || logic->CanUse(RG_HOOKSHOT))",
+        "condition": "(logic->Get(LOGIC_BOTW_LOWERED_WATER) || logic->HasItem(RG_BRONZE_SCALE) || \n                                     (logic->CanUse(RG_IRON_BOOTS) && logic->CanUse(RG_HOOKSHOT))) && (logic->HasItem(RG_CLIMB) || logic->CanUse(RG_HOOKSHOT))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\bottom_of_the_well.cpp",
         "line": 150
       },
@@ -1666,7 +1666,7 @@
       {
         "target": "RR_DODONGOS_CAVERN_UPPER_LIZALFOS",
         "region": "RR_DODONGOS_CAVERN_FIRST_SLINGSHOT_ROOM",
-        "condition": "logic->CanHitEyeTargets() || ctx->GetTrickOption(RT_DC_SLINGSHOT_SKIP) || (logic->IsAdult && logic->CanGroundJump()) || logic->CanUse(RG_HOVER_BOOTS)",
+        "condition": "logic->CanHitEyeTargets()",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\dodongos_cavern.cpp",
         "line": 218
       }
@@ -2509,7 +2509,7 @@
       {
         "target": "RR_FIRE_TEMPLE_BIG_LAVA_ROOM",
         "region": "RR_FIRE_TEMPLE_NARROW_PATH_ROOM",
-        "condition": "logic->TakeDamage()",
+        "condition": "logic->CanUse(RG_BOTTLE_WITH_FAIRY) || logic->CanUse(RG_NAYRUS_LOVE) || logic->EffectiveHealth() > 32",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\fire_temple.cpp",
         "line": 229
       },
@@ -2763,7 +2763,7 @@
       {
         "target": "RR_FIRE_TEMPLE_NARROW_PATH_ROOM",
         "region": "RR_FIRE_TEMPLE_5F_RUINS",
-        "condition": "logic->TakeDamage()",
+        "condition": "logic->CanUse(RG_BOTTLE_WITH_FAIRY) || logic->CanUse(RG_NAYRUS_LOVE) || logic->EffectiveHealth() > 32",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\fire_temple.cpp",
         "line": 318
       }
@@ -4704,7 +4704,7 @@
       {
         "target": "RR_GANONS_CASTLE_LIGHT_TRIAL_CHESTS_ROOM",
         "region": "RR_GANONS_CASTLE_MAIN",
-        "condition": "(!ctx->GetOption(RSK_MEDALLION_LOCKED_TRIALS) || logic->HasItem(RG_LIGHT_MEDALLION)) &&\n                                                               logic->CanUse(RG_GOLDEN_GAUNTLETS)",
+        "condition": "(!ctx->GetOption(RSK_MEDALLION_LOCKED_TRIALS) || logic->HasItem(RG_LIGHT_MEDALLION)) &&\n                                                               (logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\ganons_castle.cpp",
         "line": 36
       },
@@ -4898,7 +4898,7 @@
       {
         "event": "LOGIC_GANONS_CASTLE_SILVER_FIRE",
         "region": "RR_GANONS_CASTLE_FIRE_TRIAL_FROM_OPEN",
-        "condition": "logic->FireTimer() >= 48 && logic->CanUse(RG_GOLDEN_GAUNTLETS)",
+        "condition": "logic->FireTimer() >= 48 && (logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\ganons_castle.cpp",
         "line": 126
       }
@@ -4928,7 +4928,7 @@
       {
         "event": "LOGIC_GANONS_CASTLE_SILVER_FIRE",
         "region": "RR_GANONS_CASTLE_FIRE_TRIAL_FROM_BARRED",
-        "condition": "(logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->FireTimer() >= 56 && logic->CanUse(RG_GOLDEN_GAUNTLETS)",
+        "condition": "(logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->FireTimer() >= 56 && (logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\ganons_castle.cpp",
         "line": 143
       }
@@ -8812,7 +8812,7 @@
       {
         "target": "RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD",
         "region": "RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F",
-        "condition": "(logic->HasExplosives() && (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->HasItem(RG_BOULDER_SOUL))) || (ctx->GetOption(RSK_SUNLIGHT_ARROWS) && logic->CanUse(RG_LIGHT_ARROWS))",
+        "condition": "(logic->HasExplosives() && LogicHasBoulderSoul(RCAREA_SPIRIT_TEMPLE, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0)) || (ctx->GetOption(RSK_SUNLIGHT_ARROWS) && logic->CanUse(RG_LIGHT_ARROWS))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\spirit_temple.cpp",
         "line": 148
       }
@@ -9981,7 +9981,7 @@
       {
         "target": "RR_LH_FROM_WATER_TEMPLE",
         "region": "RR_WATER_TEMPLE_ENTRYWAY",
-        "condition": "true",
+        "condition": "logic->HasItem(RG_BRONZE_SCALE)",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\water_temple.cpp",
         "line": 15
       }
@@ -11771,7 +11771,7 @@
       {
         "target": "RR_LAKE_HYLIA",
         "region": "RR_WATER_TEMPLE_BOSS_ROOM",
-        "condition": "logic->Get(LOGIC_WATER_TEMPLE_CLEAR), false",
+        "condition": "logic->Get(LOGIC_WATER_TEMPLE_CLEAR)",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\water_temple.cpp",
         "line": 1574
       }

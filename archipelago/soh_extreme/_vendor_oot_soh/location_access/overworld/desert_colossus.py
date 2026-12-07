@@ -107,7 +107,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.COLOSSUS_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.COLOSSUS_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
+         (Has('Song Effect: Desert Colossus Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
     ])
     # Connections
     connect_regions(Regions.COLOSSUS_GREAT_FAIRY_FOUNTAIN, world, [

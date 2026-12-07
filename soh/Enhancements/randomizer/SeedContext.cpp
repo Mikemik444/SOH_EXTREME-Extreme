@@ -1,5 +1,6 @@
 #include "SeedContext.h"
 #include "static_data.h"
+#include "RegionalSanity.h"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/item-tables/ItemTableManager.h"
 #include "dungeon.h"

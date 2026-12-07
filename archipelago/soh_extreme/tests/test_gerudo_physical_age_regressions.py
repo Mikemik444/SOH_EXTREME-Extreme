@@ -126,7 +126,7 @@ class GerudoPhysicalAgeTests(unittest.TestCase):
         self.assertFalse(crate({'age': 'adult', 'items': set()}))
         self.assertTrue(crate({'age': 'adult', 'items': {'Break Crates'}}))
         main_text = (ROOT / '__init__.py').read_text('utf-8')
-        self.assertIn('require_native_existing(gf_jail_crate, is_adult(gf_crate_bundle))', main_text)
+        self.assertIn('GF_ABOVE_JAIL_CRATE', (ROOT / '_vendor_oot_soh/location_access/overworld/gerudo_fortress.py').read_text())
 
     def test_fortress_side_gate_requires_adult_card_climb_and_npc_access(self):
         gate_rule = self.find_native_location('GF_GATE')(None)

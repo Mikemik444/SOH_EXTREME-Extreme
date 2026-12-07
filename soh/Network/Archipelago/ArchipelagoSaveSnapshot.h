@@ -17,6 +17,8 @@ struct ArchipelagoSaveSnapshot {
     // Only item targets from completed hint text, scoped to this save identity.
     std::string revealedHintTargetsJson;
     std::vector<uint64_t> fallbackNpcSpeechHashes;
+    // Collected song/switch effect receipts. Owned by a save, never by CVars.
+    std::vector<int64_t> interactionEffectItems;
     std::vector<int64_t> pendingLocations;
     // Exact AP source IDs, including synthetic dungeon-room doors.
     std::vector<int> discoveredEntrances;

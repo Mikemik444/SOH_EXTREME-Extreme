@@ -275,14 +275,14 @@ void RegionTable_Init_DeathMountainCrater() {
 
     areaTable[RR_DMC_ROCK_GROTTO] = Region("DMC Rock Grotto", SCENE_DEATH_MOUNTAIN_CRATER, {}, {
         //Locations
-        LOCATION(RC_DMC_CIRCLE_ROCK_1, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_2, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_3, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_4, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_5, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_6, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_7, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
-        LOCATION(RC_DMC_CIRCLE_ROCK_8, logic->FireTimer() >= 8 && logic->CanBreakRocks()),
+        LOCATION(RC_DMC_CIRCLE_ROCK_1, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_2, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_3, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_4, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_5, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_6, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_7, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
+        LOCATION(RC_DMC_CIRCLE_ROCK_8, logic->FireTimer() >= 8 && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER))),
         //Boulders 1 and 2 are a bit separate, but are in 8 seconds from upper entry and closer or the same distance
         //from all ways to reach upper grotto otherwise, so it works
         LOCATION(RC_DMC_BOULDER_1,     logic->FireTimer() >= 8 && logic->BlastOrSmash()),
@@ -290,7 +290,7 @@ void RegionTable_Init_DeathMountainCrater() {
         LOCATION(RC_DMC_BOULDER_3,     logic->FireTimer() >= 8 && logic->BlastOrSmash()),
     }, {
         //Exits
-        ENTRANCE(RR_DMC_UPPER_GROTTO, AnyAgeTime([]{return logic->CanBreakRocks();})),
+        ENTRANCE(RR_DMC_UPPER_GROTTO, AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_CRATER));})),
     });
 
     areaTable[RR_DMC_CRACKED_WALL] = Region("DMC Cracked Wall", SCENE_DEATH_MOUNTAIN_CRATER, {
@@ -316,10 +316,10 @@ void RegionTable_Init_DeathMountainCrater() {
     areaTable[RR_DMC_BLOCKED_EXIT] = Region("DMC Blocked Exit", SCENE_DEATH_MOUNTAIN_CRATER, {
         //Events
         //All boulders here are only a perm flag for adult.
-        EVENT_ACCESS(LOGIC_DMC_BOULDER, logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
+        EVENT_ACCESS(LOGIC_DMC_BOULDER, logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
     }, {}, {
         //Exits
-        ENTRANCE(RR_DMC_GREAT_FAIRY_FOUNTAIN, logic->CanUse(RG_MEGATON_HAMMER)),
+        ENTRANCE(RR_DMC_GREAT_FAIRY_FOUNTAIN, logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
     });
 
     areaTable[RR_DMC_POTS] = Region("DMC Pots", SCENE_DEATH_MOUNTAIN_CRATER, {}, {
@@ -328,10 +328,10 @@ void RegionTable_Init_DeathMountainCrater() {
         LOCATION(RC_DMC_NEAR_GC_POT_2,           logic->CanBreakPots()),
         LOCATION(RC_DMC_NEAR_GC_POT_3,           logic->CanBreakPots()),
         LOCATION(RC_DMC_NEAR_GC_POT_4,           logic->CanBreakPots()),
-        LOCATION(RC_DMC_BRONZE_BOULDER_1,        logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMC_BRONZE_BOULDER_2,        logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMC_BRONZE_BOULDER_3,        logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMC_BRONZE_BOULDER_SHORTCUT, logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMC_BRONZE_BOULDER_1,        logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
+        LOCATION(RC_DMC_BRONZE_BOULDER_2,        logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
+        LOCATION(RC_DMC_BRONZE_BOULDER_3,        logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
+        LOCATION(RC_DMC_BRONZE_BOULDER_SHORTCUT, logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
         LOCATION(RC_DMC_BRIDGE_EXIT_ARROW_SIGN,  logic->CanRead()),
     }, {
         //Exits
@@ -341,7 +341,7 @@ void RegionTable_Init_DeathMountainCrater() {
     areaTable[RR_DMC_POT_GROTTO_EXIT] = Region("DMC Pot Grotto Exit", SCENE_DEATH_MOUNTAIN_CRATER, {}, {}, {
         //Exits
         //Perm flag only as Adult
-        ENTRANCE(RR_DMC_SCRUB_GROTTO, logic->CanBreakRocks()),
+        ENTRANCE(RR_DMC_SCRUB_GROTTO, logic->CanUse(RG_MEGATON_HAMMER) && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_CRATER, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0)),
     });
 
     areaTable[RR_DMC_CENTRAL] = Region("DMC Central", SCENE_DEATH_MOUNTAIN_CRATER, {

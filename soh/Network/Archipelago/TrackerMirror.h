@@ -22,7 +22,7 @@ constexpr const char* kTrackerProtocol = "SOHExtremeFinder1";
 constexpr const char* kTrackerVersion = SOH_EXTREME_VERSION;
 struct TrackerRow {
     int64_t id = 0;
-    uint8_t state = 0; // 1 normal; 2 UT's separate glitched state
+    uint8_t state = 0; // 1 reachable; 2 glitched; 3 not evaluated (never gameplay proof)
     std::string name;
     std::string region;
 };
@@ -122,7 +122,7 @@ inline TrackerSnapshot DecodeTrackerSnapshot(const std::string& encoded) {
         if (!id || id > uint64_t(std::numeric_limits<int64_t>::max())) throw std::invalid_argument("Invalid row ID");
         row.id = static_cast<int64_t>(id); row.state = static_cast<uint8_t>(integer(1));
         row.name = text(); row.region = text();
-        if ((row.state != 1 && row.state != 2) || !result.active.count(row.id) || result.checked.count(row.id) ||
+        if ((row.state != 1 && row.state != 2 && row.state != 3) || !result.active.count(row.id) || result.checked.count(row.id) ||
             !seen.insert(row.id).second || row.name.empty()) throw std::invalid_argument("Invalid tracker row");
         result.rows.push_back(std::move(row));
     }
@@ -193,8 +193,12 @@ class TrackerMirrorState {
         // Never gate display on candidate.version; it is diagnostic metadata.
         if (nonce_.empty() || candidate.nonce != nonce_ || candidate.slot != slot ||
             candidate.request == 0 || candidate.request > request_) { error = "Wrong tracker session."; return false; }
-        if (!producer_.empty() && producer_ != candidate.producer && now - lastReceive_ <= 10.0) {
-            error = "AP tracker session changed; restarting synchronization."; return false;
+        // The managed worker may restart without changing the connected seed.
+        // Same nonce + strictly newer request permits the replacement worker;
+        // older replies must never replace a newer snapshot.
+        if (!producer_.empty() && producer_ != candidate.producer && hasSnapshot_ &&
+            candidate.request <= snapshot_.request) {
+            error = "Out-of-order replacement tracker worker."; return false;
         }
         if (producer_ == candidate.producer && hasSnapshot_ &&
             (candidate.request < snapshot_.request || candidate.revision <= snapshot_.revision)) {
@@ -211,6 +215,12 @@ class TrackerMirrorState {
         if (!hasSnapshot_) { status = "Starting the automatic AP tracker..."; return nullptr; }
         if (now - lastReceive_ > 10.0) { status = "Tracker snapshot expired; waiting for a live update."; return nullptr; }
         if (snapshot_.slot != slot || snapshot_.active != active) { status = "Tracker location manifest differs from this slot."; return nullptr; }
+        if (snapshot_.version.find("manifest-only") != std::string::npos ||
+            std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
+                        [](const TrackerRow& row) { return row.state == 3; })) {
+            status = "Tracker evaluation incomplete; showing unverified seed checks (not confirmed in logic).";
+            return nullptr; // Never authorize ammo from an unverified result.
+        }
         if (snapshot_.received != received || snapshot_.checked != checked) {
             status = "Synchronizing AP items and checked locations with Universal Tracker..."; return nullptr;
         }
@@ -244,9 +254,14 @@ class TrackerMirrorState {
                                     liveTime, liveClock, liveTimeFlags, liveAmmo, liveAmmoState);
         if (!hasSnapshot_ || snapshot_.slot != slot || snapshot_.active != active) return nullptr;
         if (fresh == nullptr) {
-            status = now - lastReceive_ > 10.0
-                ? "Tracker delayed; displaying previous results."
-                : "Updating AP checks; displaying previous results.";
+            const bool unverified = snapshot_.version.find("manifest-only") != std::string::npos ||
+                std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
+                    [](const TrackerRow& row) { return row.state == 3; });
+            status = unverified
+                ? "Tracker evaluation unavailable: checks marked [Unverified] are NOT confirmed reachable."
+                : (now - lastReceive_ > 10.0
+                    ? "Tracker offline; showing STALE previously evaluated results (not current logic)."
+                    : "Updating AP checks; showing STALE previously evaluated results.");
         }
         // Rebuild only on a complete reply or an actual local check change,
         // not on every ImGui frame. Immediate check removal is not a new

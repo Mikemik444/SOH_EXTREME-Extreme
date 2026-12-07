@@ -180,7 +180,8 @@ def set_region_rules(world: "SohWorld") -> None:
             Items.SILVER_SCALE, bundle) | can_use(Items.IRON_BOOTS, bundle)),
         (Regions.ZR_STORMS_GROTTO, lambda bundle: can_open_storms_grotto(bundle)),
         (Regions.ZR_BEHIND_WATERFALL, lambda bundle: OptionFilter(SleepingWaterfall, SleepingWaterfall.option_open) |
-         can_use(Items.ZELDAS_LULLABY, bundle) |
+         (Has("Song Effect: Zora's River - Open the Waterfall") if world.options.song_check_locations.value
+          else can_use(Items.ZELDAS_LULLABY, bundle)) |
          (is_child(bundle) &
           can_do_trick(Tricks.ZR_CUCCO, bundle)) |
          (is_adult(bundle) &

@@ -4,6 +4,7 @@
  * Description: Water Temple bombable walls
  */
 
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "z_bg_mizu_bwall.h"
 #include "overlays/actors/ovl_Bg_Mizu_Water/z_bg_mizu_water.h"
 #include "objects/object_mizu_objects/object_mizu_objects.h"
@@ -467,6 +468,7 @@ void BgMizuBwall_Idle(BgMizuBwall* this, PlayState* play) {
     if (this->collider.base.acFlags & AC_HIT) {
         this->collider.base.acFlags &= ~AC_HIT;
         Flags_SetSwitch(play, ((u16)this->dyna.actor.params >> 8) & 0x3F);
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
         this->breakTimer = 1;
         func_8003EBF8(play, &play->colCtx.dyna, this->dyna.bgId);
         this->dList = NULL;

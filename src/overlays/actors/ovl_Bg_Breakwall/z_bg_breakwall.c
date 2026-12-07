@@ -4,6 +4,7 @@
  * Description: Bombable Wall
  */
 
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "z_bg_breakwall.h"
 #include "scenes/dungeons/ddan/ddan_scene.h"
 #include "objects/object_bwall/object_bwall.h"
@@ -246,6 +247,7 @@ void BgBreakwall_Wait(BgBreakwall* this, PlayState* play) {
 
         BgBreakwall_SpawnFragments(play, this, &effectPos, 0.0f, 6.4f, 5.0f, 1, 2.0f);
         Flags_SetSwitch(play, this->dyna.actor.params & 0x3F);
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
 
         if (wallType == BWALL_KD_FLOOR) {
             Audio_PlayActorSound2(&this->dyna.actor, NA_SE_EV_EXPLOSION);

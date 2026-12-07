@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
@@ -59,7 +60,7 @@ void RegionTable_Init_ForestTemple() {
         ENTRANCE(RR_FOREST_TEMPLE_OVERGROWN_HALLWAY_UPPER, true),
         ENTRANCE(RR_FOREST_TEMPLE_NORTH_HALLWAY,           true),
         ENTRANCE(RR_FOREST_TEMPLE_NW_COURTYARD_LOWER,      logic->CanUse(RG_SONG_OF_TIME) || logic->IsChild),
-        ENTRANCE(RR_FOREST_TEMPLE_NE_COURTYARD_LOWER,      logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_FAIRY_SLINGSHOT)),
+        ENTRANCE(RR_FOREST_TEMPLE_NE_COURTYARD_LOWER, (logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_FAIRY_SLINGSHOT)) && Archipelago_ShouldAllowSwitchFlag(3, 37)),
         ENTRANCE(RR_FOREST_TEMPLE_RED_DOORMAT_HALLWAY,     logic->SmallKeys(SCENE_FOREST_TEMPLE, 1)),
         ENTRANCE(RR_FOREST_TEMPLE_BLUE_DOORMAT_HALLWAY,    false),
         ENTRANCE(RR_FOREST_TEMPLE_BASEMENT,                logic->Get(LOGIC_FOREST_MEG)),
@@ -139,7 +140,7 @@ void RegionTable_Init_ForestTemple() {
         LOCATION(RC_FOREST_TEMPLE_GS_RAISED_ISLAND_COURTYARD, logic->CanUse(RG_HOOKSHOT) || (ctx->GetTrickOption(RT_FOREST_COURTYARD_EAST_GS) && logic->CanUse(RG_BOOMERANG))),
     }, {
         //Exits
-        ENTRANCE(RR_FOREST_TEMPLE_LOBBY,               true),
+        ENTRANCE(RR_FOREST_TEMPLE_LOBBY, (true)),
         ENTRANCE(RR_FOREST_TEMPLE_NE_COURTYARD_SWITCH, logic->CanUse(RG_LONGSHOT) || (ctx->GetTrickOption(RT_FOREST_VINES) && logic->CanUse(RG_HOOKSHOT) && logic->HasItem(RG_CLIMB))),
         ENTRANCE(RR_FOREST_TEMPLE_NE_COURTYARD_ISLAND, logic->CanUse(RG_HOOKSHOT)),
         ENTRANCE(RR_FOREST_TEMPLE_SEWER,               (((logic->CanUse(RG_IRON_BOOTS) || logic->CanUse(RG_LONGSHOT) || (ctx->GetTrickOption(RT_FOREST_WELL_SWIM) && logic->CanUse(RG_HOOKSHOT))) && logic->HasItem(RG_BRONZE_SCALE)) || logic->HasItem(RG_GOLDEN_SCALE)) && logic->WaterTimer() >= 16),
@@ -387,7 +388,7 @@ void RegionTable_Init_ForestTemple() {
     }, {
         //Exits
         ENTRANCE(RR_FOREST_TEMPLE_NE_COURTYARD_SCARECROW_LEDGE, true),
-        ENTRANCE(RR_FOREST_TEMPLE_GREEN_POE_ROOM,               true),
+        ENTRANCE(RR_FOREST_TEMPLE_GREEN_POE_ROOM, (true) && Archipelago_ShouldAllowSwitchFlag(3, 43)),
     });
 
     areaTable[RR_FOREST_TEMPLE_GREEN_POE_ROOM] = Region("Forest Temple Green Poe Room", SCENE_FOREST_TEMPLE, {
@@ -399,7 +400,7 @@ void RegionTable_Init_ForestTemple() {
         LOCATION(RC_FOREST_TEMPLE_GREEN_POE_POT_2, logic->CanBreakPots()),
     }, {
         //Exits
-        ENTRANCE(RR_FOREST_TEMPLE_FALLING_ROOM,                 true),
+        ENTRANCE(RR_FOREST_TEMPLE_FALLING_ROOM, (true)),
         ENTRANCE(RR_FOREST_TEMPLE_BLUE_DOORMAT_HALLWAY_DOORMAT, logic->Get(LOGIC_FOREST_AMY)),
     });
 

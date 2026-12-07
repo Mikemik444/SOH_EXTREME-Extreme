@@ -1,0 +1,11 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Apply the LNK1179 workaround to z_player.c in the SOH project only.
+       Match by actual source path; built-in item metadata is not allowed in
+       an evaluation-time ItemGroup Condition. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'soh'">
+    <ClCompile Update="$(MSBuildThisFileDirectory)src\overlays\actors\ovl_player_actor\z_player.c;..\src\overlays\actors\ovl_player_actor\z_player.c">
+      <EnableFunctionLevelLinking>false</EnableFunctionLevelLinking>
+      <AdditionalOptions>%(AdditionalOptions) /Gy-</AdditionalOptions>
+    </ClCompile>
+  </ItemGroup>
+</Project>

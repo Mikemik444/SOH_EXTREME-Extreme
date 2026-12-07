@@ -79,7 +79,9 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.GRAVEYARD_SHIELD_GRAVE,
          lambda bundle: can_grab(bundle) & (is_adult(bundle) | at_night(bundle))),
         (Regions.GRAVEYARD_COMPOSERS_GRAVE,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle)),
+         lambda bundle: (Has("Song Effect: Graveyard - Royal Family's Tomb")
+                         if world.options.song_check_locations.value else
+                         can_use(Items.ZELDAS_LULLABY, bundle))),
         (Regions.GRAVEYARD_HEART_PIECE_GRAVE,
          lambda bundle: can_grab(bundle) & (is_adult(bundle) | at_night(bundle))),
         (Regions.GRAVEYARD_DAMPES_GRAVE, lambda bundle: can_grab(bundle) & is_adult(bundle)),

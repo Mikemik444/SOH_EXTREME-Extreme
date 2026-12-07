@@ -128,7 +128,14 @@ def set_region_rules(world: "SohWorld") -> None:
     # exit. Reaching the maze must not expose checks in Zelda's scene.
     connect_regions(Regions.HC_COURTYARD_GUARDS, world, [
         (Regions.HC_DRAIN_LEDGE, lambda b: is_child(b) & crawl),
-        (Regions.HC_GARDEN, lambda b: is_child(b) & at_clock_window(b, 'courtyard')),
+        # Skip Child Zelda starts with Zelda already met. The castle guard
+        # blocks the maze-to-garden exit in that story state: neither the
+        # Zelda Courtyard scene transition nor its remaining physical checks
+        # can be reached through the normal courtyard maze. This gate is
+        # deliberately on the *forward* route only; a shuffled arrival into
+        # the garden can still leave through the normal reverse exit.
+        (Regions.HC_GARDEN, lambda b: is_child(b) &
+         (False_() if options.skip_child_zelda.value else at_clock_window(b, 'courtyard'))),
     ])
     add_locations(Regions.HC_GARDEN, world, [
         (Locations.HC_ZELDAS_LETTER, lambda b: npc & speak),
@@ -143,11 +150,15 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.HC_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.HC_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
+         (Has('Song Effect: Hyrule Castle Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
     ])
     # Connections
     connect_regions(Regions.HC_GREAT_FAIRY_FOUNTAIN, world, [
-        (Regions.HC_PAST_GATE, lambda bundle: True_())
+        # Exiting through the HC boulder crawlspace is not a free route when
+        # Normal Boulder Souls are shuffled. Keep global/regional modes aligned.
+        (Regions.HC_PAST_GATE, lambda bundle:
+         extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul"))
     ])
 
     # Hyrule Castle Storms Grotto
@@ -211,8 +222,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.GANONS_CASTLE_GROUNDS, world, [
         (Regions.CASTLE_GROUNDS, lambda bundle: at_night(bundle)),
-        (Regions.OGC_GREAT_FAIRY_FOUNTAIN, lambda bundle: can_use(
-            Items.GOLDEN_GAUNTLETS, bundle) & at_night(bundle)),
+        (Regions.OGC_GREAT_FAIRY_FOUNTAIN, lambda bundle: (can_use(Items.GOLDEN_GAUNTLETS, bundle) & extreme_requirement(bundle, "shuffle_boulder_soul", "Golden Boulder Soul")) & at_night(bundle)),
         (Regions.GANONS_CASTLE_LEDGE, lambda bundle: has_item(
             LocalEvents.HC_OGC_RAINBOW_BRIDGE_BUILT, bundle))
     ])
@@ -221,7 +231,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.OGC_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.OGC_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
+         (Has("Song Effect: Outside Ganon's Castle Great Fairy Fountain") if world.options.song_check_locations.value else True_()))
     ])
     # Connections
     connect_regions(Regions.OGC_GREAT_FAIRY_FOUNTAIN, world, [

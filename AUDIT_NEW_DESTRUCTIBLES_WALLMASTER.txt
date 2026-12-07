@@ -1,0 +1,75 @@
+SOH-EXTREME NEW CHECKS / ONE-WAY WALLMASTER SOURCE AUDIT
+
+Input baseline: last Gossip Stone Read release + cumulative source, supplied oot.o2r.
+
+NEW OPTIONS
+- Bombable Wall Destruction Checks: Off / Dungeons / Overworld / All.
+- Web Destruction Checks: Off / On.
+- Experimental Shuffle Wallmaster Pickups: Off / On. Requires Shuffle One-Way Entrances.
+
+CHECK REGISTRATION
+- Total cataloged destructible locations: 28.
+- Wall/floor destruction locations: 21 (19 dungeon, 2 overworld).
+- Deku Tree web destruction locations: 7.
+- Direct resource verification: all 28 actor scene/room/type/coordinates were present in the supplied oot.o2r.
+- Destruction is reported from real actor break/burn code, not item pickup, flags, or scene entry.
+- Falling webs and burning sticks preserve physical actor identities; roomless lookups require unique source coordinates.
+- No duplicate scene/room/actor/position catalog keys and no duplicate AP check IDs.
+- Check Finder has explicit scene mapping for new locations; included in AP location group.
+- Overworld only: DMC cracked wall and Desert Colossus Great Fairy wall; other unverified overworld actors are deliberately excluded.
+- Floor web check access uses native traversal events for falling vs burning; wall webs use fire/torch rules.
+
+WALLMASTER ONE-WAY
+- 11 physical source rooms with a fixed seed-generated destination each.
+- Destination list reviewed for two-age usability, linked to real entrance IDs, and excludes submerged/arrival-gated points.
+- AP adds directed source -> destination reachability only; no automatic reverse edge.
+- Native Wallmaster pickup uses a separate state from void-out and preserves selected destination across scene reload.
+- Native route map validates completeness and deterministic FNV fingerprint; UT restores seed map.
+- Non-shuffled or unrecognized pickups preserve previous fallback behavior.
+
+VERIFICATION COMPLETED
+- Source regression suite: 219/219 passed (includes 7 new feature integration tests).
+- Standalone C++17 actor lookup harness passed for every destructible ID, invalid IDs, and a roomless falling-web case.
+- Python syntax and packaged .apworld source parity validated by tests.
+- The native room/entrance behavioral model has existing topology/route tests, exercised in the regression suite.
+
+IMPORTANT VERIFICATION LIMITS
+- A complete SOH native C++ application build was not run here.
+- A full Archipelago 0.6.8 world import + seed generation was not run here (framework not installed in this runtime).
+- Live in-game destruction, Wallmaster grabs/arrivals, reconnection, save/reload, and tracker behavior remain unverified.
+- The full possible combinations of all randomized entrances and game options cannot be proven by these source tests.
+- Six or more unreviewed bombable actors (including MQ alternatives) are intentionally excluded; source coverage is NOT exhaustive.
+- Additional previously discussed regional Crate/Sign/Beehive Soul modes were not implemented in this package; existing global modes are unchanged.
+
+INSTALL
+- Overlay these changed files onto the matching previously shared SOH source tree, preserving relative paths.
+- Replace the entire archipelago/soh_extreme.apworld, not an older internal module mixed with newer files.
+- Recompile native SOH for changed C/C++ files to take effect.
+
+PACKAGE CONTENTS (26 modified/new source files, plus this report)
+ - archipelago/soh_extreme.apworld
+ - archipelago/soh_extreme/DestructibleCheckCatalog.json
+ - archipelago/soh_extreme/DestructibleChecks.py
+ - archipelago/soh_extreme/EntranceOptions.py
+ - archipelago/soh_extreme/EntranceRandomizer.py
+ - archipelago/soh_extreme/Options.py
+ - archipelago/soh_extreme/WallmasterPickupSources.json
+ - archipelago/soh_extreme/WallmasterPickups.py
+ - archipelago/soh_extreme/__init__.py
+ - archipelago/soh_extreme/tests/test_destructible_wallmaster.py
+ - archipelago/soh_extreme/tests/test_previous_entrance_void_returns.py
+ - soh/Enhancements/randomizer/randomizer_check_tracker.cpp
+ - soh/Network/Archipelago/ArchipelagoC.h
+ - soh/Network/Archipelago/ArchipelagoClient.cpp
+ - soh/Network/Archipelago/DestructibleChecks.h
+ - soh/Network/Archipelago/EntranceRuntime.inc
+ - soh/Network/Archipelago/WallmasterPickupSources.inc
+ - src/code/z_play.c
+ - src/overlays/actors/ovl_Bg_Breakwall/z_bg_breakwall.c
+ - src/overlays/actors/ovl_Bg_Hidan_Kowarerukabe/z_bg_hidan_kowarerukabe.c
+ - src/overlays/actors/ovl_Bg_Jya_Bombiwa/z_bg_jya_bombiwa.c
+ - src/overlays/actors/ovl_Bg_Mizu_Bwall/z_bg_mizu_bwall.c
+ - src/overlays/actors/ovl_Bg_Spot11_Bakudankabe/z_bg_spot11_bakudankabe.c
+ - src/overlays/actors/ovl_Bg_Spot17_Bakudankabe/z_bg_spot17_bakudankabe.c
+ - src/overlays/actors/ovl_Bg_Ydan_Sp/z_bg_ydan_sp.c
+ - src/overlays/actors/ovl_En_Wallmas/z_en_wallmas.c

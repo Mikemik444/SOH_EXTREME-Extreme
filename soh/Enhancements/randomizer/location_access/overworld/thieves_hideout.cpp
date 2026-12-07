@@ -17,8 +17,8 @@ void RegionTable_Init_ThievesHideout() {
         LOCATION(RC_TH_1_TORCH_CELL_MID_POT,   logic->CanBreakPots()),
         LOCATION(RC_TH_1_TORCH_CELL_LEFT_POT,  logic->CanBreakPots()),
         LOCATION(RC_TH_1_TORCH_CELL_CRATE,     logic->CanBreakCrates()),
-        LOCATION(RC_TH_WONDER_1_TORCH_1,       logic->CanUse(RG_FAIRY_BOW)),
-        LOCATION(RC_TH_WONDER_1_TORCH_2,       logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_1_TORCH_1,       (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
+        LOCATION(RC_TH_WONDER_1_TORCH_2,       (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
         LOCATION(RC_TH_FREED_CARPENTERS,       logic->Get(LOGIC_TH_RESCUED_ALL_CARPENTERS)),
     }, {
         //Exits
@@ -42,8 +42,8 @@ void RegionTable_Init_ThievesHideout() {
         LOCATION(RC_TH_LEFTMOST_JAILED_POT,           logic->CanBreakPots()),
         LOCATION(RC_TH_DOUBLE_CELL_LEFT_CRATE,        logic->CanBreakCrates()),
         LOCATION(RC_TH_DOUBLE_CELL_RIGHT_CRATE,       logic->CanBreakCrates()),
-        LOCATION(RC_TH_WONDER_DOUBLE_JAIL_LOWER_EXIT, logic->CanUse(RG_FAIRY_BOW)),
-        LOCATION(RC_TH_WONDER_DOUBLE_JAIL_UPPER_EXIT, logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_DOUBLE_JAIL_LOWER_EXIT, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
+        LOCATION(RC_TH_WONDER_DOUBLE_JAIL_UPPER_EXIT, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
         LOCATION(RC_TH_FREED_CARPENTERS,              logic->Get(LOGIC_TH_RESCUED_ALL_CARPENTERS)),
     }, {
         //Exits
@@ -60,8 +60,8 @@ void RegionTable_Init_ThievesHideout() {
         //Locations
         LOCATION(RC_TH_DEAD_END_CARPENTER,              logic->Get(LOGIC_TH_COULD_FREE_DEAD_END_CARPENTER)),
         LOCATION(RC_TH_DEAD_END_CELL_CRATE,             logic->CanBreakCrates()),
-        LOCATION(RC_TH_WONDER_DEAD_END_SKULL_ENTRANCE,  logic->CanUse(RG_FAIRY_BOW)),
-        LOCATION(RC_TH_WONDER_DEAD_END_SKULL_NEAR_JAIL, logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_DEAD_END_SKULL_ENTRANCE,  (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
+        LOCATION(RC_TH_WONDER_DEAD_END_SKULL_NEAR_JAIL, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
         LOCATION(RC_TH_FREED_CARPENTERS,                logic->Get(LOGIC_TH_RESCUED_ALL_CARPENTERS)),
     }, {
         //Exits
@@ -77,8 +77,8 @@ void RegionTable_Init_ThievesHideout() {
         LOCATION(RC_TH_STEEP_SLOPE_CARPENTER,         logic->Get(LOGIC_TH_COULD_FREE_SLOPE_CARPENTER)),
         LOCATION(RC_TH_STEEP_SLOPE_RIGHT_POT,         logic->CanBreakPots()),
         LOCATION(RC_TH_STEEP_SLOPE_LEFT_POT,          logic->CanBreakPots()),
-        LOCATION(RC_TH_WONDER_STEEP_SLOPE_LOWER_EXIT, logic->CanUse(RG_FAIRY_BOW)),
-        LOCATION(RC_TH_WONDER_STEEP_SLOPE_UPPER_EXIT, logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_STEEP_SLOPE_LOWER_EXIT, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
+        LOCATION(RC_TH_WONDER_STEEP_SLOPE_UPPER_EXIT, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
         LOCATION(RC_TH_FREED_CARPENTERS,              logic->Get(LOGIC_TH_RESCUED_ALL_CARPENTERS)),
     }, {
         //Exits
@@ -105,7 +105,7 @@ void RegionTable_Init_ThievesHideout() {
         LOCATION(RC_TH_KITCHEN_POT_2,        logic->CanBreakPots() && (logic->HasItem(RG_GERUDO_MEMBERSHIP_CARD) || (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW)) || (logic->IsChild && logic->CanUse(RG_FAIRY_SLINGSHOT)))),
         LOCATION(RC_TH_KITCHEN_CRATE,        logic->CanBreakCrates() && (logic->HasItem(RG_GERUDO_MEMBERSHIP_CARD) || (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW)) || (logic->IsChild && logic->CanUse(RG_FAIRY_SLINGSHOT)))),
         LOCATION(RC_TH_KITCHEN_SUN_FAIRY,    (logic->HasItem(RG_GERUDO_MEMBERSHIP_CARD) || (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW)) || (logic->IsChild && logic->CanUse(RG_FAIRY_SLINGSHOT))) && logic->CanUse(RG_SUNS_SONG)),
-        LOCATION(RC_TH_WONDER_KITCHEN_SKULL, logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_KITCHEN_SKULL, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
         LOCATION(RC_TH_WONDER_KITCHEN_SOUP,  (logic->TakeDamage() || logic->IsAdult || logic->CanUse(RG_GORON_TUNIC)) && (logic->HasItem(RG_GERUDO_MEMBERSHIP_CARD) || (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW)) || (logic->IsChild && logic->CanUse(RG_FAIRY_SLINGSHOT)))),
     }, {
         //Exits
@@ -161,7 +161,7 @@ void RegionTable_Init_ThievesHideout() {
 
     areaTable[RR_TH_BREAK_ROOM_LOWER_CORRIDOR] = Region("Thieves Hideout Break Room Lower Corridor", SCENE_THIEVES_HIDEOUT, {}, {
     //Locations
-        LOCATION(RC_TH_WONDER_BREAK_ROOM_BOTTOM_SKULL, logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_BREAK_ROOM_BOTTOM_SKULL, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
     }, {
     //Exits
         ENTRANCE(RR_TH_BREAK_ROOM,                (logic->HasItem(RG_GERUDO_MEMBERSHIP_CARD) || (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW)) || (logic->IsChild && logic->CanUse(RG_FAIRY_SLINGSHOT)))),
@@ -170,7 +170,7 @@ void RegionTable_Init_ThievesHideout() {
 
     areaTable[RR_TH_BREAK_ROOM_UPPER_CORRIDOR] = Region("Thieves Hideout Break Room Upper Corridor", SCENE_THIEVES_HIDEOUT, {}, {
         //Locations
-        LOCATION(RC_TH_WONDER_BREAK_ROOM_TOP_SKULL, logic->CanUse(RG_FAIRY_BOW)),
+        LOCATION(RC_TH_WONDER_BREAK_ROOM_TOP_SKULL, (logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))),
     }, {
         //Exits
         ENTRANCE(RR_TH_BREAK_ROOM_LOWER_CORRIDOR, logic->CanUse(RG_HOOKSHOT)),

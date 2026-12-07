@@ -338,6 +338,17 @@ void SaveManager::LoadRandomizer() {
         if (id > 0) pendingLocations.push_back(id);
     });
     ArchipelagoClient::GetInstance().LoadPendingLocations(pendingLocations);
+    // Bound to this exact save. Never borrow another slot's received effects.
+    size_t interactionEffectCount = 0;
+    std::vector<int64_t> interactionEffects;
+    SaveManager::Instance->LoadData("archipelagoInteractionEffectCount", interactionEffectCount, (size_t)0);
+    interactionEffectCount = std::min(interactionEffectCount, size_t{256});
+    SaveManager::Instance->LoadArray("archipelagoInteractionEffects", interactionEffectCount, [&](size_t) {
+        int64_t itemId = 0;
+        SaveManager::Instance->LoadData("", itemId, int64_t{0});
+        if (itemId > 0) interactionEffects.push_back(itemId);
+    });
+    ArchipelagoClient::GetInstance().LoadInteractionEffects(interactionEffects);
 
     // Entrance discoveries belong to this exact save/seed. Do not use the
     // native entrance bitset for synthetic dungeon-room-door IDs.
@@ -574,6 +585,10 @@ void SaveManager::SaveRandomizer(SaveContext* saveContext, int sectionID, bool f
         // the race where local menu values were visible until networking finished.
         SaveManager::Instance->SaveData("archipelagoSettingsJson", archipelago.settingsJson);
         SaveManager::Instance->SaveData("archipelagoRevealedHintTargets", archipelago.revealedHintTargetsJson);
+
+        SaveManager::Instance->SaveData("archipelagoInteractionEffectCount", archipelago.interactionEffectItems.size());
+        SaveManager::Instance->SaveArray("archipelagoInteractionEffects", archipelago.interactionEffectItems.size(),
+            [&](size_t i) { SaveManager::Instance->SaveData("", archipelago.interactionEffectItems[i]); });
 
         SaveManager::Instance->SaveData("archipelagoPendingLocationCount", archipelago.pendingLocations.size());
         SaveManager::Instance->SaveArray("archipelagoPendingLocations", archipelago.pendingLocations.size(),

@@ -112,7 +112,7 @@ void RegionTable_Init_LakeHylia() {
 
     areaTable[RR_LH_FISHING_ISLAND] = Region("LH Fishing Island", SCENE_LAKE_HYLIA, {}, {
         //Locations
-        LOCATION(RC_LH_ROCK,                             logic->CanBreakRocks()),
+        LOCATION(RC_LH_ROCK,                             (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_LAKE_HYLIA))),
         LOCATION(RC_LH_FISHING_SIGN,                     logic->CanRead()),
         LOCATION(RC_LH_FISHING_ISLAND_WATER_SWITCH_SIGN, logic->IsAdult && logic->CanRead()),
     }, {

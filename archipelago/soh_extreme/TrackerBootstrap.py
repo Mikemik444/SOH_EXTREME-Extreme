@@ -122,6 +122,103 @@ def _resolved_arguments(world_type, slot_data, slot_name, seed_name):
     return args, seed, snapshot
 
 
+
+def _restore_missing_freestanding_hearts(tracker_state, world, active, checked, ignored=()):
+    """Reconcile stock freestanding PoHs with the exact live AP access rules.
+
+    Some UT versions omit stock freestanding locations from the normal
+    in-logic enumeration, even though SohLocation.can_reach() is true. Never
+    infer accessibility from the displayed area: verify the location itself
+    on a fresh copy of UT's current inventory/age graph. Server's location
+    manifest, completed checks, exclusions and manually ignored checks remain
+    authoritative. This does not create AP checks or change seed logic.
+    """
+    if (getattr(tracker_state, "state", None) is None
+            or not active or not hasattr(tracker_state, "in_logic_locations")):
+        return tracker_state
+
+    from ._vendor_oot_soh.Locations import LocTag, location_data_table
+    from BaseClasses import LocationProgressType
+
+    names = set(tracker_state.in_logic_locations or ())
+    glitch_names = set(getattr(tracker_state, "glitched_locations", ()) or ())
+    ignored = set(ignored or ())
+    candidates = []
+    for name, data in location_data_table.items():
+        if data.loc_id is None or data.loc_id not in active or data.loc_id in checked:
+            continue
+        if data.tags is None or (data.tags & (LocTag.Freestanding_Item | LocTag.Piece_Of_Heart)) != (LocTag.Freestanding_Item | LocTag.Piece_Of_Heart):
+            continue
+        name = str(name)
+        if name in names or name in glitch_names or name in ignored or data.loc_id in ignored:
+            continue
+        candidates.append((name, data.loc_id))
+    if not candidates:
+        return tracker_state
+
+    # Do not change the shared UT state, its cached age graphs or its inventory.
+    probe = tracker_state.state.copy()
+    player = world.player
+    if hasattr(probe, "_soh_extreme_invalidate"):
+        probe._soh_extreme_invalidate(player)
+    if hasattr(probe, "reachable_regions"):
+        probe.reachable_regions[player] = set()
+    if hasattr(probe, "blocked_connections"):
+        probe.blocked_connections[player] = set()
+    if hasattr(probe, "stale"):
+        probe.stale[player] = True
+
+    additions = []
+    for name, _ in candidates:
+        try:
+            loc = world.get_location(name)
+        except KeyError:
+            continue
+        if loc.progress_type == LocationProgressType.EXCLUDED:
+            continue
+        if loc.can_reach(probe):
+            additions.append(name)
+        elif name in ("ZR Near Open Grotto Freestanding PoH", "ZR Near Domain Freestanding PoH"):
+            # A blocked ZR heart with the stated inventory is a *region*
+            # problem, not an invitation to remove its Cucco or Climb rule.
+            # This one-line diagnostic identifies where the live tracker fails
+            # without changing the actual seed's progression requirements.
+            try:
+                has = lambda item, count=1: probe.has(item, player, count)
+                if (has("Climb") and has("Grab / Power Bracelet")
+                        and (has("Animal Soul") or has("Cucco Soul"))
+                        and has("Progressive Scale", 2)):
+                    regions = ("Lost Woods", "ZR From Shortcut", "Zora River")
+                    reached = {region: world.get_region(region).can_reach(probe)
+                               for region in regions}
+                    logging.getLogger("SOH_EXTREME").warning(
+                        "ZR freestanding PoH route diagnostic for %s: %s; Swim=%s",
+                        name, reached, has("Swim"))
+            except (AttributeError, KeyError):
+                pass
+
+    if not additions:
+        return tracker_state
+    additions.sort()
+    logging.getLogger("SOH_EXTREME").info(
+        "Universal Tracker restored %d reachable freestanding PoH check(s) omitted from its list: %s",
+        len(additions), ", ".join(additions))
+
+    # UT versions may represent their tracker result as a mutable list-backed
+    # dataclass, a frozen namedtuple, or a plain object. Preserve the shape.
+    current = tracker_state.in_logic_locations
+    if isinstance(current, list):
+        current.extend(additions)
+    elif hasattr(tracker_state, "_replace"):
+        tracker_state = tracker_state._replace(in_logic_locations=list(current) + additions)
+    else:
+        try:
+            tracker_state.in_logic_locations = list(current) + additions
+        except (AttributeError, TypeError):
+            logging.getLogger("SOH_EXTREME").warning(
+                "UT returned immutable in-logic results; unable to add reachable freestanding PoHs")
+    return tracker_state
+
 def install_slot_data_core(context):
     """Install a context-local UT Core adapter and preserve its callbacks.
 
@@ -134,8 +231,8 @@ def install_slot_data_core(context):
         return original
     if not callable(getattr(original, "TMain", None)):
         raise RuntimeError(
-            "SOH-EXTREME requires a Universal Tracker version with TrackerCore.TMain. "
-            "Update tracker.apworld before starting the tracker."
+            "SOH-EXTREME requires a tracker engine with TrackerCore.TMain. "
+            "Reinstall the self-contained SOH-EXTREME APWorld."
         )
     upstream = importlib.import_module(type(original).__module__)
     package = importlib.import_module(upstream.__package__)
@@ -149,7 +246,10 @@ def install_slot_data_core(context):
         def _set_host_settings(self):
             # Never access player_files_path: its UserFolderPath validation can
             # open a picker or fail before UT gets to its temporary slot YAML.
-            settings = package.TrackerWorld.settings
+            # The bundled UT world is imported at worker startup, after AP's
+            # initial settings registration. Use the same safe defaults when
+            # the optional UT settings group has not been registered.
+            settings = getattr(package.TrackerWorld, "settings", {})
 
             def setting(name, default):
                 try:
@@ -197,11 +297,18 @@ def install_slot_data_core(context):
             self._soh_waiting_for_slot = False
 
         def updateTracker(self):
-            if self.get_current_world() is None:
+            world = self.get_current_world()
+            if world is None:
                 # Preserve the waiting message or the specific slot-data error;
                 # base UT otherwise replaces either with a missing-YAML message.
                 return package.CurrentTrackerState.init_empty_state()
-            return super().updateTracker()
+            result = super().updateTracker()
+            return _restore_missing_freestanding_hearts(
+                result, world,
+                set(getattr(context, "server_locations", ()) or ()),
+                set(getattr(context, "checked_locations", ()) or ()),
+                getattr(self, "ignored_locations", ()),
+            )
 
         def initalize_tracker_core(self, connected_cls, raw_slot_data):
             if not isinstance(raw_slot_data, Mapping) or not raw_slot_data:

@@ -4,6 +4,7 @@
  * Description: Fire Temple Bombable Walls and Floors
  */
 
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "z_bg_hidan_kowarerukabe.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "overlays/effects/ovl_Effect_Ss_Kakera/z_eff_ss_kakera.h"
@@ -308,6 +309,7 @@ void BgHidanKowarerukabe_Update(Actor* thisx, PlayState* play) {
                               Actor_GetCollidedExplosive(play, &this->collider.base) != NULL, this)) {
         BgHidanKowarerukabe_Break(this, play);
         Flags_SetSwitch(play, (this->dyna.actor.params >> 8) & 0x3F);
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
 
         if ((this->dyna.actor.params & 0xFF) == 0) {
             SoundSource_PlaySfxAtFixedWorldPos(play, &this->dyna.actor.world.pos, 40, NA_SE_EV_EXPLOSION);

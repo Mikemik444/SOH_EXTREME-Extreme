@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_spot17_bakudankabe.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "overlays/effects/ovl_Effect_Ss_Kakera/z_eff_ss_kakera.h"
 #include "objects/object_spot17_obj/object_spot17_obj.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
@@ -117,6 +118,7 @@ void BgSpot17Bakudankabe_Update(Actor* thisx, PlayState* play) {
     if (this->dyna.actor.xzDistToPlayer < 650.0f && func_80033684(play, &this->dyna.actor) != NULL) {
         func_808B6BC0(this, play);
         Flags_SetSwitch(play, (this->dyna.actor.params & 0x3F));
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
         SoundSource_PlaySfxAtFixedWorldPos(play, &this->dyna.actor.world.pos, 40, NA_SE_EV_WALL_BROKEN);
         Sfx_PlaySfxCentered(NA_SE_SY_CORRECT_CHIME);
         Actor_Kill(&this->dyna.actor);

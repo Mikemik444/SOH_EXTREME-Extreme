@@ -4,6 +4,7 @@
  * Description: Spirit Temple top room bombable wall
  */
 
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "z_bg_jya_bombiwa.h"
 #include "overlays/effects/ovl_Effect_Ss_Kakera/z_eff_ss_kakera.h"
 #include "objects/object_jya_obj/object_jya_obj.h"
@@ -166,6 +167,7 @@ void BgJyaBombiwa_Update(Actor* thisx, PlayState* play) {
     if (this->collider.base.acFlags & AC_HIT) {
         BgJyaBombiwa_Break(this, play);
         Flags_SetSwitch(play, this->dyna.actor.params & 0x3F);
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
         SoundSource_PlaySfxAtFixedWorldPos(play, &this->dyna.actor.world.pos, 40, NA_SE_EV_WALL_BROKEN);
         Actor_Kill(&this->dyna.actor);
     } else {

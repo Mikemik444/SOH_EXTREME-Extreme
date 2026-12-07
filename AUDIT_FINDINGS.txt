@@ -1,0 +1,50 @@
+SOH-EXTREME SOURCE + OOT.O2R AUDIT — DECEMBER 2026
+
+SOURCE INPUTS
+  first(1).zip  — SOH source, including archipelago/soh_extreme.apworld
+  oot(2).o2r    — resource archive (reference only; not redistributed)
+
+CONFIRMED ISSUES FIXED
+  1. Source/apworld mismatch: BoulderEntrances.py and castle_grounds.py
+     were different inside the shipped apworld. Source files now match the
+     packaged logic, preserving the Hyrule Castle fountain Boulder Soul gate.
+  2. Bottom of the Well: Four native Iron Boots + Hookshot routes excluded
+     Child Link even when both items could be used through Ageless Equipment.
+     The age-only exclusion was removed, while CanUse conditions remain.
+     Both matching non-MQ native-route expressions in EnemyRoomGraph.json
+     have been updated to agree with the gameplay source.
+  3. Check Finder scene grouping: all registered switch On/Off and song
+     interaction IDs now resolve through InteractionCatalog.inc instead of
+     dropping into Other checks. The six Great Fairy song locations use
+     their unique fountain slot to identify the map region.
+  4. apworld rebuilt from the reconciled sources and ZIP validated.
+
+VALIDATION
+  Before source reconciliation: 198 standalone tests; 4 failures, 2 errors.
+  After: 200/200 standalone tests passing.
+  96 physical switch/song entries compile into a standalone C++ mapping
+  smoke test, including both reported Dodongo's Cavern switch check IDs.
+  The O2R archive contains room resources for all 93 unique switch/song
+  actor placements in the source catalog (including shared scenes).
+  The complete bundled apworld passes ZIP CRC checks and its packaged
+  sources match the local versions.
+
+LIMITS — NOT YET PROVEN
+  Full native SOH executable compilation was unavailable: the uploaded source
+  tree does not include the full root build configuration/dependencies.
+  Archipelago runtime startup, seed generation with the player's YAML,
+  Universal Tracker live inventory translation and actual in-game collision/
+  switch activation have NOT been tested here.
+  Checking the presence of a room asset in O2R does not prove that the
+  authoring catalog's actor placement is correct at runtime.
+  The reports about a Gerudo carpenter, Skeleton Key/BotW middle doors,
+  Dodongo's Cavern Lizalfos heart, and other downstream switch reachability
+  still require a matching save/slot and runtime investigation. They are not
+  claimed fixed by this package. A full proof of every check is not possible
+  from source inspection alone.
+
+INSTALLATION
+  Replace the existing soh_extreme.apworld ENTIRELY; do not merge apworld
+  archives or copy source Python files over a different release. Recompile
+  the native SOH source for the C++ tracker and gameplay fixes.
+  Original OOT.O2R remains unchanged.

@@ -22,7 +22,11 @@ bool MegaSoul_ShouldDisableActorCollision(const struct Actor* actor);
 // Render suppression is separate from actor lifetime, AI, and collision.
 bool MegaSoul_ShouldHideActor(const struct Actor* actor);
 bool MegaSoul_CanUseRock(void);
+bool MegaSoul_CanUseRockAtActor(const struct Actor* actor);
 bool MegaSoul_CanUseBoulder(void);
+bool MegaSoul_CanUseBoulderAtActor(const struct Actor* actor);
+bool MegaSoul_CanUseSilverBoulder(void);
+bool MegaSoul_CanUseGoldenBoulder(void);
 bool MegaSoul_CanUseBush(void);
 bool MegaSoul_CanUseGrassCheck(int rc);
 bool MegaSoul_CanUseCrate(void);

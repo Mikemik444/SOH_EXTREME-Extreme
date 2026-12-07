@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
@@ -145,14 +146,14 @@ void RegionTable_Init_SpiritTemple() {
     }, {
         //Exits
         ENTRANCE(RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_1F,   true),
-        ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD, (logic->HasExplosives() && (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL))) || (ctx->GetOption(RSK_SUNLIGHT_ARROWS) && logic->CanUse(RG_LIGHT_ARROWS))),
+        ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD, (logic->HasExplosives() && LogicHasBoulderSoul(RCAREA_SPIRIT_TEMPLE, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0)) || (ctx->GetOption(RSK_SUNLIGHT_ARROWS) && logic->CanUse(RG_LIGHT_ARROWS))),
     });
 
     areaTable[RR_SPIRIT_TEMPLE_ADULT_SIDE_HUB] = Region("Spirit Temple Adult Side Hub", SCENE_SPIRIT_TEMPLE, {}, {}, {
         //Exits
         ENTRANCE(RR_SPIRIT_TEMPLE_FOYER,          logic->CanUse(RG_SILVER_GAUNTLETS)),
-        ENTRANCE(RR_SPIRIT_TEMPLE_SAND_PIT,       AnyAgeTime([]{return logic->CanHitSwitch(logic->IsAdult && ctx->GetTrickOption(RT_SPIRIT_LOWER_ADULT_SWITCH) ? ED_BOMB_THROW : ED_BOOMERANG);})),
-        ENTRANCE(RR_SPIRIT_TEMPLE_ABOVE_BOULDERS, AnyAgeTime([]{return logic->CanHitSwitch(logic->IsAdult && ctx->GetTrickOption(RT_SPIRIT_LOWER_ADULT_SWITCH) ? ED_BOMB_THROW : ED_BOOMERANG);})),
+        ENTRANCE(RR_SPIRIT_TEMPLE_SAND_PIT, (AnyAgeTime([]{return logic->CanHitSwitch(logic->IsAdult && ctx->GetTrickOption(RT_SPIRIT_LOWER_ADULT_SWITCH) ? ED_BOMB_THROW : ED_BOOMERANG);})) && Archipelago_ShouldAllowSwitchFlag(6, 14)),
+        ENTRANCE(RR_SPIRIT_TEMPLE_ABOVE_BOULDERS, (AnyAgeTime([]{return logic->CanHitSwitch(logic->IsAdult && ctx->GetTrickOption(RT_SPIRIT_LOWER_ADULT_SWITCH) ? ED_BOMB_THROW : ED_BOOMERANG);})) && Archipelago_ShouldAllowSwitchFlag(6, 14)),
         ENTRANCE(RR_SPIRIT_TEMPLE_1F_MIRROR_ROOM, logic->SmallKeys(SCENE_SPIRIT_TEMPLE, 1)),
     });
 
@@ -162,7 +163,7 @@ void RegionTable_Init_SpiritTemple() {
         LOCATION(RC_SPIRIT_TEMPLE_COMPASS_CHEST, logic->CanUse(RG_ZELDAS_LULLABY) && (logic->CanUse(RG_HOOKSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->CanOpenLargeChest()),
     }, {
         //Exits
-        ENTRANCE(RR_SPIRIT_TEMPLE_ADULT_SIDE_HUB, true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_ADULT_SIDE_HUB, (true)),
     });
 
     areaTable[RR_SPIRIT_TEMPLE_ABOVE_BOULDERS] = Region("Spirit Temple Above Boulders", SCENE_SPIRIT_TEMPLE, {
@@ -176,7 +177,7 @@ void RegionTable_Init_SpiritTemple() {
         LOCATION(RC_SPIRIT_AIRBORNE_BOULDER_SILVER, logic->CanUse(RG_HOVER_BOOTS) || logic->CanJumpslash() || logic->CanUse(RG_LONGSHOT) || logic->BunnyHood()),
     }, {
         //Exits
-        ENTRANCE(RR_SPIRIT_TEMPLE_ADULT_SIDE_HUB, true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_ADULT_SIDE_HUB, (true)),
         ENTRANCE(RR_SPIRIT_TEMPLE_BOULDERS,       true),
     });
 
@@ -238,7 +239,7 @@ void RegionTable_Init_SpiritTemple() {
         // RT_SPIRIT_PLATFORM_HOOKSHOT is currently disabled
         ENTRANCE(RR_SPIRIT_TEMPLE_PLATFORM,          logic->Get(LOGIC_SPIRIT_PLATFORM_LOWERED) && 
                                                      (logic->CanUse(RG_LONGSHOT) || (ctx->GetTrickOption(RT_SPIRIT_PLATFORM_HOOKSHOT) && logic->CanUse(RG_HOOKSHOT)))),
-        ENTRANCE(RR_SPIRIT_TEMPLE_EMPTY_STAIRS,      logic->HasItem(RG_POWER_BRACELET)),
+        ENTRANCE(RR_SPIRIT_TEMPLE_EMPTY_STAIRS, (logic->HasItem(RG_POWER_BRACELET)) && Archipelago_ShouldAllowSwitchFlag(6, 8)),
         //!QUANTUM LOGIC!
         //When child enters spirit in reverse, has 4 keys, and dungeon entrance shuffle is off, 
         //Child cannot lock themselves out of desert colossus access as if they save the west hand lock for last
@@ -288,7 +289,7 @@ void RegionTable_Init_SpiritTemple() {
         ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD, logic->HasItem(RG_CLIMB) || logic->CanUse(RG_HOOKSHOT)),
         //explicit adult check here is a precaution against possible child logic leaking, child with a hookshot can do this
         ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM_ADULT, logic->IsAdult && logic->CanUse(RG_HOOKSHOT)),
-        ENTRANCE(RR_SPIRIT_TEMPLE_SHORTCUT,          logic->Get(LOGIC_SPIRIT_STATUE_SOUTH_DOOR)),
+        ENTRANCE(RR_SPIRIT_TEMPLE_SHORTCUT, (logic->Get(LOGIC_SPIRIT_STATUE_SOUTH_DOOR)) && Archipelago_ShouldAllowSwitchFlag(6, 7)),
         //!QUANTUM LOGIC!
         //If dungeon entrance randomiser is off, Adult entered spirit in reverse, and they have str 2 to get there from the front and Explosives,
         //it is always possible for them to reach 1F_EAST with only 2 keys. This is because you can only waste 1 key (on the first child side lock)
@@ -303,7 +304,7 @@ void RegionTable_Init_SpiritTemple() {
 
     areaTable[RR_SPIRIT_TEMPLE_EMPTY_STAIRS] = Region("Spirit Temple Empty Stairs", SCENE_SPIRIT_TEMPLE, {}, {}, {
         //Exits
-        ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD, true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM_CHILD, (true)),
         ENTRANCE(RR_SPIRIT_TEMPLE_SUN_BLOCK_ROOM,    true),
     });
 
@@ -418,7 +419,7 @@ void RegionTable_Init_SpiritTemple() {
     areaTable[RR_SPIRIT_TEMPLE_SHORTCUT] = Region("Spirit Temple Shortcut", SCENE_SPIRIT_TEMPLE, {}, {}, {
         //If child can ever use silver gauntlets, there needs to be an event here to account for child entering in reverse
         //opening the way for adult entering via the front.
-        ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM, true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM, (true)),
         ENTRANCE(RR_SPIRIT_TEMPLE_FOYER,       logic->CanUse(RG_SILVER_GAUNTLETS) && logic->CanUse(RG_MEGATON_HAMMER)),
     });
 
@@ -442,7 +443,7 @@ void RegionTable_Init_SpiritTemple() {
     }, {
         ENTRANCE(RR_SPIRIT_TEMPLE_BEAMOS_PITS,       true),
         ENTRANCE(RR_SPIRIT_TEMPLE_4_ARMOS_SIDE_ROOM, logic->CanUse(RG_MIRROR_SHIELD) || logic->SunlightArrows()),
-        ENTRANCE(RR_SPIRIT_TEMPLE_CHEST_STAIRS,      true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_CHEST_STAIRS, (true) && Archipelago_ShouldAllowSwitchFlag(6, 47)),
     });
 
     areaTable[RR_SPIRIT_TEMPLE_4_ARMOS_SIDE_ROOM] = Region("Spirit Temple 4 Armos Side Room", SCENE_SPIRIT_TEMPLE, {}, {
@@ -459,7 +460,7 @@ void RegionTable_Init_SpiritTemple() {
         LOCATION(RC_SPIRIT_TEMPLE_HALLWAY_RIGHT_INVISIBLE_CHEST, (ctx->GetTrickOption(RT_LENS_SPIRIT) || logic->CanUse(RG_LENS_OF_TRUTH)) && logic->HasItem(RG_OPEN_CHEST)),
     }, {
         //Exits
-        ENTRANCE(RR_SPIRIT_TEMPLE_4_ARMOS,     true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_4_ARMOS, (true)),
         ENTRANCE(RR_SPIRIT_TEMPLE_ADULT_THRONE, true),
     });
 
@@ -529,7 +530,7 @@ void RegionTable_Init_SpiritTemple() {
     }, {}, {
         ENTRANCE(RR_SPIRIT_TEMPLE_4F_CENTRAL,      true),
         //Rang can hit the switch on the way back but that's a trick
-        ENTRANCE(RR_SPIRIT_TEMPLE_BIG_MIRROR_CAVE, logic->Get(LOGIC_SPIRIT_4F_SWITCH)),
+        ENTRANCE(RR_SPIRIT_TEMPLE_BIG_MIRROR_CAVE, (logic->Get(LOGIC_SPIRIT_4F_SWITCH)) && Archipelago_ShouldAllowSwitchFlag(6, 19)),
         //Assumes RR_SPIRIT_TEMPLE_BIG_MIRROR_CAVE access
         ENTRANCE(RR_SPIRIT_TEMPLE_PLATFORM,        logic->Get(LOGIC_SPIRIT_PLATFORM_LOWERED)),
     });
@@ -543,7 +544,7 @@ void RegionTable_Init_SpiritTemple() {
         LOCATION(RC_SPIRIT_TEMPLE_TOPMOST_CHEST, ((logic->IsAdult && logic->CanUse(RG_MIRROR_SHIELD)) || logic->SunlightArrows()) && logic->HasItem(RG_OPEN_CHEST)),
     }, {
         //Exits
-        ENTRANCE(RR_SPIRIT_TEMPLE_BIG_MIRROR_ROOM, true),
+        ENTRANCE(RR_SPIRIT_TEMPLE_BIG_MIRROR_ROOM, (true)),
     });
 
     //Assumes a SpiritPlatformLowered check on entry
@@ -742,7 +743,7 @@ void RegionTable_Init_SpiritTemple() {
         //Implies CanKillEnemy(RE_LIKE_LIKE)
         LOCATION(RC_SPIRIT_TEMPLE_MQ_CHILD_CLIMB_NORTH_CHEST, SpiritShared(RR_SPIRIT_TEMPLE_MQ_SUN_ON_FLOOR, []{return logic->CanKillEnemy(RE_BEAMOS) && logic->HasItem(RG_OPEN_CHEST);})),
         //Sunlights only temp spawn this chest, which is unintuitive/a bug.
-        LOCATION(RC_SPIRIT_TEMPLE_MQ_CHILD_CLIMB_SOUTH_CHEST, SpiritShared(RR_SPIRIT_TEMPLE_MQ_SUN_ON_FLOOR, []{return ((logic->HasExplosives() && (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || logic->CheckRandoInf(RAND_INF_BOULDER_SOUL))) || logic->SunlightArrows()) && logic->CanUse(RG_HOOKSHOT) && logic->HasItem(RG_OPEN_CHEST);})),
+        LOCATION(RC_SPIRIT_TEMPLE_MQ_CHILD_CLIMB_SOUTH_CHEST, SpiritShared(RR_SPIRIT_TEMPLE_MQ_SUN_ON_FLOOR, []{return ((logic->HasExplosives() && LogicHasBoulderSoul(RCAREA_SPIRIT_TEMPLE, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0)) || logic->SunlightArrows()) && logic->CanUse(RG_HOOKSHOT) && logic->HasItem(RG_OPEN_CHEST);})),
     }, {
         //Exits
         ENTRANCE(RR_SPIRIT_TEMPLE_MQ_UNDER_LIKE_LIKE,  logic->CanHitSwitch()),

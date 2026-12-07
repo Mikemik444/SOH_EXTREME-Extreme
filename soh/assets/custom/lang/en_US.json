@@ -496,7 +496,8 @@
                     "\n",
                     "Overworld - Only shuffle pots that are outside of dungeons.\n",
                     "\n",
-                    "All pots - Shuffle all pots."
+                    "All pots - Shuffle all pots.\n",
+                    "Regional - One designated pot check per named area or dungeon."
                 ]
             },
             "shuffle_crates": {
@@ -997,7 +998,7 @@
             },
             "shuffle_boulders": {
                 "name": "Shuffle Boulders",
-                "description": "Shuffle boulder locations."
+                "description": "Shuffle boulder locations. Regional shuffles one designated boulder check per named area or dungeon."
             },
             "shuffle_dungeon_rewards": {
                 "name": "Shuffle Dungeon Rewards",

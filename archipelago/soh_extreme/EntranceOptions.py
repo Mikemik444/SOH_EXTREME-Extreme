@@ -36,6 +36,15 @@ class ShuffleOneWayEntrances(Toggle):
     display_name = "Shuffle One-Way Entrances (Experimental)"
 
 
+class ShuffleWallmasterPickups(Toggle):
+    """Experimental. A successful pickup by a finite physical Wallmaster uses a
+    fixed, seed-shuffled ONE-WAY destination instead of returning to the
+    previous entrance. No reverse connection is created. Requires One-Way
+    Entrances so the complete entrance graph can be validated together.
+    """
+    display_name = "Shuffle Wallmaster Pickup Destinations (Experimental)"
+
+
 class ShuffleOwlDrops(Toggle):
     """Experimental. Shuffle owl flight destinations. Flights are one-way and may share destinations."""
     display_name = "Shuffle Owl Destinations (Experimental)"
@@ -131,6 +140,7 @@ ENTRANCE_OPTIONS = {
     "shuffle_grotto_entrances": ShuffleGrottoEntrances,
     "shuffle_boss_entrances": ShuffleBossEntrances,
     "shuffle_one_way_entrances": ShuffleOneWayEntrances,
+    "shuffle_wallmaster_pickups": ShuffleWallmasterPickups,
     "shuffle_owl_drops": ShuffleOwlDrops,
     "shuffle_warp_songs": ShuffleWarpSongs,
     "shuffle_child_spawn": ShuffleChildSpawn,

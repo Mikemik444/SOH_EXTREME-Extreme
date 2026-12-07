@@ -52,8 +52,11 @@ void RegionTable_Init_ZoraRiver() {
         LOCATION(RC_ZR_WONDER_LOWER_RIVER_4, logic->IsChild && (logic->HasItem(RG_BRONZE_SCALE) || logic->CanUse(RG_IRON_BOOTS) || (ctx->GetTrickOption(RT_VOIDOUT_COLLECTION) && logic->CanVoid()))),
     }, {
         //Exits
-        // Grab lifts small rocks, not these boulders. Keep their soul gate.
-        ENTRANCE(RR_ZORAS_RIVER,  logic->IsAdult || logic->HasItem(RG_SILVER_SCALE) || (logic->CanBreakRocks() && logic->BlastOrSmash()) || logic->CanUse(RG_HOVER_BOOTS)),
+        // The entrance has bombable boulders. Rock Soul/Grab cannot replace
+        // Boulder Soul; Cucco Soul cannot substitute for entrance access.
+        ENTRANCE(RR_ZORAS_RIVER,  logic->IsAdult || logic->HasItem(RG_SILVER_SCALE) ||
+                                  ((LogicHasBoulderSoul(RCAREA_ZORAS_RIVER, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash())) ||
+                                  logic->CanUse(RG_HOVER_BOOTS)),
         ENTRANCE(RR_HYRULE_FIELD, true),
     });
 
@@ -85,15 +88,15 @@ void RegionTable_Init_ZoraRiver() {
         LOCATION(RC_ZR_BENEATH_WATERFALL_MIDDLE_LEFT_RUPEE,  logic->IsAdult && (logic->HasItem(RG_BRONZE_SCALE) || logic->CanUse(RG_IRON_BOOTS) || logic->CanUse(RG_BOOMERANG) || (ctx->GetTrickOption(RT_VOIDOUT_COLLECTION) && logic->CanVoid()))),
         LOCATION(RC_ZR_BENEATH_WATERFALL_MIDDLE_RIGHT_RUPEE, logic->IsAdult && (logic->HasItem(RG_BRONZE_SCALE) || logic->CanUse(RG_IRON_BOOTS) || logic->CanUse(RG_BOOMERANG) || (ctx->GetTrickOption(RT_VOIDOUT_COLLECTION) && logic->CanVoid()))),
         LOCATION(RC_ZR_BENEATH_WATERFALL_RIGHT_RUPEE,        logic->IsAdult && (logic->HasItem(RG_BRONZE_SCALE) || logic->CanUse(RG_IRON_BOOTS) || logic->CanUse(RG_BOOMERANG) || (ctx->GetTrickOption(RT_VOIDOUT_COLLECTION) && logic->CanVoid()))),
-        LOCATION(RC_ZR_CIRCLE_ROCK_1,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_2,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_3,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_4,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_5,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_6,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_7,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_CIRCLE_ROCK_8,                        logic->CanBreakRocks()),
-        LOCATION(RC_ZR_ROCK,                                 logic->CanBreakRocks()),
+        LOCATION(RC_ZR_CIRCLE_ROCK_1,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_2,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_3,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_4,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_5,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_6,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_7,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_CIRCLE_ROCK_8,                        (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_ROCK,                                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
         LOCATION(RC_ZR_UNDERWATER_ROCK_1,                    logic->HasItem(RG_BRONZE_SCALE) &&
                                                              (logic->CanUse(RG_BOMBCHU_5) || (logic->CanUse(RG_BOMB_BAG) && ctx->GetTrickOption(RT_BOMB_DETONATION)) || (logic->IsAdult && logic->HasItem(RG_POWER_BRACELET)))),
         LOCATION(RC_ZR_UNDERWATER_ROCK_2,                    logic->HasItem(RG_BRONZE_SCALE) &&
@@ -126,12 +129,12 @@ void RegionTable_Init_ZoraRiver() {
         LOCATION(RC_ZR_NEAR_DOMAIN_GOSSIP_STONE,             true),
     }, {
         //Exits
-        // Child access to the upper river is NOT satisfied by basic Swim/Bronze
-        // Scale. The real routes are the deep-dive shortcut (Silver Scale) or
-        // explosives plus Rock/Boulder Soul. Grab cannot lift these boulders. Adult
-        // can enter from the normal upper route, but the child-only Wonder checks
-        // below still require child age.
-        ENTRANCE(RR_ZR_FRONT,            logic->IsAdult || logic->HasItem(RG_SILVER_SCALE) || (logic->CanBreakRocks() && logic->BlastOrSmash()) || logic->CanUse(RG_HOVER_BOOTS)),
+        // Child crossing from ZR Front requires the deep-dive route (Silver Scale),
+        // Boulder Soul + a blast/smash method, or Hover Boots (if usable).
+        // Grab + Cucco Soul is for the heart pieces after reaching upper ZR.
+        ENTRANCE(RR_ZR_FRONT,            logic->IsAdult || logic->HasItem(RG_SILVER_SCALE) ||
+                                         ((LogicHasBoulderSoul(RCAREA_ZORAS_RIVER, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash())) ||
+                                         logic->CanUse(RG_HOVER_BOOTS)),
         ENTRANCE(RR_ZR_ATOP_LADDER,      CanReachZrUpperPath()),
         ENTRANCE(RR_ZR_PILLAR,           (logic->IsChild && logic->HasAnimalSoul(RG_ANIMAL_SOUL_CUCCO) && logic->HasItem(RG_POWER_BRACELET)) || logic->CanUse(RG_HOVER_BOOTS) || (logic->IsAdult && (ctx->GetTrickOption(RT_ZR_LOWER) || logic->BunnyHood()))),
         ENTRANCE(RR_ZR_FROM_SHORTCUT,    logic->HasItem(RG_SILVER_SCALE) || logic->CanUse(RG_IRON_BOOTS)),
@@ -151,14 +154,14 @@ void RegionTable_Init_ZoraRiver() {
         LOCATION(RC_ZR_NEAR_GROTTOS_GOSSIP_STONE_FAIRY,     CanReachZrUpperCircle() && logic->CallGossipFairy()),
         LOCATION(RC_ZR_NEAR_GROTTOS_GOSSIP_STONE_FAIRY_BIG, CanReachZrUpperCircle() && logic->CanUse(RG_SONG_OF_STORMS)),
         LOCATION(RC_ZR_UPPER_CIRCLE_BOULDER,                CanReachZrUpperCircle() && logic->BlastOrSmash()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_1,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_2,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_3,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_4,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_5,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_6,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_7,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
-        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_8,                 CanReachZrUpperCircle() && logic->CanBreakRocks()),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_1,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_2,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_3,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_4,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_5,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_6,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_7,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
+        LOCATION(RC_ZR_UPPER_CIRCLE_ROCK_8,                 CanReachZrUpperCircle() && (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER))),
         // These Wonder actors are physically above the Zora River ladder.
         // Keeping them in this subregion makes Check Finder inherit the actual
         // Climb/Swim/Cucco+Grab route instead of treating broad upper-ZR access
@@ -176,7 +179,7 @@ void RegionTable_Init_ZoraRiver() {
         ENTRANCE(RR_ZORAS_RIVER,     true),
         ENTRANCE(RR_ZR_PILLAR,       (logic->IsChild && logic->HasAnimalSoul(RG_ANIMAL_SOUL_CUCCO) && logic->HasItem(RG_POWER_BRACELET)) || logic->CanUse(RG_HOVER_BOOTS) || (logic->BunnyHood() && (logic->IsAdult || logic->CanJumpslash()))),
         ENTRANCE(RR_ZR_OPEN_GROTTO,  CanReachZrUpperCircle()),
-        ENTRANCE(RR_ZR_FAIRY_GROTTO, CanReachZrUpperCircle() && AnyAgeTime([]{return logic->CanBreakRocks();})),
+        ENTRANCE(RR_ZR_FAIRY_GROTTO, CanReachZrUpperCircle() && AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_ZORAS_RIVER));})),
     });
 
     areaTable[RR_ZR_PILLAR] = Region("ZR Pillar", SCENE_ZORAS_RIVER, {
@@ -200,11 +203,12 @@ void RegionTable_Init_ZoraRiver() {
 
     areaTable[RR_ZR_FROM_SHORTCUT] = Region("ZR From Shortcut", SCENE_ZORAS_RIVER, {}, {}, {
         //Exits
-        // SOH-EXTREME: the shortcut is deep water in both directions.  Basic
-        // Swim/Bronze Scale (the first shuffled Progressive Scale tier) is not
-        // sufficient and CanVoid must not make the region a logic bridge.
-        ENTRANCE(RR_ZORAS_RIVER,    logic->HasItem(RG_SILVER_SCALE)),
-        ENTRANCE(RR_THE_LOST_WOODS, logic->HasItem(RG_SILVER_SCALE)),
+        // This deep-water shortcut can be traversed with Silver Scale OR
+        // usable Iron Boots, including Ageless Iron Boots as Child. CanUse()
+        // still applies the Swim and age/equipment restrictions. Bronze Scale
+        // alone and CanVoid do not provide this route.
+        ENTRANCE(RR_ZORAS_RIVER,    logic->HasItem(RG_SILVER_SCALE) || logic->CanUse(RG_IRON_BOOTS)),
+        ENTRANCE(RR_THE_LOST_WOODS, logic->HasItem(RG_SILVER_SCALE) || logic->CanUse(RG_IRON_BOOTS)),
     });
 
     areaTable[RR_ZR_BEHIND_WATERFALL] = Region("ZR Behind Waterfall", SCENE_ZORAS_RIVER, {}, {}, {

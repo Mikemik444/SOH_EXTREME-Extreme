@@ -47,6 +47,17 @@ def active_entries(world):
     for e in CATALOG:
         if catalog_revision(world) >= 1 and e["id"] in NEW_SEED_EXCLUSIONS:
             continue
+        # Skip Child Zelda begins with this first conversation completed and
+        # closes the normal approach to the courtyard. Do not place a random
+        # item behind a conversation that can no longer occur. Preserve a
+        # previously generated server's explicit active-location manifest.
+        if e["id"] == 10000100 and world.options.skip_child_zelda.value:
+            if not (world.using_ut and e["id"] in
+                    world.passthrough.get("extreme_active_locations", ())):
+                continue
+        if (world.using_ut and "extreme_active_locations" in world.passthrough
+                and e["id"] not in world.passthrough["extreme_active_locations"]):
+            continue
         # Native one-time scrubs are not spawned when Scrub Shuffle is off.
         if e.get("native_rc") in ("RC_LW_DEKU_SCRUB_NEAR_BRIDGE", "RC_HF_DEKU_SCRUB_GROTTO",
                                    "RC_LW_DEKU_SCRUB_GROTTO_FRONT") and not world.options.shuffle_scrubs.value:

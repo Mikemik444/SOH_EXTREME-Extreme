@@ -60,12 +60,116 @@ extern "C" bool MegaSoul_CanTalkToFishingOwner(void) {
            (!IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_SPEAK) || MegaHas(RAND_INF_CAN_SPEAK_HYLIAN));
 }
 
+// The native RCAREA values are stable and correspond to Archipelago's
+// RegionalObjectSouls.AREA_NAMES (32 geographic regions). Shared grotto scenes
+// use the physical randomized actor's check identity to recover their parent area.
+static RandomizerCheckArea MegaSoulArea(const Actor* actor = nullptr) {
+    if (actor != nullptr) {
+        const auto* identity = ObjectExtension::GetInstance().Get<CheckIdentity>(const_cast<Actor*>(actor));
+        if (identity != nullptr && identity->randomizerCheck != RC_UNKNOWN_CHECK &&
+            identity->randomizerCheck != RC_MAX) {
+            const auto* location = Rando::StaticData::GetLocation(identity->randomizerCheck);
+            if (location != nullptr && location->GetArea() < RCAREA_INVALID) return location->GetArea();
+        }
+    }
+    return gPlayState != nullptr
+        ? Rando::TryGetAreaFromScene(static_cast<uint8_t>(gPlayState->sceneNum)) : RCAREA_INVALID;
+}
+
+static bool MegaHasAreaSoul(int mode, RandomizerInf global, RandomizerInf firstRegional,
+                            const Actor* actor = nullptr) {
+    if (!IS_RANDO || mode == 0) return true;
+    if (mode == 1) return MegaHas(global);
+    const auto area = MegaSoulArea(actor);
+    if (area < RCAREA_KOKIRI_FOREST || area >= RCAREA_INVALID) {
+        // Shared grotto scenes without a native check identity cannot be mapped
+        // to a distinct overworld region. Never deadlock an unmapped actor.
+        return true;
+    }
+    return MegaHas(static_cast<RandomizerInf>(firstRegional +
+                   (static_cast<int>(area) - static_cast<int>(RCAREA_KOKIRI_FOREST))));
+}
+
+static bool MegaRockSoulHasPhysicalArea(RandomizerCheckArea area) {
+    switch (area) {
+        case RCAREA_DEATH_MOUNTAIN_CRATER: return true;
+        case RCAREA_DEATH_MOUNTAIN_TRAIL: return true;
+        case RCAREA_DESERT_COLOSSUS: return true;
+        case RCAREA_GERUDO_VALLEY: return true;
+        case RCAREA_GORON_CITY: return true;
+        case RCAREA_GRAVEYARD: return true;
+        case RCAREA_HYRULE_CASTLE: return true;
+        case RCAREA_HYRULE_FIELD: return true;
+        case RCAREA_KAKARIKO_VILLAGE: return true;
+        case RCAREA_KOKIRI_FOREST: return true;
+        case RCAREA_LAKE_HYLIA: return true;
+        case RCAREA_LOST_WOODS: return true;
+        case RCAREA_SACRED_FOREST_MEADOW: return true;
+        case RCAREA_ZORAS_DOMAIN: return true;
+        case RCAREA_ZORAS_RIVER: return true;
+        default: return false;
+    }
+}
+
 extern "C" bool MegaSoul_CanUseRock(void) {
-    return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL) || MegaHas(RAND_INF_ROCK_SOUL);
+    const int mode = RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get();
+    if (mode == 2 && !MegaRockSoulHasPhysicalArea(MegaSoulArea())) return true;
+    return MegaHasAreaSoul(mode, RAND_INF_ROCK_SOUL, RAND_INF_ROCK_SOUL_REGION_0);
+}
+
+extern "C" bool MegaSoul_CanUseRockAtActor(const Actor* actor) {
+    const int mode = RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get();
+    if (mode == 2 && !MegaRockSoulHasPhysicalArea(MegaSoulArea(actor))) return true;
+    return MegaHasAreaSoul(mode, RAND_INF_ROCK_SOUL, RAND_INF_ROCK_SOUL_REGION_0, actor);
+}
+
+extern "C" bool MegaSoul_CanUsePot(void) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL).Get(),
+                           RAND_INF_POT_SOUL, RAND_INF_POT_SOUL_REGION_0);
+}
+
+static bool MegaSoul_CanUsePotActor(const Actor* actor) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL).Get(),
+                           RAND_INF_POT_SOUL, RAND_INF_POT_SOUL_REGION_0, actor);
 }
 
 extern "C" bool MegaSoul_CanUseBoulder(void) {
-    return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL) || MegaHas(RAND_INF_BOULDER_SOUL);
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0);
+}
+
+static bool MegaSoul_CanUseBoulderActor(const Actor* actor) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0, actor);
+}
+
+extern "C" bool MegaSoul_CanUseBoulderAtActor(const Actor* actor) {
+    return MegaSoul_CanUseBoulderActor(actor);
+}
+
+extern "C" bool MegaSoul_CanUseRedBoulder(void) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0);
+}
+
+static bool MegaSoul_CanUseRedBoulderActor(const Actor* actor) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0, actor);
+}
+
+extern "C" bool MegaSoul_CanUseSilverBoulder(void) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_SILVER_BOULDER_SOUL, RAND_INF_SILVER_BOULDER_SOUL_REGION_0);
+}
+
+static bool MegaSoul_CanUseSilverBoulderActor(const Actor* actor) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_SILVER_BOULDER_SOUL, RAND_INF_SILVER_BOULDER_SOUL_REGION_0, actor);
+}
+
+extern "C" bool MegaSoul_CanUseGoldenBoulder(void) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get(),
+                           RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0);
 }
 
 extern "C" bool MegaSoul_CanUseBush(void) {
@@ -133,6 +237,42 @@ static bool IsMegaPotActor(s16 id) {
 
 static bool IsMegaCrateActor(s16 id) {
     return id == ACTOR_OBJ_KIBAKO || id == ACTOR_OBJ_KIBAKO2;
+}
+
+// Some freestanding rupees are placed *inside* physical boulders in the
+// original scene. Their randomized item actors spawn independently of the
+// boulder actor, so merely disabling boulder interactions is insufficient:
+// Link can otherwise touch the visible pickup through the locked obstacle.
+//
+// Match a real freestanding check by its identity when shuffled, or by its
+// original scene/spawn position for vanilla freestanding pickups. Do not lock
+// other nearby drops, including the Kokiri Forest boulder-maze rupees.
+static bool IsFreestandingItemCoveredByNormalBoulder(const Actor* actor) {
+    if (actor == nullptr || actor->id != ACTOR_EN_ITEM00 || gPlayState == nullptr) return false;
+
+    const auto* item = reinterpret_cast<const EnItem00*>(actor);
+    switch (item->randoCheck) {
+        case RC_LW_BOULDER_RUPEE:
+        case RC_DMT_BLUE_RUPEE:
+        case RC_DMT_RED_RUPEE:
+            return true;
+        case RC_UNKNOWN_CHECK:
+            break; // Non-shuffled freestanding items retain their vanilla form.
+        default:
+            return false; // Known other check: do not match by proximity.
+    }
+
+    // These positions are the exact item spawn coordinates in
+    // ShuffleFreestanding.cpp (not the boulder's dynamic coordinates).
+    const int x = static_cast<int>(actor->home.pos.x);
+    const int z = static_cast<int>(actor->home.pos.z);
+    if (gPlayState->sceneNum == SCENE_LOST_WOODS) {
+        return x == 1720 && z == -2510;
+    }
+    if (gPlayState->sceneNum == SCENE_DEATH_MOUNTAIN_TRAIL) {
+        return (x == -625 && z == -55) || (x == -1060 && z == -51);
+    }
+    return false;
 }
 
 static bool IsMegaRockActor(s16 id) {
@@ -676,11 +816,22 @@ static bool IsMegaSoulLockedActor(const Actor* actor) {
     if (actor->id == ACTOR_OBJ_MURE) return false;
 
     if (IsDeathMountainFallingRock(actor)) return !MegaSoul_CanUseBoulder();
+    // A locked boulder must also lock its independently spawned freestanding
+    // item. The normal Soul unlocks both rendering and pickup at once; the
+    // existing ShouldActorUpdate and Actor_Draw hooks enforce those separately.
+    if (!MegaSoul_CanUseBoulderActor(actor) && IsFreestandingItemCoveredByNormalBoulder(actor)) return true;
     if (IsMegaRockActor(actor->id)) {
         // En_Ishi small carryable rocks use Rock Soul; their large variants
         // and every heavy/bombable boulder belong to Boulder Soul.
         const bool boulder = actor->id != ACTOR_EN_ISHI || (actor->params & 1);
-        if (boulder ? !MegaSoul_CanUseBoulder() : !MegaSoul_CanUseRock()) return true;
+        // En_Ishi size=large is Silver Gauntlets; bombable/bronze use Normal.
+        if (actor->id == ACTOR_OBJ_HAMISHI) {
+            if (!MegaSoul_CanUseRedBoulderActor(actor)) return true;
+        } else if (actor->id == ACTOR_EN_ISHI && boulder) {
+            if (!MegaSoul_CanUseSilverBoulderActor(actor)) return true;
+        } else if (boulder ? !MegaSoul_CanUseBoulderActor(actor) : !MegaSoul_CanUseRockAtActor(actor)) {
+            return true;
+        }
     }
     if (IsMegaCrateActor(actor->id) && !MegaSoul_CanUseCrate()) return true;
 
@@ -700,8 +851,7 @@ static bool IsMegaSoulLockedActor(const Actor* actor) {
     if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && MegaSoul_IsNpcSoulLocked(actor)) return true;
     if (RAND_GET_OPTION(RSK_SHUFFLE_ANIMAL_SOUL) && IsMegaAnimalActor(actor->id) &&
         !HasRequiredAnimalSoul(actor)) return true;
-    if (RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL) && !MegaHas(RAND_INF_POT_SOUL) &&
-        IsMegaPotActor(actor->id)) return true;
+    if (IsMegaPotActor(actor->id) && !MegaSoul_CanUsePotActor(actor)) return true;
     if (IsMegaGrassActor(actor->id) && !HasGrassSoulForActor(actor)) return true;
     if (IsMegaBushActor(actor) && !MegaSoul_CanUseBush()) return true;
     if (RAND_GET_OPTION(RSK_SHUFFLE_TREE_SOUL) && !MegaHas(RAND_INF_TREE_SOUL) &&

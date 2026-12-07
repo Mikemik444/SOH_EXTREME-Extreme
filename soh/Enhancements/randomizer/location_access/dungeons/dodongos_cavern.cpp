@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
@@ -40,7 +41,7 @@ void RegionTable_Init_DodongosCavern() {
         ENTRANCE(RR_DODONGOS_CAVERN_BEGINNING,     true),
         ENTRANCE(RR_DODONGOS_CAVERN_LOBBY_SWITCH,  logic->IsAdult || logic->CanGroundJump(true)), // Grab alone cannot give child Link the height to reach this ledge.
         ENTRANCE(RR_DODONGOS_CAVERN_SE_CORRIDOR,   AnyAgeTime([]{return logic->CanBreakMudWalls() || logic->HasItem(RG_GORONS_BRACELET);})),
-        ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_LOWER,  logic->Get(LOGIC_DC_STAIRS_ROOM_DOOR)),
+        ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_LOWER, (logic->Get(LOGIC_DC_STAIRS_ROOM_DOOR)) && Archipelago_ShouldAllowSwitchFlag(1, 25)),
         ENTRANCE(RR_DODONGOS_CAVERN_FAR_BRIDGE,    logic->Get(LOGIC_DC_LIFT_PLATFORM)),
         ENTRANCE(RR_DODONGOS_CAVERN_BOSS_AREA,     logic->Get(LOGIC_DC_EYES_LIT)),
         ENTRANCE(RR_DODONGOS_CAVERN_BOSS_ENTRYWAY, false),
@@ -68,7 +69,7 @@ void RegionTable_Init_DodongosCavern() {
         // Open the wall directly or kill a spawned Baby Dodongo for its explosion.
         ENTRANCE(RR_DODONGOS_CAVERN_SE_ROOM,             AnyAgeTime([]{return logic->CanBreakMudWalls() || logic->CanDetonateBabyDodongo();})),
         // Move the statue onto the blue switch to open the corridor shutter.
-        ENTRANCE(RR_DODONGOS_CAVERN_NEAR_LOWER_LIZALFOS, logic->HasItem(RG_POWER_BRACELET)),
+        ENTRANCE(RR_DODONGOS_CAVERN_NEAR_LOWER_LIZALFOS, (logic->HasItem(RG_POWER_BRACELET)) && Archipelago_ShouldAllowSwitchFlag(1, 54)),
     });
 
     areaTable[RR_DODONGOS_CAVERN_SE_ROOM] = Region("Dodongos Cavern SE Room", SCENE_DODONGOS_CAVERN, {}, {
@@ -85,7 +86,7 @@ void RegionTable_Init_DodongosCavern() {
         LOCATION(RC_DODONGOS_CAVERN_NEAR_LOWER_LIZALFOS_POT_2, logic->CanBreakPots()),
     }, {
         //Exits
-        ENTRANCE(RR_DODONGOS_CAVERN_SE_CORRIDOR,    true),
+        ENTRANCE(RR_DODONGOS_CAVERN_SE_CORRIDOR, (true)),
         ENTRANCE(RR_DODONGOS_CAVERN_LOWER_LIZALFOS, true),
     });
 
@@ -133,7 +134,7 @@ void RegionTable_Init_DodongosCavern() {
         LOCATION(RC_DODONGOS_CAVERN_GS_VINES_ABOVE_STAIRS, ctx->GetTrickOption(RT_DC_VINES_GS) && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_LONGSHOT)),
     }, {
         //Exits
-        ENTRANCE(RR_DODONGOS_CAVERN_LOBBY,        true),
+        ENTRANCE(RR_DODONGOS_CAVERN_LOBBY, (true)),
         ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_UPPER, logic->HasExplosives() || logic->HasItem(RG_GORONS_BRACELET) || logic->CanUse(RG_DINS_FIRE) || (ctx->GetTrickOption(RT_DC_STAIRS_WITH_BOW) && logic->CanUse(RG_FAIRY_BOW))),
         ENTRANCE(RR_DODONGOS_CAVERN_COMPASS_ROOM, AnyAgeTime([]{return logic->CanBreakMudWalls() || logic->HasItem(RG_GORONS_BRACELET);})),
     });
@@ -150,7 +151,7 @@ void RegionTable_Init_DodongosCavern() {
     }, {
         //Exits
         ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_LOWER, true),
-        ENTRANCE(RR_DODONGOS_CAVERN_ARMOS_ROOM,   true),
+        ENTRANCE(RR_DODONGOS_CAVERN_ARMOS_ROOM, (true)),
     });
 
     areaTable[RR_DODONGOS_CAVERN_COMPASS_ROOM] = Region("Dodongos Cavern Compass Room", SCENE_DODONGOS_CAVERN, {}, {
@@ -169,8 +170,8 @@ void RegionTable_Init_DodongosCavern() {
         // Keep this a current-age action: a prior visit cannot save the switch
         // across an ordinary scene reload or an age change.
         //Exits
-        ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_UPPER,         logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)),
-        ENTRANCE(RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)),
+        ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_UPPER, (logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)) && Archipelago_ShouldAllowSwitchFlag(1, 34)),
+        ENTRANCE(RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, (logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)) && Archipelago_ShouldAllowSwitchFlag(1, 34)),
     });
 
     areaTable[RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE] = Region("Dodongos Cavern Entrance Side Bridge", SCENE_DODONGOS_CAVERN, {}, {
@@ -180,7 +181,7 @@ void RegionTable_Init_DodongosCavern() {
     }, {
         //Exits
         ENTRANCE(RR_DODONGOS_CAVERN_LOBBY,           logic->TakeDamage()),
-        ENTRANCE(RR_DODONGOS_CAVERN_ARMOS_ROOM,      true),
+        ENTRANCE(RR_DODONGOS_CAVERN_ARMOS_ROOM, (true)),
         // The downward ladder route starts after the physical bridge-side door.
         ENTRANCE(RR_DODONGOS_CAVERN_BOMB_ROOM_LOWER, true),
         //RANDOTODO where does this damage boost start?

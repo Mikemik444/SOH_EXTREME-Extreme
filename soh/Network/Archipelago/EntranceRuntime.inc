@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <set>
+#include <stdexcept>
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/randomizer_entrance.h"
 #include "soh/Enhancements/randomizer/randomizer_grotto.h"
@@ -13,6 +14,87 @@ EntranceRouting routing;
 // AP endpoint IDs include synthetic dungeon-room doors beyond the native
 // entrance-discovery bitset. Keep discovery keyed by the full endpoint ID.
 std::set<int> discoveredEndpoints;
+// This map is separate from coupled entrance overrides. A Wallmaster pickup
+// provides ONLY a directed transport. It has no artificial reverse endpoint.
+struct WallmasterPickupSource { int scene, room, params; };
+inline constexpr WallmasterPickupSource kWallmasterPickupSources[] = {
+#include "WallmasterPickupSources.inc"
+};
+std::map<std::pair<int,int>, int> wallmasterPickupDestinations;
+// Only a genuine, verified Wallmaster grab arms this separate scene-load path.
+bool wallmasterPickupInProgress = false;
+
+bool PhysicalWallmasterPickup(int scene, int room, int params) {
+    for (const auto& row : kWallmasterPickupSources)
+        if (row.scene == scene && row.room == room && row.params == params) return true;
+    return false;
+}
+
+bool ConfigureWallmasterPickups(const std::unordered_map<std::string,int>& settings,
+                               std::map<std::pair<int,int>, int>& next, std::string& error) {
+    next.clear();
+    const auto setting = settings.find("ShuffleWallmasterPickups");
+    const bool enabled = setting != settings.end() && setting->second != 0;
+    if (setting != settings.end() && (setting->second < 0 || setting->second > 1)) {
+        error = "Invalid Wallmaster pickup setting"; return false;
+    }
+    const auto count = settings.find("WallmasterPickupRouteCount");
+    const auto fingerprint = settings.find("WallmasterPickupFingerprint");
+    if (enabled && (count == settings.end() || fingerprint == settings.end())) {
+        error = "Wallmaster pickup map is missing completeness metadata"; return false;
+    }
+    for (const auto& [key, value] : settings) {
+        if (!key.starts_with("WallmasterPickup.")) continue;
+        if (!enabled) { error = "Wallmaster pickup routes supplied while disabled"; return false; }
+        const std::string suffix = key.substr(sizeof("WallmasterPickup.") - 1);
+        const auto dot = suffix.find('.');
+        if (dot == std::string::npos || suffix.find('.', dot+1) != std::string::npos) {
+            error = "Invalid Wallmaster pickup source"; return false;
+        }
+        int scene, room;
+        try {
+            size_t a=0,b=0;
+            scene = std::stoi(suffix.substr(0,dot), &a);
+            room = std::stoi(suffix.substr(dot+1), &b);
+            if (a != dot || b != suffix.size()-dot-1) throw std::invalid_argument("source");
+        } catch (...) { error = "Malformed Wallmaster pickup room"; return false; }
+        bool permitted = false;
+        for (const auto& source : kWallmasterPickupSources) {
+            if (source.scene == scene && source.room == room) { permitted = true; break; }
+        }
+        const auto* destination = EntranceDestinationById(value);
+        const auto* endpoint = EntranceEndpointById(value);
+        if (!permitted || !destination || !endpoint || endpoint->reverse < 0 || endpoint->door >= 0 ||
+            destination->arrivalAgeMask != (kEntranceChildAge | kEntranceAdultAge)) {
+            error = "Unreviewed Wallmaster source or unsafe one-way arrival"; return false;
+        }
+        if (!next.emplace(std::make_pair(scene,room), value).second) {
+            error = "Duplicate Wallmaster pickup route"; return false;
+        }
+    }
+    if (!enabled) {
+        if (count != settings.end() || fingerprint != settings.end()) {
+            error = "Disabled Wallmaster shuffle has route metadata"; return false;
+        }
+        return true;
+    }
+    std::set<std::pair<int,int>> sourceRooms;
+    for (const auto& row : kWallmasterPickupSources) sourceRooms.insert({row.scene,row.room});
+    if (count->second != static_cast<int>(sourceRooms.size()) || next.size() != sourceRooms.size()) {
+        error = "Wallmaster one-way map is incomplete"; return false;
+    }
+    uint32_t hash=2166136261u;
+    for (const auto& [source, destination] : next) {
+        const uint32_t sourceKey=(static_cast<uint32_t>(source.first)<<8)|static_cast<uint32_t>(source.second);
+        for (uint32_t part : {sourceKey, static_cast<uint32_t>(destination)})
+            for (int shift=0;shift<32;shift+=8) hash=(hash^((part>>shift)&255u))*16777619u;
+    }
+    if (fingerprint->second < 0 || (hash & 0x7fffffffu) != static_cast<uint32_t>(fingerprint->second)) {
+        error = "Wallmaster pickup map checksum mismatch"; return false;
+    }
+    return true;
+}
+
 // Flushed after a confirmed gameplay crossing, never during scene loading.
 bool entranceDiscoveriesDirty = false;
 
@@ -138,6 +220,7 @@ struct PendingArrival {
 PendingArrival pendingArrival;
 
 void CancelTransition() {
+    wallmasterPickupInProgress = false;
     pendingArrival = {};
     restartArrival = {};
     dungeonReturnArrival = false;
@@ -159,6 +242,7 @@ void Reset(bool preserveRequestedDungeonReturn = false) {
     discoveredEndpoints.clear();
     entranceDiscoveriesDirty = false;
     slotMapLoaded = false;
+    wallmasterPickupDestinations.clear();
     pendingSpawnAge = -1;
     roomEntry = previousScene = departingScene = lastPlayerPosition = lastGroundPosition = previousBeforeArrival = {};
     sceneArrivalPolicy = nullptr;
@@ -338,6 +422,11 @@ bool AfterSceneConditions() {
 // No Context, CVar or engine table is changed by this preflight.
 bool Validate(const std::unordered_map<std::string, int>& settings, EntranceRouting& next, std::string& error) {
     if (!next.Configure(settings, error)) return false;
+    std::map<std::pair<int,int>,int> pickupRoutes;
+    if (!ConfigureWallmasterPickups(settings, pickupRoutes, error)) return false;
+    if (!pickupRoutes.empty() && !next.Active()) {
+        error = "Wallmaster one-way routing requires the physical entrance graph"; return false;
+    }
     for (const auto& [source, target] : next.Routes()) {
         for (int id : { source, target }) {
             const auto* policy = EntranceDestinationById(id);
@@ -384,6 +473,9 @@ bool Apply(const std::unordered_map<std::string, int>& settings) {
             pendingDungeonReturn.previous != next.UsesPreviousSceneReturn())
             pendingDungeonReturn = {};
     }
+    std::map<std::pair<int,int>,int> pickups;
+    if (!ConfigureWallmasterPickups(settings, pickups, error)) return false;
+    wallmasterPickupDestinations = std::move(pickups);
     routing = std::move(next);
     slotMapLoaded = true;
     // This derived option has NO CVar. SetAllToContext therefore resets it to
@@ -1232,8 +1324,46 @@ bool GameOverDungeonReturn() {
     return ApplyDungeonReturn(BuildDungeonReturn());
 }
 
-// Wallmasters use the same physical previous-entrance return as genuine
-// void-outs, including dungeon-only entrance shuffles.
+// Wallmaster grabs are optional fixed one-way entrance sources. This is a
+// deliberate entrance, not a voidout and never opens an artificial reverse.
+// The ordinary physical previous-entrance behavior is preserved when the
+// option is off, an enemy was dynamically spawned, or the scene is unlisted.
+bool WallmasterPickup(int params) {
+    if (!routing.Active() || !Archipelago_IsCurrentSaveFile() || !gPlayState ||
+        gSaveContext.gameMode != GAMEMODE_NORMAL || gSaveContext.health <= 0 ||
+        gPlayState->gameOverCtx.state != GAMEOVER_INACTIVE ||
+        gPlayState->transitionTrigger != TRANS_TRIGGER_OFF) return false;
+    const int scene=gPlayState->sceneNum, room=gPlayState->roomCtx.curRoom.num;
+    if (!PhysicalWallmasterPickup(scene,room,params)) return false;
+    const auto mapped=wallmasterPickupDestinations.find({scene,room});
+    if (mapped == wallmasterPickupDestinations.end()) return false;
+    const auto* dest = EntranceDestinationById(mapped->second);
+    if (!EntranceDestinationAllowsAge(dest,CurrentArrivalAge()) || !ArrivalTableMatches(dest)) {
+        SPDLOG_ERROR("[Archipelago] Rejected Wallmaster one-way arrival {} from scene {} room {}",
+                     mapped->second,scene,room);
+        return false;
+    }
+    CancelTransition();
+    roomEntry = previousScene = previousBeforeArrival = {};
+    suppressTransitionChecks = true;
+    dungeonReturnArrival = true;
+    pendingSpawnAge = -1;
+    gSaveContext.respawnFlag = 0;
+    ClearIncomingCutscene();
+    ArmArrival(-1,mapped->second);
+    wallmasterPickupInProgress = true;
+    gSaveContext.entranceIndex = static_cast<s16>(dest->nativeIndex);
+    pendingArrival.resolvedIndex = dest->nativeIndex;
+    SPDLOG_INFO("[Archipelago] Wallmaster one-way pickup: scene {} room {} -> endpoint {}",
+                scene,room,mapped->second);
+    return true;
+}
+
+// Unshuffled Wallmasters retain ordinary physical previous-door returns.
+bool WallmasterPickupInProgress() {
+    return wallmasterPickupInProgress && pendingArrival.target != nullptr;
+}
+
 bool WallmasterReturn() {
     return ReturnToPreviousEntrance();
 }
@@ -1444,6 +1574,12 @@ extern "C" bool Archipelago_EntranceRestoreDungeonReturn(void) {
 }
 extern "C" bool Archipelago_EntranceGameOverDungeonReturn(void) {
     return SohExtreme::EntranceRuntime::GameOverDungeonReturn();
+}
+extern "C" bool Archipelago_EntranceWallmasterPickupInProgress(void) {
+    return SohExtreme::EntranceRuntime::WallmasterPickupInProgress();
+}
+extern "C" bool Archipelago_EntranceWallmasterPickup(int actorParams) {
+    return SohExtreme::EntranceRuntime::WallmasterPickup(actorParams);
 }
 extern "C" bool Archipelago_EntranceWallmasterReturn(void) {
     return SohExtreme::EntranceRuntime::WallmasterReturn();

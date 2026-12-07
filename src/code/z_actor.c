@@ -718,6 +718,9 @@ s32 Flags_GetSwitch(PlayState* play, s32 flag) {
  * Sets current scene switch flag.
  */
 void Flags_SetSwitch(PlayState* play, s32 flag) {
+    // A shuffled permanent effect, including one granted by a song, cannot be
+    // acquired by an alternate actor setting the same vanilla flag early.
+    if (!Archipelago_ShouldAllowSwitchFlag(play->sceneNum, flag)) return;
     u8 previouslyOff = !Flags_GetSwitch(play, flag);
     if (flag < 0x20) {
         play->actorCtx.flags.swch |= (1 << flag);

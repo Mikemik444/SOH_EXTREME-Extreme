@@ -43,7 +43,7 @@ class SafeSpawnRegression(unittest.TestCase):
         for symbol in ['RC_TH_WONDER_', 'RC_SHADOW_TEMPLE_WONDER_THREE_POTS',
                        'RC_GERUDO_TRAINING_GROUND_WONDER_BEAMOS_ROOM']:
             self.assertIn(symbol,source)
-        self.assertIn('rule = can_use(Items.FAIRY_BOW, bundle)',source)
+        self.assertIn('rule = is_adult(bundle) & can_use(Items.FAIRY_BOW, bundle)',source)
 
 
 if __name__ == '__main__':

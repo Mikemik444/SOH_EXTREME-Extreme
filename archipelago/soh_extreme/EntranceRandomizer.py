@@ -25,7 +25,9 @@ from ._vendor_oot_soh.Regions import SohRegion
 from ._vendor_oot_soh.Items import SohItem
 from ._vendor_oot_soh import LogicHelpers as H
 from .EnemyRoomLogic import GRAPH, NativeEnemyRegions, resolve_enemy_region
-from .BoulderEntrances import BOULDER_BLOCKED_ENDPOINTS
+from .BoulderEntrances import BOULDER_BLOCKED_ENDPOINTS, ENDPOINT_SOUL_KINDS
+from .SwitchDoors import item_for_endpoint
+from . import WallmasterPickups
 
 REVISION = 1
 # Revision 1 partitions unmixed room doors by their physical dungeon scene.
@@ -385,12 +387,24 @@ def _source_rule(world, row):
             raise OptionError(f"Entrance source route is ambiguous or missing: {row['name']} ({len(edges)})")
         rule = edges[0].access_rule
     extras = []
+    # Door_Shutter type 2 encodes its flag in the lower six params bits.
+    # Gate every physically cataloged switch shutter; do not special-case
+    # Forest Temple or infer access merely from the destination region.
+    if world.options.switch_flag_item.value:
+        switch_item = item_for_endpoint(row)
+        if switch_item is not None:
+            extras.append(Has(switch_item).resolve(world))
     # Rock/boulder Soul belongs to the *physical source crossing*.
     # A shuffled destination never inherits a requirement from its former
     # overworld entrance, and leaving a grotto/fountain remains free.
-    if (row['id'] in BOULDER_BLOCKED_ENDPOINTS
-            and world.options.shuffle_boulder_soul.value):
-        extras.append(Has("Boulder Soul").resolve(world))
+    if row['id'] in ENDPOINT_SOUL_KINDS:
+        kind = ENDPOINT_SOUL_KINDS[row['id']]
+        option = ('shuffle_rock_soul' if kind == 'Rock Soul'
+                  else 'shuffle_boulder_soul')
+        # Native region-scoped action helper handles unshuffled/global/regional
+        # cases. Never reference the obsolete generic "Boulder Soul" item: no
+        # such item is placed when Normal/Red/Silver/Gold are split.
+        extras.append(H.extreme_requirement(bundle, option, kind).resolve(world))
     if row['door'] >= 0 and world.options.shuffle_dungeon_doors.value:
         # A new arrival can approach either side of an unopened physical lock.
         # Vanilla cumulative counts and free reverse edges assume a particular
@@ -401,7 +415,7 @@ def _source_rule(world, row):
         if small:
             dungeon, count = KEY_DOORS[row['source_scene']]
             extras.append(H.small_keys(Items[dungeon+'_SMALL_KEY'], count, bundle).resolve(world))
-    early_pot_door = row['source_scene'] == 10 and row['door'] in (6, 7) and world.options.shuffle_pots.value in (1, 3)
+    early_pot_door = row['source_scene'] == 10 and row['door'] in (6, 7) and world.options.shuffle_pots.value in (1, 3, 4)
     if 'extra_condition' in row and not early_pot_door:
         extras.append(world._extreme_room_compiler.expr(row['extra_condition'], row['source']).resolve(world))
     if row.get('gate') == 'swim' or row['id'] in WATER_SUBMERGED_ENDPOINTS:
@@ -1022,6 +1036,8 @@ def _restore_tracker_spawn_landings(world, mapping):
 
 
 def connect(world):
+    if world.options.shuffle_wallmaster_pickups.value and not world.options.shuffle_one_way_entrances.value:
+        raise OptionError('Shuffle Wallmaster Pickups requires Shuffle One-Way Entrances.')
     if not enabled(world):
         world._er_mapping = {}; return
     rows = _eligible(world)
@@ -1198,6 +1214,7 @@ def connect(world):
         if not _age_routes_are_safe(world, world._er_mapping, edges, state):
             raise OptionError('This entrance map can reach an age-incompatible arrival. '
                               'Generate a new seed with the matching SOH-EXTREME APWorld.')
+        WallmasterPickups.install(world, __import__('sys').modules[__name__])
         return
     # These fresh-generation guards never rewrite or reject an older saved
     # spawn merely because it legitimately used a default-home destination.
@@ -1351,6 +1368,7 @@ def connect(world):
             'and a shuffled spawn must have a usable return and a route to '
             'Hyrule Field with the configured starting inventory.'
         )
+    WallmasterPickups.install(world, __import__("sys").modules[__name__])
     world._er_generation_attempts = accepted
     logging.info('SOH-EXTREME entrance shuffle completed: %d accepted / %d candidates '
                  'in %.1f seconds', accepted, attempts, monotonic() - progress_start)
@@ -1365,7 +1383,8 @@ def slot_data(world):
             'effective_mixed_categories': sorted(mixed_categories(world)),
             'dungeon_door_mixed_outside': int(dungeon_doors_mix_outside(world)),
             'disabled_actions': getattr(world, '_er_disabled_actions', []),
-            'connections': {str(k): v for k, v in sorted(getattr(world, '_er_mapping', {}).items())}}
+            'connections': {str(k): v for k, v in sorted(getattr(world, '_er_mapping', {}).items())},
+            'wallmaster_pickups': WallmasterPickups.slot_data(world)}
 
 
 def native_settings(world):
@@ -1401,6 +1420,7 @@ def native_settings(world):
             raise OptionError('Cannot export unverified entrance map: ' + str(exc)) from exc
         result['EntranceMapRouteCount'] = len(mapping)
         result['EntranceMapFingerprint'] = MapIntegrity.fingerprint(mapping)
+    result.update(WallmasterPickups.native_settings(world))
     result.update({'EntranceMap.'+str(k): v for k, v in mapping.items()})
     return result
 

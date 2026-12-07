@@ -105,7 +105,15 @@ static const ALIGN_ASSET(2) char sHqSoul_SKULLTULA[] =
 static const ALIGN_ASSET(2) char sHqSoul_BUSINESS_SCRUB[] =
     "__OTR__textures/parameter_static/gExtremeSoulHQ_BUSINESS_SCRUB";
 
+static const ALIGN_ASSET(2) char sHqSoul_BOULDER_NORMAL[] = "__OTR__textures/parameter_static/gBoulderSoulHQNormal";
+static const ALIGN_ASSET(2) char sHqSoul_BOULDER_SILVER[] = "__OTR__textures/parameter_static/gBoulderSoulHQSilver";
+static const ALIGN_ASSET(2) char sHqSoul_BOULDER_GOLDEN[] = "__OTR__textures/parameter_static/gBoulderSoulHQGolden";
+
 static const SohExtremeHqSoulPortrait sHqSoulPortraits[] = {
+    { RG_NORMAL_BOULDER_SOUL, sHqSoul_BOULDER_NORMAL },
+    { RG_SILVER_BOULDER_SOUL, sHqSoul_BOULDER_SILVER },
+    { RG_GOLDEN_BOULDER_SOUL, sHqSoul_BOULDER_GOLDEN },
+    { RG_RED_BOULDER_SOUL, sHqSoul_BOULDER_NORMAL },
     { RG_ENEMY_SOUL_STALFOS, sHqSoul_STALFOS },
     { RG_ENEMY_SOUL_OCTOROK, sHqSoul_OCTOROK },
     { RG_ENEMY_SOUL_WALLMASTER, sHqSoul_WALLMASTER },

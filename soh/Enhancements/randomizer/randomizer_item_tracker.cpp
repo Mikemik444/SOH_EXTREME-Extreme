@@ -49,6 +49,29 @@ int itemTrackerSectionId;
 using namespace UIWidgets;
 
 bool shouldUpdateVectors = true;
+// The regional flags use the same physical-area ordering as RegionalObjectSouls.py.
+// A regional Soul is not a global unlock: show its actual owned regions.
+static const char* const kObjectSoulAreaNames[32] = {
+    "Kokiri Forest", "Lost Woods", "Sacred Forest Meadow", "Hyrule Field",
+    "Lake Hylia", "Gerudo Valley", "Gerudo Fortress", "Haunted Wasteland",
+    "Desert Colossus", "Hyrule Market", "Hyrule Castle", "Kakariko Village",
+    "Graveyard", "Death Mountain Trail", "Goron City", "Death Mountain Crater",
+    "Zora's River", "Zora's Domain", "Zora's Fountain", "Lon Lon Ranch",
+    "Deku Tree", "Dodongo's Cavern", "Jabu Jabu's Belly", "Forest Temple",
+    "Fire Temple", "Water Temple", "Spirit Temple", "Shadow Temple",
+    "Bottom of the Well", "Ice Cavern", "Gerudo Training Ground", "Ganon's Castle"
+};
+static int GetOwnedRegionalSoulAreas(RandomizerInf first, std::string& ownedAreas) {
+    int count = 0;
+    ownedAreas.clear();
+    for (int i = 0; i < 32; ++i) {
+        if (!Flags_GetRandomizerInf(static_cast<RandomizerInf>(first + i))) continue;
+        if (count++) ownedAreas += ", ";
+        ownedAreas += kObjectSoulAreaNames[i];
+    }
+    return count;
+}
+
 
 std::vector<ItemTrackerItem> mainWindowItems = {};
 
@@ -224,6 +247,10 @@ std::vector<ItemTrackerItem> megaSoulItems = {
     ITEM_TRACKER_RG(RG_POT_SOUL, "POT", 0, DrawItem),
     ITEM_TRACKER_RG(RG_CRATE_SOUL, "CRATE", 0, DrawItem),
     ITEM_TRACKER_RG(RG_GRASS_SOUL, "GRASS", 0, DrawItem),
+    ITEM_TRACKER_RG(RG_NORMAL_BOULDER_SOUL, "BOULDER", 0, DrawItem),
+    ITEM_TRACKER_RG(RG_SILVER_BOULDER_SOUL, "SILVER", 0, DrawItem),
+    ITEM_TRACKER_RG(RG_GOLDEN_BOULDER_SOUL, "GOLD", 0, DrawItem),
+    ITEM_TRACKER_RG(RG_RED_BOULDER_SOUL, "RED", 0, DrawItem),
     ITEM_TRACKER_RG(RG_ROCK_SOUL, "ROCK", 0, DrawItem),
     ITEM_TRACKER_RG(RG_TREE_SOUL, "TREE", 0, DrawItem),
     ITEM_TRACKER_RG(RG_BEEHIVE_SOUL, "HIVE", 0, DrawItem),
@@ -599,6 +626,12 @@ static void TrackMegaSouls(std::vector<ItemTrackerItem>* trackList) {
                 break;
             case RG_GRASS_SOUL:
                 enabled = IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL);
+                break;
+            case RG_NORMAL_BOULDER_SOUL:
+            case RG_SILVER_BOULDER_SOUL:
+            case RG_GOLDEN_BOULDER_SOUL:
+            case RG_RED_BOULDER_SOUL:
+                enabled = IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL);
                 break;
             case RG_ROCK_SOUL:
                 enabled = IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL);
@@ -1291,6 +1324,10 @@ void DrawItem(ItemTrackerItem item) {
             case RG_GRASS_SOUL:
                 itemName = "Grass Soul";
                 break;
+            case RG_NORMAL_BOULDER_SOUL: itemName = "Normal Boulder Soul"; break;
+            case RG_SILVER_BOULDER_SOUL: itemName = "Silver Boulder Soul"; break;
+            case RG_RED_BOULDER_SOUL: itemName = "Red Boulder Soul"; break;
+            case RG_GOLDEN_BOULDER_SOUL: itemName = "Golden Boulder Soul"; break;
             case RG_ROCK_SOUL:
                 itemName = "Rock Soul";
                 break;
@@ -1482,6 +1519,36 @@ void DrawItem(ItemTrackerItem item) {
 
     ImGui::BeginGroup();
 
+    // Summarize region-specific Soul receipts in the built-in item tracker.
+    // Do not read the global flag when a regional mode is enabled.
+    if (item.kind == ITEM_KIND_RG && IS_RANDO) {
+        RandomizerInf regionalFirst = RAND_INF_MAX;
+        bool regionMode = false;
+        const auto rg = static_cast<RandomizerGet>(item.id);
+        if (rg == RG_ROCK_SOUL && RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get() == 2) {
+            regionalFirst = RAND_INF_ROCK_SOUL_REGION_0;
+            regionMode = true;
+        } else if (rg == RG_POT_SOUL && RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL).Get() == 2) {
+            regionalFirst = RAND_INF_POT_SOUL_REGION_0;
+            regionMode = true;
+        } else if (RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get() == 2) {
+            switch (rg) {
+                case RG_NORMAL_BOULDER_SOUL: regionalFirst = RAND_INF_NORMAL_BOULDER_SOUL_REGION_0; break;
+                case RG_RED_BOULDER_SOUL: regionalFirst = RAND_INF_RED_BOULDER_SOUL_REGION_0; break;
+                case RG_SILVER_BOULDER_SOUL: regionalFirst = RAND_INF_SILVER_BOULDER_SOUL_REGION_0; break;
+                case RG_GOLDEN_BOULDER_SOUL: regionalFirst = RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0; break;
+                default: break;
+            }
+            regionMode = regionalFirst != RAND_INF_MAX;
+        }
+        if (regionMode) {
+            std::string ownedAreas;
+            const int ownedCount = GetOwnedRegionalSoulAreas(regionalFirst, ownedAreas);
+            hasItem = ownedCount != 0;
+            itemName += " (" + std::to_string(ownedCount) + "/32 regions)";
+            itemName += ownedCount ? "\nUnlocked: " + ownedAreas : "\nNo regions unlocked";
+        }
+    }
     const auto* soul = item.kind == ITEM_KIND_RG ? SohExtreme_GetSoulVisual(item.id) : nullptr;
     if (soul != nullptr && soul->kind == SOH_SOUL_PORTRAIT) {
         // Full-resolution portraits on a consistent dark soul setting. Missing

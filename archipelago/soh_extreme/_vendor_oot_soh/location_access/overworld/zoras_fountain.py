@@ -49,7 +49,9 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.ZF_ICEBERGS, lambda bundle: is_adult(bundle)),
         (Regions.ZF_LAKEBED, lambda bundle: can_use(Items.IRON_BOOTS, bundle)),
         (Regions.ZF_HIDDEN_CAVE, lambda bundle: can_use(
-            Items.SILVER_GAUNTLETS, bundle) & blast_or_smash(bundle)),
+            Items.SILVER_GAUNTLETS, bundle) & blast_or_smash(bundle)
+            & extreme_requirement(bundle, "shuffle_boulder_soul", "Silver Boulder Soul")
+            & extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul")),
         (Regions.ZF_ROCK, lambda bundle: is_adult(
             bundle) & can_use(Items.SCARECROW, bundle)),
         (Regions.JABU_JABUS_BELLY_ENTRYWAY,
@@ -165,7 +167,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.ZF_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.ZF_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
+         (Has("Song Effect: Zora's Fountain Great Fairy Fountain") if world.options.song_check_locations.value else True_()))
     ])
     # Connections
     connect_regions(Regions.ZF_GREAT_FAIRY_FOUNTAIN, world, [

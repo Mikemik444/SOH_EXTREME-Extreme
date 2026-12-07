@@ -92,7 +92,9 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.FOREST_TEMPLE_NW_OUTDOORS_LOWER, lambda bundle: (
             can_use(Items.SONG_OF_TIME, bundle) | is_child(bundle))),
         (Regions.FOREST_TEMPLE_NE_OUTDOORS_LOWER, lambda bundle: (
-            can_use(Items.FAIRY_BOW, bundle) | can_use(Items.FAIRY_SLINGSHOT, bundle))),
+            (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.FAIRY_SLINGSHOT, bundle)) &
+            (Has("Unlocked Switch: Forest Temple Room 2 (Flag 37)")
+             if world.options.switch_flag_item.value else True_()))),
         (Regions.FOREST_TEMPLE_WEST_CORRIDOR, lambda bundle: (
             small_keys(Items.FOREST_TEMPLE_SMALL_KEY, 1, bundle))),
         (Regions.FOREST_TEMPLE_EAST_CORRIDOR, lambda bundle: False_()),
@@ -198,6 +200,8 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Connections
     connect_regions(Regions.FOREST_TEMPLE_NE_OUTDOORS_LOWER, world, [
+        # Return via the shutter's unbarred back side is always possible.
+        # Only Lobby -> NE Courtyard is switch-barred (side 1).
         (Regions.FOREST_TEMPLE_LOBBY, lambda bundle: True_()),
         (Regions.FOREST_TEMPLE_NE_OUTDOORS_UPPER, lambda bundle: (can_use(Items.LONGSHOT, bundle) |
                                                                   (can_do_trick(Tricks.FOREST_VINES, bundle) & can_use(Items.HOOKSHOT, bundle)))),

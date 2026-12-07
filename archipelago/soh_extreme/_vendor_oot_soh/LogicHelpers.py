@@ -66,6 +66,12 @@ def add_locations(parent_region: Regions, world: "SohWorld", locations: list[tup
     mLocations : list[tuple[str, int | None, Rule | Callable[[CollectionState], bool]]] = list()
     for loc in locations:
         locationName = str(loc[0])
+        # Physical parent for optional Gossip Read checks. Record this even
+        # when the ordinary song-summoned Gossip Fairy is not shuffled.
+        if loc[0].name.endswith('GOSSIP_STONE_FAIRY'):
+            if not hasattr(world, '_extreme_gossip_stone_regions'):
+                world._extreme_gossip_stone_regions = {}
+            world._extreme_gossip_stone_regions[loc[0].name] = parent_region
         # Keep the same authored access predicate for ordinary, unshuffled
         # refill actors. This does not create an AP check or a logic event.
         if (loc[0] in scrubs_location_table or loc[0] in pots_overworld_location_table
@@ -104,6 +110,14 @@ def connect_regions(parent_region: Regions, world: "SohWorld", child_regions: li
             regionRule = region[1]((parent_region, world)) if callable(region[1]) else region[1]  # type: ignore # noqa
         else:
             regionRule = True_()
+        # Switch-flag effects change the physical shutter's traversal rule,
+        # not every edge in its scene. All rooms reached behind this doorway
+        # inherit the condition through the region graph automatically.
+        if world.options.switch_flag_item.value:
+            from ..SwitchDoors import item_for_pair
+            shutter_item = item_for_pair(parent_region, region[0])
+            if shutter_item is not None:
+                regionRule &= Has(shutter_item)
         world.create_entrance(parentRegion, childRegion, regionRule)
 
 
@@ -125,7 +139,22 @@ def extreme_requirement(bundle, option_name: str, item_name: str) -> Rule:
     overlay cannot prevent a refill or room event from assuming a free action.
     """
     option = getattr(bundle[1].options, option_name, None)
-    return Has(item_name) if option is not None and option.value else True_()
+    mode = int(option.value) if option is not None else 0
+    if mode == 0:
+        return True_()
+    if mode == 2 and option_name in ("shuffle_pot_soul", "shuffle_boulder_soul", "shuffle_rock_soul"):
+        # The original SoH rules also gate events, refills and connections.
+        # Those use this helper instead of the AP location-specific Soul
+        # overlay. Regional seeds contain area-named Souls, never the global
+        # item, so all native gates must resolve their physical source area.
+        from ..RegionalObjectSouls import soul_for_area, area_from_region
+        area = area_from_region(bundle[0])
+        if option_name == "shuffle_rock_soul":
+            from ..RegionalObjectSouls import rock_soul_for_area
+            rock = rock_soul_for_area(mode, area)
+            return Has(rock) if rock else True_()
+        return Has(soul_for_area(item_name, mode, area))
+    return Has(item_name)
 
 
 def can_grab(bundle) -> Rule:
@@ -159,7 +188,13 @@ def can_climb(bundle) -> Rule:
 
 
 def can_crawl(bundle) -> Rule:
-    return extreme_requirement(bundle, "shuffle_crawl", "Crawl")
+    # Child retains the ordinary Crawl logic. Adult crawling is an independent
+    # ability when enabled; cross-age gear alone does not grant it.
+    crawl = extreme_requirement(bundle, "shuffle_crawl", "Crawl")
+    adult_enabled = getattr(bundle[1].options, "shuffle_adult_link_ability_to_crawl", None)
+    if adult_enabled is not None and adult_enabled.value:
+        return crawl & (is_child(bundle) | Has("Adult Link Crawl"))
+    return crawl & is_child(bundle)
 
 
 
@@ -907,9 +942,11 @@ def can_bypass_gerudo_patrol(bundle: tuple[Regions, "SohWorld"]) -> Rule:
     Unwatched fortress rooms and shuffled arrivals are *not* gated by
     this helper; placing it on whole regions would recreate softlocks.
     """
-    return (has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
-            | (is_adult(bundle) & can_use(Items.FAIRY_BOW, bundle))
-            | (is_child(bundle) & can_use(Items.FAIRY_SLINGSHOT, bundle)))
+    # Guard actors do not spawn for Child Link. Entrance randomization can put
+    # Child Link in the fortress, so never demand adult patrol equipment there.
+    return (is_child(bundle)
+            | (is_adult(bundle) & (has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
+                                   | can_use(Items.FAIRY_BOW, bundle))))
 
 
 def can_do_trick(trick: Tricks, bundle: tuple[Regions, "SohWorld"]) -> Rule:
@@ -1330,13 +1367,15 @@ def can_pass_enemy(bundle: tuple[Regions, "SohWorld"], enemy: Enemies,
         return True_()
 
     if enemy == Enemies.GERUDO_GUARD:
-        return (can_do_trick(Tricks.PASS_GUARDS_WITH_NOTHING, bundle)
-                | has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
-                | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))
+        return (is_child(bundle) | (is_adult(bundle) & (
+            can_do_trick(Tricks.PASS_GUARDS_WITH_NOTHING, bundle)
+            | has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
+            | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))))
 
     if enemy == Enemies.BREAK_ROOM_GUARD:
-        return (has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
-                | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))
+        return (is_child(bundle) | (is_adult(bundle) & (
+            has_item(Items.GERUDO_MEMBERSHIP_CARD, bundle)
+            | can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT], bundle))))
 
     if enemy == Enemies.BIG_SKULLTULA:
         return (can_kill_enemy(bundle, enemy, distance, wall_or_floor)

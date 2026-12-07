@@ -4,6 +4,7 @@
  * Description: Webs
  */
 
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "z_bg_ydan_sp.h"
 #include "objects/object_ydan_objects/object_ydan_objects.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -175,6 +176,7 @@ void BgYdanSp_BurnWeb(BgYdanSp* this, PlayState* play) {
     this = this;
     Sfx_PlaySfxCentered(NA_SE_SY_CORRECT_CHIME);
     Flags_SetSwitch(play, this->isDestroyedSwitchFlag);
+    Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
     if (this->dyna.actor.params == WEB_FLOOR) {
         this->actionFunc = BgYdanSp_BurnFloorWeb;
     } else {
@@ -258,6 +260,7 @@ void BgYdanSp_FloorWebBreaking(BgYdanSp* this, PlayState* play) {
         this->timer = 40;
         Sfx_PlaySfxCentered(NA_SE_SY_CORRECT_CHIME);
         Flags_SetSwitch(play, this->isDestroyedSwitchFlag);
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
         this->actionFunc = BgYdanSp_FloorWebBroken;
         pos.y = this->dyna.actor.world.pos.y - 60.0f;
         rot = 0;
@@ -283,9 +286,11 @@ void BgYdanSp_FloorWebIdle(BgYdanSp* this, PlayState* play) {
     webPos.y = this->dyna.actor.world.pos.y - 50.0f;
     webPos.z = this->dyna.actor.world.pos.z;
     if (Player_IsBurningStickInRange(play, &webPos, 70.0f, 50.0f) != 0) {
+        // Preserve the original home coordinates until the physical AP check
+        // is recorded; this burn path normally overwrites them with the tip.
+        BgYdanSp_BurnWeb(this, play);
         this->dyna.actor.home.pos.x = player->meleeWeaponInfo[0].tip.x;
         this->dyna.actor.home.pos.z = player->meleeWeaponInfo[0].tip.z;
-        BgYdanSp_BurnWeb(this, play);
         return;
     }
     if ((this->trisCollider.base.acFlags & 2) != 0) {

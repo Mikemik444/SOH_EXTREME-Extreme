@@ -39,7 +39,10 @@ void RegionTable_Init_Root() {
         ENTRANCE(RR_CHILD_SPAWN,             logic->IsChild),
         ENTRANCE(RR_ADULT_SPAWN,             logic->IsAdult),
         ENTRANCE(RR_MINUET_OF_FOREST_WARP,   logic->CanUse(RG_MINUET_OF_FOREST)),
-        ENTRANCE(RR_BOLERO_OF_FIRE_WARP,     logic->CanUse(RG_BOLERO_OF_FIRE)),
+        // Entering the crater via Bolero requires wearable heat protection.
+        // Keep this gate on the warp itself: non-warp DMC entrances retain
+        // their own separate movement and heat rules.
+        ENTRANCE(RR_BOLERO_OF_FIRE_WARP,     logic->CanUse(RG_BOLERO_OF_FIRE) && logic->CanUse(RG_GORON_TUNIC)),
         ENTRANCE(RR_SERENADE_OF_WATER_WARP,  logic->CanUse(RG_SERENADE_OF_WATER)),
         ENTRANCE(RR_NOCTURNE_OF_SHADOW_WARP, logic->CanUse(RG_NOCTURNE_OF_SHADOW)),
         ENTRANCE(RR_REQUIEM_OF_SPIRIT_WARP,  logic->CanUse(RG_REQUIEM_OF_SPIRIT)),

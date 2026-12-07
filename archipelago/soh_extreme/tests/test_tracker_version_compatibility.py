@@ -108,7 +108,10 @@ class TrackerCompatibilityTests(unittest.TestCase):
         source = (ROOT / 'TrackerMirror.py').read_text('utf-8')
         self.assertIn('if i not in active or i in checked:', source)
         self.assertIn('continue', source[source.index('if i not in active or i in checked:'):])
-        self.assertIn('if i in seen:raise ValueError', source)
+        # Duplicate UT rows are deduplicated, while the snapshot encoder still
+        # rejects duplicate IDs from any other producer.
+        self.assertIn('if i in seen:', source)
+        self.assertIn('if i in seen or i not in active or i in checked:', source)
 
 if __name__ == '__main__':
     unittest.main()

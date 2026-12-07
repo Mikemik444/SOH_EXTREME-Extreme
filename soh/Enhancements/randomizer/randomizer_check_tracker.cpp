@@ -11,9 +11,11 @@
 #include <libultraship/controller/controldeck/ControlDeck.h>
 
 #include "randomizer_check_tracker.h"
+#include "RegionalSanity.h"
 #include "CheckFinderState.h"
 #include "soh/Enhancements/nametag.h"
 #include "soh/Network/Archipelago/ArchipelagoClient.h"
+#include "soh/Network/Archipelago/DestructibleChecks.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Network/Archipelago/EntranceRouting.h"
 #include "soh/Network/Archipelago/TrackerScenes.h"
@@ -1932,6 +1934,32 @@ static SohExtreme::TrackerScene FinderRowScene(int64_t id, const ArchipelagoClie
         }
         return FinderScene(scene, area, route.grotto);
     }
+    // Actor-destruction checks use the physical source dungeon, never the
+    // destination of an entrance shuffle. Group only the actually active IDs.
+    if ((id >= 9820000 && id < 9821000) || (id >= 9821000 && id < 9822000)) {
+        for (const auto& check : SohExtreme::kDestructibleChecks)
+            if (check.check == id)
+                return FinderScene(check.scene,
+                    Rando::TryGetAreaFromScene(static_cast<uint8_t>(check.scene)), -1);
+    }
+    // New first-talk Gossip Stone checks use stable RC hint-stone identities.
+    // The same native scene/grotto overrides as the existing hint catalogue
+    // keep them out of "Other checks" and group them by their physical area.
+    if (id >= 9780000 && id < 9780038) {
+        static constexpr RandomizerCheck readStones[] = {
+#include "soh/Network/Archipelago/GossipReadFinder.inc"
+        };
+        // The four Temple of Time path stones have SCENE_ID_MAX in native
+        // HintStone metadata. Their actual actor scene is the exterior;
+        // explicitly group them under Market / the ToT exterior in the tracker.
+        if (id >= 9780034) {
+            const int scene = age == 1 ? SCENE_TEMPLE_OF_TIME_EXTERIOR_RUINS
+                                       : (time == 1 ? SCENE_TEMPLE_OF_TIME_EXTERIOR_NIGHT
+                                                    : SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY);
+            return FinderScene(scene, RCAREA_MARKET, -1);
+        }
+        return FinderNativeScene(readStones[id - 9780000]);
+    }
     // These four permanent identities move individually from prison to tent.
     // Fast mode starts with 1/2/3 rescued; consult the actual rescue flags so
     // an empty cell never takes priority over the carpenter's current scene.
@@ -2222,19 +2250,87 @@ static void DrawRoomDebugWindow() {
     UpdateRoomDebugWorldLabels();
 }
 
-// Automatic expansion follows the physical zone. Remember only deliberate
-// mouse/keyboard toggles so snapshot updates and zone changes cannot overwrite
-// sections the player chose to open or close. A clipped header returning false
-// is not a user action and must not become a manual close preference.
+// The player's current scene and map region must be expanded regardless of
+// previously saved dropdown choices. A forced expansion is temporary: do not
+// record clicks while the player is here, so leaving restores the exact manual
+// open/closed state that existed before arriving. Unrelated dropdowns remain
+// under manual control. A clipped header must never count as a user toggle.
 template <typename Key>
 static bool DrawFinderDropdown(const std::string& label, const Key& key, bool automaticOpen,
-                               std::map<Key, bool>& manualChoices) {
+                               std::map<Key, bool>& manualChoices, bool forceCurrentOpen = false) {
     const auto choice = manualChoices.find(key);
-    const bool open = choice != manualChoices.end() ? choice->second : automaticOpen;
+    const bool preferredOpen = choice != manualChoices.end() ? choice->second : automaticOpen;
+    const bool open = forceCurrentOpen || preferredOpen;
     ImGui::SetNextItemOpen(open, ImGuiCond_Always);
     const bool expanded = ImGui::CollapsingHeader(label.c_str());
-    if (ImGui::IsItemToggledOpen() && expanded != open) manualChoices[key] = expanded;
-    return expanded;
+    if (!forceCurrentOpen && ImGui::IsItemToggledOpen() && expanded != open)
+        manualChoices[key] = expanded;
+    // Clicking a current header cannot hide its contents even for one frame;
+    // ImGui's arrow is restored to the forced-open state on the next frame.
+    return forceCurrentOpen || expanded;
+}
+
+// Independent, best-effort native reachability fallback. This evaluates the
+// current save's actual inventory and known entrance map through the built-in
+// ReachabilitySearch, not Universal Tracker. Only native-mapped checks proven
+// by that search are shown. AP-only locations with no native rule are NOT
+// silently promoted to accessible. This is display-only, never AP fill proof.
+static void DrawNativeFinderFallback() {
+    if (!Archipelago_IsCurrentSaveActive() || !GameInteractor::IsSaveLoaded(true)) return;
+    auto& client = ArchipelagoClient::GetInstance();
+    const bool mappingReady = client.PrepareCheckFinderMappings();
+    if (!CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
+        CVarSetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 1);
+        enableAvailableChecks = true;
+        RecalculateAvailableChecks();
+    }
+    ImGui::Separator();
+    ImGui::TextWrapped("Independent native logic fallback (no Universal Tracker). "
+                       "Only checks proven by the native reachability graph are listed. "
+                       "AP-only checks not represented in that graph are omitted, not treated as reachable. "
+                       "This view is not a substitute for seed-generation logic.");
+    if (!mappingReady) {
+        ImGui::TextWrapped("Synchronizing the active AP check IDs before native evaluation...");
+        return;
+    }
+    if (recalculateAvailable) {
+        recalculateAvailable = false;
+        InternalRecalculateAvailableChecks(RR_ROOT, RAT_NONE);
+    }
+    struct LocalRow { int64_t id; std::string name; };
+    std::map<std::string, std::vector<LocalRow>> available;
+    auto ctx = Rando::Context::GetInstance();
+    for (const auto& location : Rando::StaticData::GetLocationTable()) {
+        const auto rc = location.GetRandomizerCheck();
+        auto* item = ctx->GetItemLocation(rc);
+        if (!item || !item->IsAvailable() || item->HasObtained()) continue;
+        const int64_t id = client.GetApLocationForCheck(static_cast<int32_t>(rc));
+        if (id <= 0 || !client.IsLocationActive(id) || client.IsLocationReported(id) ||
+            !Archipelago_IsCheckMappedActive(static_cast<int32_t>(rc))) continue;
+        const auto area = location.GetArea();
+        const std::string group = area >= RCAREA_KOKIRI_FOREST && area < RCAREA_INVALID
+            ? RandomizerCheckObjects::GetRCAreaName(area) : "Other areas";
+        available[group].push_back({id, location.GetName()});
+    }
+    ImGui::Text("Native-reachable checks: %u", static_cast<unsigned>([&] {
+        size_t count = 0;
+        for (const auto& [area, rows] : available) count += rows.size();
+        return count;
+    }()));
+    if (available.empty()) ImGui::TextUnformatted("No native checks are currently proven reachable.");
+    if (ImGui::BeginChild("SOHExtremeNativeLogicFallback", ImVec2(0, 0), false)) {
+        for (const auto& [area, rows] : available) {
+            const std::string header = area + " (" + std::to_string(rows.size()) + ")";
+            if (ImGui::CollapsingHeader(header.c_str())) {
+                for (const auto& row : rows) {
+                    ImGui::TextWrapped("%s", row.name.c_str());
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Native logic estimate - AP location %lld",
+                        static_cast<long long>(row.id));
+                }
+            }
+        }
+    }
+    ImGui::EndChild();
 }
 
 static void DrawUniversalFinderMirror() {
@@ -2261,8 +2357,8 @@ static void DrawUniversalFinderMirror() {
         }
         ImGui::Separator();
         ImGui::TextWrapped("The game starts Universal Tracker's evaluator automatically. "
-            "No tracker window or special launcher is required. Keep tracker.apworld and "
-            "a SOH-EXTREME APWorld with in-game Check Finder support in your Archipelago installation. "
+            "No tracker window or special launcher is required. Keep the self-contained "
+            "SOH-EXTREME APWorld installed in Archipelago. "
             "Game and APWorld release numbers do not need to match.");
         if (ImGui::CollapsingHeader("Archipelago runtime location")) {
             static char path[2048] = {};
@@ -2296,25 +2392,36 @@ static void DrawUniversalFinderMirror() {
             if (!client.GetFinderRuntimePath().empty())
                 ImGui::TextWrapped("Detected: %s", client.GetFinderRuntimePath().c_str());
         }
+        DrawNativeFinderFallback();
         return;
     }
-    bool currentAgeOnly = CVarGetInteger(CVAR_TRACKER_CHECK("CurrentAgeOnly"), 0) != 0;
+    // V2 defaults to current-age checks. Using a new preference key also
+    // corrects old installs that persisted the previous (unsafe) default OFF.
+    // Players may still uncheck it to inspect the other age deliberately.
+    bool currentAgeOnly = CVarGetInteger(CVAR_TRACKER_CHECK("CurrentAgeOnlyV2"), 1) != 0;
     if (ImGui::Checkbox("Current age only", &currentAgeOnly)) {
-        CVarSetInteger(CVAR_TRACKER_CHECK("CurrentAgeOnly"), currentAgeOnly);
+        CVarSetInteger(CVAR_TRACKER_CHECK("CurrentAgeOnlyV2"), currentAgeOnly);
         Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
     }
     const bool filterAge = currentAgeOnly && gPlayState != nullptr;
     const bool adult = LINK_IS_ADULT;
-    size_t normal = 0, glitched = 0, unknownAge = 0;
+    size_t normal = 0, glitched = 0, unknown = 0, unknownAge = 0;
     for (const auto& row : snapshot->rows) {
         if (!IsFinderRowEnabled(row.id)) continue;
         if (filterAge && !SohExtreme::TrackerRowMatchesAge(row, adult)) continue;
         if (filterAge && SohExtreme::TrackerRowAgeMask(row) == 0) ++unknownAge;
-        if (row.state == 1) ++normal; else ++glitched;
+        if (row.state == 1) ++normal;
+        else if (row.state == 2) ++glitched;
+        else ++unknown;
     }
-    ImGui::Text("In logic: %u   Glitched: %u   Checked: %u / %u",
-        static_cast<unsigned>(normal), static_cast<unsigned>(glitched),
+    ImGui::Text("In logic: %u   Glitched: %u   Unverified: %u   Checked: %u / %u",
+        static_cast<unsigned>(normal), static_cast<unsigned>(glitched), static_cast<unsigned>(unknown),
         static_cast<unsigned>(snapshot->checked.size()), static_cast<unsigned>(snapshot->active.size()));
+    if (unknown != 0) {
+        ImGui::TextWrapped("Unverified checks are shown so you can still browse your seed when the "
+            "tracker fails. They are NOT confirmed accessible. Souls, keys, age, and "
+            "entrance requirements have NOT been evaluated for those entries.");
+    }
     if (unknownAge != 0) {
         ImGui::TextWrapped("Some checks have no age information and remain visible. Update the SOH-EXTREME APWorld "
                            "and restart the tracker to enable age filtering for them.");
@@ -2372,7 +2479,7 @@ static void DrawUniversalFinderMirror() {
     });
     ImGui::Separator();
     if (ImGui::BeginChild("SOHExtremeUTRegions", ImVec2(0, 0), false)) {
-        if (regions.empty()) ImGui::TextUnformatted("No remaining in-logic checks match this view.");
+        if (regions.empty()) ImGui::TextUnformatted("No checks match this view. Logic may be unavailable or incomplete.");
         for (const auto& region : regions) {
             // Region headings and scene headings have independent ID scopes.
             // Adding/removing a parent or correcting its area as mappings arrive
@@ -2382,7 +2489,8 @@ static void DrawUniversalFinderMirror() {
             // Count scenes remaining in this view after filtering.
             const bool showRegionHeader = region.scenes.size() > 1;
             const std::string regionLabel = (region.currentRegion ? "[Current region] " : "") + region.name +
-                " (" + std::to_string(region.normal) + " in logic, " + std::to_string(region.glitched) + " glitched)###APMapRegion";
+                " (" + std::to_string(region.normal) + " in logic, " + std::to_string(region.glitched) +
+                " glitched, " + std::to_string(region.unknown) + " unverified)###APMapRegion";
             bool regionAutomaticallyOpen = region.currentRegion || region.containsCurrentScene;
             for (const auto* group : region.scenes) {
                 const auto key = group->scene.Key();
@@ -2392,7 +2500,8 @@ static void DrawUniversalFinderMirror() {
                 if (choice != sceneDropdownChoices.end() && choice->second) regionAutomaticallyOpen = true;
             }
             const bool regionExpanded = !showRegionHeader ||
-                DrawFinderDropdown(regionLabel, region.area, regionAutomaticallyOpen, regionDropdownChoices);
+                DrawFinderDropdown(regionLabel, region.area, regionAutomaticallyOpen, regionDropdownChoices,
+                                   region.currentRegion || region.containsCurrentScene);
             ImGui::PopID();
             ImGui::PopID();
             if (regionExpanded) {
@@ -2404,13 +2513,16 @@ static void DrawUniversalFinderMirror() {
                     ImGui::PushID(group->scene.scene);
                     ImGui::PushID(group->scene.instance);
                     const std::string label = (group->currentScene ? "[Current scene] " : "") + group->scene.name +
-                        " (" + std::to_string(group->normal) + " in logic, " + std::to_string(group->glitched) + " glitched)###APScene";
+                        " (" + std::to_string(group->normal) + " in logic, " + std::to_string(group->glitched) +
+                        " glitched, " + std::to_string(group->unknown) + " unverified)###APScene";
                     const auto key = group->scene.Key();
-                    if (DrawFinderDropdown(label, key, group->currentScene, sceneDropdownChoices)) {
+                    if (DrawFinderDropdown(label, key, group->currentScene, sceneDropdownChoices,
+                                           group->currentScene)) {
                         ImGui::Indent();
                         for (const auto* row : group->rows) {
                             const auto* arrival = FinderCheckArrival(row->id);
-                            const std::string line = (row->state == 2 ? "[Glitched] " : "") +
+                            const std::string line = (row->state == 2 ? "[Glitched] " :
+                                row->state == 3 ? "[Unverified] " : "") +
                                 SohExtreme::TrackerDestinationLabel(row->id, row->name, arrival);
                             ImGui::TextWrapped("%s", line.c_str());
                             if (ImGui::IsItemHovered()) {
@@ -2525,7 +2637,6 @@ void CheckTrackerWindow::DrawElement() {
         if (Archipelago_IsCurrentSaveActive() && (enableAvailableChecks || onlyShowAvailable)) {
             // AP mode displays UT's actual evaluated IDs, not a second solver.
             // Normal standalone-randomizer tracking is unchanged.
-            recalculateAvailable = false;
             DrawUniversalFinderMirror();
             Trackers::EndFloatWindows();
             return;
@@ -3820,10 +3931,13 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
 
     const bool apSave = Archipelago_IsCurrentSaveActive();
     if (apSave) {
-        // The AP Check Finder renders the live UT snapshot; do not compute a
-        // conflicting local result on item/scene callbacks or manual reload.
-        ArchipelagoClient::GetInstance().RefreshFinderMirror();
-        return;
+        // Keep AP's full evaluator preferred. When its snapshot is absent,
+        // independently calculate native mapped checks rather than showing
+        // every check as reachable or leaving the finder without any logic.
+        auto& client = ArchipelagoClient::GetInstance();
+        client.RefreshFinderMirror();
+        std::string trackerStatus;
+        if (client.GetFinderSnapshot(trackerStatus) != nullptr) return;
     }
     if (apSave && !Archipelago_PrepareCheckFinderMappings()) {
         // Scouts are still arriving. ArchipelagoClient schedules a fresh pass as

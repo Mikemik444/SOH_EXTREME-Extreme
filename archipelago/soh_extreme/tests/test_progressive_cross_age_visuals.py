@@ -24,7 +24,7 @@ class ProgressiveVisuals(unittest.TestCase):
         self.assertIn('case AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT:\n            return static_cast<int32_t>(RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT);',s)
         self.assertIn('case AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT:\n            // First copy:',s)
         # Only legacy item IDs are intercepted for silent immediate grants.
-        branch=s[s.index('if (itemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||'):s.index('RandomizerGet randoGet = RG_NONE;',s.index('if (itemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||'))]
+        branch=s[s.index('if (itemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||'):s.index('    // Every regional Soul keeps its own flag',s.index('if (itemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||'))]
         self.assertNotIn('AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT',branch)
         self.assertIn('FinalizeMajorItemReceipt',s)
 

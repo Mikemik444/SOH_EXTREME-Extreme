@@ -1,0 +1,44 @@
+SOH-EXTREME – NEW SETTINGS AND FEATURE VERIFICATION
+
+Included files: only changed/additional files relative to the previous
+SOH-EXTREME full native-logic parity audit source. Keep their paths when
+merging into the full source tree. The bundled .apworld is rebuilt from the
+included Archipelago Python modules; do not merge with older .apworld files.
+
+NEW OPTIONS
+
+1. shuffle_rock_soul: false (Off), true (one Rock Soul), regions.
+   Regional items are independently received and saved, have regional pickup
+   names, and appear as per-area owned items in the item tracker.
+   The physical area census currently produces 15 Rock Soul areas, rather
+   than generating 32 phantom area souls. Rock Soul is separate from Boulder
+   Souls and Rock Sanity.
+
+2. age_dependent_chests: off (default), overworld, dungeons, all.
+   In supported physical chests, Child and Adult have separate AP check IDs,
+   items, and completed status. There are 28 overworld and 140 dungeon
+   physical chest identities; the Treasure Chest Game is excluded.
+   Child keeps the original AP location ID. Adult uses original ID plus
+   60,000,000. Age-inaccessible variants are pruned before item placement.
+   The native game hooks prevent one chest's treasure flag from consuming
+   the other age's reward and report by age through Archipelago. The native
+   scout/model refresher treats age-split chests independently.
+
+VALIDATION RUN
+
+- 207/207 standalone Python source/regression tests pass.
+- Rebuilt .apworld ZIP integrity and byte-for-byte active source manifest.
+- Native age chest ID mapping compiled with g++ as a standalone C++ harness
+  and validated Child/Adult and Overworld/All/Dungeon-only modes.
+- All 168 age-chest native RC mappings cross-checked against AP IDs.
+- Native Rock Soul area flags cover 32 possible area indices, with only
+  physically cataloged areas in the pool.
+
+LIMITATIONS
+
+This is source-level verification only. A complete SOH native client build,
+Archipelago seed-generation runtime, save/load and reconnect cycle, and
+in-game test for every split chest and rock remain unverified in this runtime.
+The new option requires rebuilding the native SOH-EXTREME client and generating
+new seeds. Existing saves cannot acquire age-separated chest rewards by
+changing an option alone. Do not consider these changes 100% gameplay proven.

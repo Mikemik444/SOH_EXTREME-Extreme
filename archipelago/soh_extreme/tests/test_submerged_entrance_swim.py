@@ -78,6 +78,7 @@ class SubmergedEntranceSwimTest(unittest.TestCase):
             'H': SimpleNamespace(can_swim=fake_can_swim),
             'WATER_SUBMERGED_ENDPOINTS': {16, 541},
             'WATER_ARRIVAL_LEVELS': {},
+            'HF_LAKE_TO_FENCE': 393,
         })
         exec(source_function(BASE/'EntranceRandomizer.py', '_arrival_rule'), namespace)
         arrival = namespace['_arrival_rule']

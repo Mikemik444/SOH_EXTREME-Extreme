@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
@@ -277,20 +278,20 @@ void RegionTable_Init_WaterTemple() {
     areaTable[RR_WATER_TEMPLE_BLOCK_ROOM_STAIRS] = Region("Water Temple Block Room Stairs", SCENE_WATER_TEMPLE, {}, {}, {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM,        true),
-        ENTRANCE(RR_WATER_TEMPLE_3_JETS_SWITCH,     true),
+        ENTRANCE(RR_WATER_TEMPLE_3_JETS_SWITCH, (true)),
         ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM_TARGET, logic->CanUse(RG_HOOKSHOT) || logic->CanUse(RG_HOVER_BOOTS)),
     });
 
     areaTable[RR_WATER_TEMPLE_3_JETS_SWITCH] = Region("Water Temple 3 Jets Room", SCENE_WATER_TEMPLE, {}, {}, {
         //Exits
-        ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM_STAIRS, true),
+        ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM_STAIRS, (true) && Archipelago_ShouldAllowSwitchFlag(5, 62)),
         ENTRANCE(RR_WATER_TEMPLE_3_JETS_NO_SWITCH,  true),
     });
 
     areaTable[RR_WATER_TEMPLE_3_JETS_NO_SWITCH] = Region("Water Temple 3 Jets Room No Switch", SCENE_WATER_TEMPLE, {}, {}, {
         // Flag 62 is temporary: the age taking this door must be able to reach its switch side again.
         ENTRANCE(RR_WATER_TEMPLE_3_JETS_SWITCH, logic->CanUse(RG_HOOKSHOT) || logic->CanRecoilHover(RECOIL_HAMMER_AND_SHIELD)),
-        ENTRANCE(RR_WATER_TEMPLE_CANAL_ALCOVE,  (logic->IsChild && areaTable[RR_WATER_TEMPLE_3_JETS_SWITCH].Child()) || (logic->IsAdult && areaTable[RR_WATER_TEMPLE_3_JETS_SWITCH].Adult())),
+        ENTRANCE(RR_WATER_TEMPLE_CANAL_ALCOVE, ((logic->IsChild && areaTable[RR_WATER_TEMPLE_3_JETS_SWITCH].Child()) || (logic->IsAdult && areaTable[RR_WATER_TEMPLE_3_JETS_SWITCH].Adult())) && Archipelago_ShouldAllowSwitchFlag(5, 62)),
     });
 
     areaTable[RR_WATER_TEMPLE_CANAL_ALCOVE] = Region("Water Temple Canal Alcove", SCENE_WATER_TEMPLE, {}, {
@@ -308,7 +309,7 @@ void RegionTable_Init_WaterTemple() {
                                                           (logic->CanKillEnemy(RE_GOLD_SKULLTULA, logic->CanUse(RG_IRON_BOOTS) && (logic->IsAdult || logic->CanUse(RG_HOVER_BOOTS) || logic->BunnyHood()) ? ED_SHORT_JUMPSLASH : logic->IsAdult ? ED_BOMB_THROW : ED_BOOMERANG)))),
     }, {
         //Exits
-        ENTRANCE(RR_WATER_TEMPLE_3_JETS_NO_SWITCH, true),
+        ENTRANCE(RR_WATER_TEMPLE_3_JETS_NO_SWITCH, (true)),
         //It's possible to longshot directly to BOULDERS_SOUTH as a Child using the invisible target, but it's very precise
         ENTRANCE(RR_WATER_TEMPLE_BOULDER_CANAL,    (logic->IsAdult && (logic->CanJumpslash() || logic->CanUse(RG_HOVER_BOOTS) || logic->BunnyHood())) ||
                                                    logic->CanUse(RG_IRON_BOOTS) || (logic->CanUse(RG_IRON_BOOTS) && logic->WaterTimer() >= 8)),

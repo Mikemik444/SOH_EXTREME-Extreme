@@ -2,12 +2,28 @@
 #include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/Enhancements/randomizer/item_location.h"
 #include "soh/Enhancements/randomizer/randomizer_check_tracker.h"
+#include "soh/Enhancements/randomizer/randomizer.h"
+#include "soh/Enhancements/randomizer/randomizerEnums.h"
+#include "soh/Enhancements/randomizer/AgeChestLookup.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/OTRGlobals.h"
+
 
 extern "C" {
 #include "src/overlays/actors/ovl_Door_Shutter/z_door_shutter.h"
 #include "src/overlays/actors/ovl_En_Changer/z_en_changer.h"
 #include "src/overlays/actors/ovl_En_Takara_Man/z_en_takara_man.h"
 extern PlayState* gPlayState;
+}
+
+static bool GetActiveAgeChest(Actor* actor, int64_t* id) {
+    if (!actor || actor->id != ACTOR_EN_BOX || !gPlayState || !Archipelago_IsCurrentSaveActive()) return false;
+    const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
+    if (mode == 0 || gPlayState->sceneNum == SCENE_TREASURE_BOX_SHOP) return false;
+    const RandomizerCheck rc = OTRGlobals::Instance->gRandomizer->GetCheckFromActor(
+        actor->id, gPlayState->sceneNum, actor->params);
+    *id = SohExtreme::AgeChestLocation(rc, mode, LINK_IS_CHILD);
+    return *id != 0;
 }
 
 static bool GetChestGameRandInf(Actor* chest, RandomizerInf* randInf) {
@@ -85,6 +101,34 @@ void EnBox_RandomizerInit(void* actorRef) {
 
 void RegisterShuffleTreasureChestGame() {
     bool shouldRegister = IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_CHEST_MINIGAME);
+
+    // These callbacks must remain REGISTERED even when the local menu currently
+    // shows the option Off: AP seed settings are applied when loading the save,
+    // after game-init registration. They are dynamically guarded per chest.
+    // Vanilla treasure bits cannot represent independent age-owned rewards.
+    COND_VB_SHOULD(VB_CHEST_CONSIDER_CHEST_OPEN, true, {
+        Actor* chest = va_arg(args, Actor*);
+        int64_t ageId = 0;
+        if (GetActiveAgeChest(chest, &ageId)) {
+            // An impossible age variant is removed server-side; prevent a
+            // useless opening that could consume the other age's chest state.
+            *should = !Archipelago_IsLocationActive(ageId) ||
+                      Archipelago_IsLocationSubmitted(ageId);
+        }
+    });
+    COND_VB_SHOULD(VB_CHEST_SET_TREASURE_FLAG, true, {
+        Actor* chest = va_arg(args, Actor*);
+        int64_t ageId = 0;
+        if (GetActiveAgeChest(chest, &ageId)) {
+            if (Archipelago_IsLocationActive(ageId) &&
+                !Archipelago_IsLocationSubmitted(ageId)) {
+                // The AP client's persisted outbox survives disconnects and
+                // keeps this age-specific check from being awarded twice.
+                Archipelago_ReportLocation(ageId);
+            }
+            *should = false; // NEVER consume the other age's vanilla flag.
+        }
+    });
 
     // prevent wiping chest flags and key count on every visit
     COND_VB_SHOULD(VB_TAKARA_MAN_RESET_CHESTS_AND_KEYS, shouldRegister, { *should = false; });

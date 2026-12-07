@@ -296,7 +296,51 @@ static bool MegaSoulAllowsLocation(RandomizerCheck rc) {
             // route rule (Hammer, strength + Grab, explosives, event, etc.).
             // A generic explosives/Grab AND here incorrectly blocked a bronze
             // boulder even with a usable Hammer and its soul.
-            return !ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL) || MegaSoul_CanUseBoulder();
+            if (!ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL)) return true;
+            // Native RCTYPE_BOULDER covers both normal and silver gauntlet stones.
+            switch (loc->GetRandomizerCheck()) {
+                case RC_COLOSSUS_SILVER_BOULDER:
+                case RC_GC_MAZE_SILVER_BOULDER_1:
+                case RC_GC_MAZE_SILVER_BOULDER_10:
+                case RC_GC_MAZE_SILVER_BOULDER_11:
+                case RC_GC_MAZE_SILVER_BOULDER_12:
+                case RC_GC_MAZE_SILVER_BOULDER_13:
+                case RC_GC_MAZE_SILVER_BOULDER_14:
+                case RC_GC_MAZE_SILVER_BOULDER_15:
+                case RC_GC_MAZE_SILVER_BOULDER_16:
+                case RC_GC_MAZE_SILVER_BOULDER_17:
+                case RC_GC_MAZE_SILVER_BOULDER_18:
+                case RC_GC_MAZE_SILVER_BOULDER_19:
+                case RC_GC_MAZE_SILVER_BOULDER_2:
+                case RC_GC_MAZE_SILVER_BOULDER_20:
+                case RC_GC_MAZE_SILVER_BOULDER_21:
+                case RC_GC_MAZE_SILVER_BOULDER_22:
+                case RC_GC_MAZE_SILVER_BOULDER_23:
+                case RC_GC_MAZE_SILVER_BOULDER_24:
+                case RC_GC_MAZE_SILVER_BOULDER_25:
+                case RC_GC_MAZE_SILVER_BOULDER_26:
+                case RC_GC_MAZE_SILVER_BOULDER_27:
+                case RC_GC_MAZE_SILVER_BOULDER_28:
+                case RC_GC_MAZE_SILVER_BOULDER_29:
+                case RC_GC_MAZE_SILVER_BOULDER_3:
+                case RC_GC_MAZE_SILVER_BOULDER_4:
+                case RC_GC_MAZE_SILVER_BOULDER_5:
+                case RC_GC_MAZE_SILVER_BOULDER_6:
+                case RC_GC_MAZE_SILVER_BOULDER_7:
+                case RC_GC_MAZE_SILVER_BOULDER_8:
+                case RC_GC_MAZE_SILVER_BOULDER_9:
+                case RC_GV_SILVER_BOULDER:
+                case RC_HF_SILVER_BOULDER:
+                case RC_KAK_SILVER_BOULDER:
+                case RC_OGC_SILVER_BOULDER_1:
+                case RC_OGC_SILVER_BOULDER_2:
+                case RC_OGC_SILVER_BOULDER_3:
+                case RC_OGC_SILVER_BOULDER_4:
+                case RC_ZF_SILVER_BOULDER:
+                    return MegaSoul_CanUseSilverBoulder();
+                default:
+                    return MegaSoul_CanUseBoulder();
+            }
         case RCTYPE_TREE:
         case RCTYPE_NLTREE:
             return logic->CanBonkTrees();

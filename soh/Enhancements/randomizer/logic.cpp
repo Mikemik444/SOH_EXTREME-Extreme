@@ -293,6 +293,10 @@ bool Logic::HasItem(RandomizerGet itemName) {
         case RG_CRATE_SOUL:
         case RG_GRASS_SOUL:
         case RG_ROCK_SOUL:
+        case RG_NORMAL_BOULDER_SOUL:
+        case RG_SILVER_BOULDER_SOUL:
+        case RG_GOLDEN_BOULDER_SOUL:
+        case RG_RED_BOULDER_SOUL:
         case RG_TREE_SOUL:
         case RG_BEEHIVE_SOUL:
         case RG_SIGN_SOUL:
@@ -788,7 +792,7 @@ bool Logic::CanUse(RandomizerGet itemName) {
                    (!ctx->GetOption(RSK_SHUFFLE_SPEAK) || HasItem(RG_SPEAK_HYLIAN)) &&
                    HasAnimalSoul(RG_ANIMAL_SOUL_FISH);
         case RG_CRAWL:
-            return mayUseChildEquipment;
+            return IsChild || HasItem(RG_CRAWL) && CheckRandoInf(RAND_INF_CAN_ADULT_CRAWL);
 
         // Bottle Items
         case RG_BOTTLE_WITH_BUGS:
@@ -1347,10 +1351,13 @@ bool Logic::CanPassEnemy(RandomizerEnemy enemy, EnemyDistance distance, bool wal
         case RE_OCTOROK:
             return true;
         case RE_GERUDO_GUARD:
-            return ctx->GetTrickOption(RT_PASS_GUARDS_WITH_NOTHING) || HasItem(RG_GERUDO_MEMBERSHIP_CARD) ||
-                   CanUse(RG_FAIRY_BOW) || CanUse(RG_HOOKSHOT);
+            // Gerudo guard actors only exist for Adult Link; a shuffled
+            // Child Link arrival must not require an adult guard bypass.
+            return IsChild || ctx->GetTrickOption(RT_PASS_GUARDS_WITH_NOTHING) ||
+                   HasItem(RG_GERUDO_MEMBERSHIP_CARD) || CanUse(RG_FAIRY_BOW) || CanUse(RG_HOOKSHOT);
         case RE_BREAK_ROOM_GUARD:
-            return HasItem(RG_GERUDO_MEMBERSHIP_CARD) || CanUse(RG_FAIRY_BOW) || CanUse(RG_HOOKSHOT);
+            return IsChild || HasItem(RG_GERUDO_MEMBERSHIP_CARD) ||
+                   CanUse(RG_FAIRY_BOW) || CanUse(RG_HOOKSHOT);
         case RE_BIG_SKULLTULA:
             // hammer jumpslash can pass, but only on flat land where you can kill with hammer swing
             return CanUse(RG_NUTS) || CanUse(RG_BOOMERANG) ||
@@ -1519,7 +1526,7 @@ bool Logic::CanDetonateBabyDodongo() {
     const bool weapon = CanJumpslash() || HasExplosives() || CanUse(RG_FAIRY_SLINGSHOT) ||
                         CanUse(RG_FAIRY_BOW) || CanUse(RG_BOOMERANG) || CanUse(RG_HOOKSHOT);
     // The SE corridor also has pots: shield while taking a hit to drop one.
-    const bool pot = (!ctx->GetOption(RSK_SHUFFLE_POT_SOUL) || HasItem(RG_POT_SOUL)) &&
+    const bool pot = (ctx->GetOption(RSK_SHUFFLE_POT_SOUL).Get() != 1 || HasItem(RG_POT_SOUL)) &&
                      HasItem(RG_POWER_BRACELET) && TakeDamage() && CanShield();
     return weapon || pot;
 }
@@ -1855,7 +1862,7 @@ bool Logic::BlueFire() {
 }
 
 bool Logic::CanBreakPots(EnemyDistance distance, bool wallOrFloor, bool inWater) {
-    if (ctx->GetOption(RSK_SHUFFLE_POT_SOUL) && !HasItem(RG_POT_SOUL)) { return false; }
+    if (ctx->GetOption(RSK_SHUFFLE_POT_SOUL).Get() == 1 && !HasItem(RG_POT_SOUL)) { return false; }
     bool hit = false;
     switch (distance) {
         case ED_CLOSE:
@@ -1918,7 +1925,7 @@ bool Logic::CanBreakSmallCrates() {
 }
 
 bool Logic::CanBreakRocks() {
-    if (ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) && !HasItem(RG_ROCK_SOUL)) {
+    if (ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL).Get() == 1 && !HasItem(RG_ROCK_SOUL)) {
         return false;
     }
     // En_Ishi small rocks also accept Hammer hits. CanUse keeps this method
@@ -2078,7 +2085,7 @@ bool Logic::CanOpenBombGrotto() {
     if (ctx->GetOption(RSK_SHUFFLE_SHOVEL) && !HasItem(RG_SHOVEL)) {
         return false;
     }
-    if (ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL) && !HasItem(RG_ROCK_SOUL)) {
+    if (ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL).Get() == 1 && !HasItem(RG_ROCK_SOUL)) {
         return false;
     }
     return BlastOrSmash() && HasItem(RG_STONE_OF_AGONY);
@@ -2388,6 +2395,10 @@ std::map<RandomizerGet, uint32_t> StaticData::RandoGetToRandInf = {
     { RG_CRATE_SOUL, RAND_INF_CRATE_SOUL },
     { RG_GRASS_SOUL, RAND_INF_GRASS_SOUL },
     { RG_ROCK_SOUL, RAND_INF_ROCK_SOUL },
+    { RG_NORMAL_BOULDER_SOUL, RAND_INF_BOULDER_SOUL },
+    { RG_SILVER_BOULDER_SOUL, RAND_INF_SILVER_BOULDER_SOUL },
+    { RG_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL },
+    { RG_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL },
     { RG_TREE_SOUL, RAND_INF_TREE_SOUL },
     { RG_BEEHIVE_SOUL, RAND_INF_BEEHIVE_SOUL },
     { RG_SIGN_SOUL, RAND_INF_SIGN_SOUL },
@@ -2958,6 +2969,10 @@ void Logic::ApplyItemEffect(Item& item, bool state) {
                 case RG_CRATE_SOUL:
                 case RG_GRASS_SOUL:
                 case RG_ROCK_SOUL:
+                case RG_NORMAL_BOULDER_SOUL:
+                case RG_SILVER_BOULDER_SOUL:
+                case RG_GOLDEN_BOULDER_SOUL:
+        case RG_RED_BOULDER_SOUL:
                 case RG_TREE_SOUL:
                 case RG_BEEHIVE_SOUL:
                 case RG_SIGN_SOUL:
@@ -3463,7 +3478,10 @@ bool Logic::DMCPotsToPad() {
 }
 
 bool Logic::DMCPadToPots() {
-    return (CanUse(RG_HOVER_BOOTS) && (IsAdult || (HasItem(RG_CLIMB) /*&& can roll or bunny*/))) ||
+    // From the Bolero pad, Hover Boots can cross the gap, but reaching the
+    // Goron City-side ledge still requires Climb regardless of Link's age.
+    // Hookshot and Adult Bunny Hood + Climb remain separate routes.
+    return (CanUse(RG_HOVER_BOOTS) && HasItem(RG_CLIMB)) ||
            CanUse(RG_HOOKSHOT) || (IsAdult && BunnyHood() && HasItem(RG_CLIMB));
 }
 

@@ -340,7 +340,7 @@ bool TrackerWorker::IsRunning(std::string& error) {
     if (code == STILL_ACTIVE) return true;
     switch (code) {
         case 20: error = "AP tracker startup data was invalid."; break;
-        case 21: error = "Install tracker.apworld alongside the updated soh_extreme.apworld in the detected Archipelago installation."; break;
+        case 21: error = "The SOH-EXTREME APWorld is missing its bundled tracker engine. Reinstall the complete SOH-EXTREME APWorld."; break;
         case 22: error = "The AP tracker could not authenticate. Check the game's server, slot and password."; break;
         case 23: error = "Universal Tracker could not reconstruct this slot. See Archipelago's SOH-EXTREME-InGameTracker log."; break;
         default: error = "The AP tracker stopped (exit " + std::to_string(code) + "). See SOH-EXTREME-InGameTracker.log for the actual error."; break;

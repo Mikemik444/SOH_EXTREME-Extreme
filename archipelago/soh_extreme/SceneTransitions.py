@@ -12,7 +12,19 @@ from ._vendor_oot_soh import LogicHelpers as H
 from ._vendor_oot_soh.Enums import Regions, Items, Ages
 from ._vendor_oot_soh.Locations import SohLocation
 from .CheckDescriptions import check_name
-from .BoulderEntrances import BOULDER_BLOCKED_SCENE_CHECKS
+# Import the module rather than requiring a newer export at import time.
+# Earlier SOH-EXTREME releases provide ENDPOINT_SOUL_KINDS but not
+# SCENE_CHECK_SOUL_KINDS.  A mixed/stale BoulderEntrances.py must not make
+# the entire Archipelago world fail to load.  Preserve any newer overrides.
+from . import BoulderEntrances as _boulder_entrances
+SCENE_CHECK_SOUL_KINDS = dict(getattr(
+    _boulder_entrances, "SCENE_CHECK_SOUL_KINDS",
+    _boulder_entrances.ENDPOINT_SOUL_KINDS,
+))
+# Re-entering the HC boulder crawlspace from the fountain still requires
+# the physical Hyrule Castle Normal Boulder Soul, including regional mode.
+SCENE_CHECK_SOUL_KINDS[832] = "Normal Boulder Soul"
+from .SwitchDoors import item_for_endpoint
 from . import EntranceSafety as Safety
 
 # Shared location IDs never change. Age-mode IDs are disjoint, permanent
@@ -46,10 +58,20 @@ def _eligible_catalog(world):
     # Triforce Hunt omits checks behind its permanently sealed final door.
     hunt = bool(world.options.triforce_hunt.value)
     pots = world.options.shuffle_pots.value in (1, 3)
-    return tuple(e for e in CATALOG if not (hunt and (
-        e.get('requires_final_ganon_key') or e['index'] == 'ENTR_GANONDORF_BOSS_0' or
-        (e['mode'] == 'door' and e['source_scene'] == 10 and
-         (e['door'] == 8 or (e['door'] in (6, 7) and not pots))))))
+    skip_zelda = bool(world.options.skip_child_zelda.value)
+    return tuple(e for e in CATALOG if not (
+        # Skip Child Zelda starts with the story flag set. The guard permanently
+        # blocks the physical guards-to-garden crossing in this state; the
+        # underlying graph intentionally has no usable forward exit. Do not
+        # offer either age variant as an AP check (or require it for Full).
+        # A shuffled arrival inside the garden can still use the *reverse*
+        # crossing, so exclude only this physical source endpoint.
+        (skip_zelda and e['index'] == 'ENTR_CASTLE_COURTYARD_ZELDA_0') or
+        (hunt and (
+            e.get('requires_final_ganon_key') or e['index'] == 'ENTR_GANONDORF_BOSS_0' or
+            (e['mode'] == 'door' and e['source_scene'] == 10 and
+             (e['door'] == 8 or (e['door'] in (6, 7) and not pots)))))
+    ))
 
 
 def _by_age(entry):
@@ -326,18 +348,37 @@ def install_rules(world):
             world.register_rule_dependencies(horse)
             add_rule(location, horse)
 
-    # Standalone scene checks must agree with the ER source crossing even
-    # when entrance randomization is disabled.  Do not gate the reverse exit.
-    if world.options.shuffle_boulder_soul.value:
+    # The transition check is for crossing the physical source shutter.
+    # A different entrance reaching the same room cannot complete this check.
+    if world.options.switch_flag_item.value:
         from rule_builder.rules import Has
-        soul = Has("Boulder Soul").resolve(world)
-        world.register_rule_dependencies(soul)
         for entry in world._scene_transition_entries:
-            if entry.get('base_id', entry['id']) in BOULDER_BLOCKED_SCENE_CHECKS:
-                location = world.get_location(entry['name'])
-                # Some source entrance rules are legacy callables, so they
-                # cannot be children of And.Resolved. Preserve the inherited
-                # route, then require Soul for this *source* crossing only.
-                add_rule(location, soul)
+            switch_item = item_for_endpoint(entry)
+            if switch_item is None:
+                continue
+            gate = Has(switch_item).resolve(world)
+            world.register_rule_dependencies(gate)
+            add_rule(world.get_location(entry['name']), gate)
+
+    # Scene checks inherit their physical obstacle, not a shuffled destination.
+    # HC fountain -> crawlspace also needs the HC Normal Boulder Soul: arriving
+    # inside the fountain is not proof that the crawlspace boulder was cleared.
+    # Other reverse grotto/fountain exits remain unrestricted by this overlay.
+    from .RegionalObjectSouls import soul_for_area, area_from_region
+    from rule_builder.rules import Has
+    for entry in world._scene_transition_entries:
+        base_id = entry.get('base_id', entry['id'])
+        kind = SCENE_CHECK_SOUL_KINDS.get(base_id - 11_000_000)
+        if kind is None:
+            continue
+        option_name = 'shuffle_rock_soul' if kind == 'Rock Soul' else 'shuffle_boulder_soul'
+        mode = int(getattr(world.options, option_name).value)
+        if mode == 0:
+            continue
+        item = kind if kind == 'Rock Soul' else soul_for_area(
+            kind, mode, area_from_region(region_name(entry['source'])))
+        rule = Has(item).resolve(world)
+        world.register_rule_dependencies(rule)
+        add_rule(world.get_location(entry['name']), rule)
 
     if errors:raise OptionError("Unmapped physical portals: "+"; ".join(errors))

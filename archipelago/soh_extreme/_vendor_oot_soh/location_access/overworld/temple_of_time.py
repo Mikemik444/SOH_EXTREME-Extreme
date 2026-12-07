@@ -52,9 +52,15 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.TOT_ENTRANCE, lambda bundle: True_()),
         (Regions.BEYOND_DOOR_OF_TIME,
          lambda bundle: OptionFilter(DoorOfTime, DoorOfTime.option_open) |
+         # The shuffled Song Effect is permission for the physical song event;
+         # possessing it alone cannot open the door. Song of Time must still
+         # be playable (including all shuffled notes/ocarina buttons), and a
+         # Closed door still requires the stones plus Ocarina of Time.
          (can_use(Items.SONG_OF_TIME, bundle) &
           (OptionFilter(DoorOfTime, DoorOfTime.option_song_only) |
-           (has_enough_stones(bundle, 3) & has_item(Items.OCARINA_OF_TIME, bundle))))),
+           (has_enough_stones(bundle, 3) & has_item(Items.OCARINA_OF_TIME, bundle))) &
+          (Has('Song Effect: Temple of Time - Door of Time')
+           if world.options.song_check_locations.value else True_()))),
     ])
 
     # Beyond Door of Time

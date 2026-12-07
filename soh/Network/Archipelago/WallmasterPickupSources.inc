@@ -1,0 +1,13 @@
+// Generated from EnemyDropLocations.py finite native Wallmaster placements.
+{3, 19, 1},
+{3, 20, 1},
+{6, 2, 1},
+{6, 15, 2},
+{7, 9, 1},
+{8, 0, 1},
+{11, 2, 1},
+{11, 2, 2},
+{13, 3, 2},
+{13, 8, 2},
+{13, 10, 1},
+{13, 18, 2},

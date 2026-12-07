@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
@@ -229,7 +230,7 @@ void RegionTable_Init_FireTemple() {
         ENTRANCE(RR_FIRE_TEMPLE_BIG_LAVA_ROOM,      logic->CanUse(RG_BOTTLE_WITH_FAIRY) || logic->CanUse(RG_NAYRUS_LOVE) || logic->EffectiveHealth() > 32),
         ENTRANCE(RR_FIRE_TEMPLE_BOULDER_MAZE_LOWER, logic->SmallKeys(SCENE_FIRE_TEMPLE, 5)),
         ENTRANCE(RR_FIRE_TEMPLE_FIRE_WALL_CHASE,    logic->SmallKeys(SCENE_FIRE_TEMPLE, 6)),
-        ENTRANCE(RR_FIRE_TEMPLE_FIRE_WALL_CAGE,     logic->CanHitEyeTargets()),
+        ENTRANCE(RR_FIRE_TEMPLE_FIRE_WALL_CAGE, (logic->CanHitEyeTargets()) && Archipelago_ShouldAllowSwitchFlag(4, 60)),
     });
 
     areaTable[RR_FIRE_TEMPLE_FIRE_WALL_CHASE] = Region("Fire Temple Fire Wall Chase", SCENE_FIRE_TEMPLE, {}, {
@@ -268,7 +269,7 @@ void RegionTable_Init_FireTemple() {
         LOCATION(RC_FIRE_TEMPLE_MAP_CHEST, logic->FireTimer() >= 8 && logic->CanOpenLargeChest()),
     }, {
         //Exits
-        ENTRANCE(RR_FIRE_TEMPLE_NARROW_PATH_ROOM, true),
+        ENTRANCE(RR_FIRE_TEMPLE_NARROW_PATH_ROOM, (true)),
         ENTRANCE(RR_FIRE_TEMPLE_FIRE_WALL_CHASE,  false),
     });
 
@@ -348,7 +349,7 @@ void RegionTable_Init_FireTemple() {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_FIRE_MAZE_MAIN,      true),
         //it's possible to go from here to RR_FIRE_TEMPLE_FIRE_MAZE_SWITCH with bunnyhovers by jumping on a pole and then running over other poles, but it's a hard hovers trick
-        ENTRANCE(RR_FIRE_TEMPLE_SOT_CAGE_UPPER_DOOR, logic->CanUse(RG_MEGATON_HAMMER)),
+        ENTRANCE(RR_FIRE_TEMPLE_SOT_CAGE_UPPER_DOOR, (logic->CanUse(RG_MEGATON_HAMMER)) && Archipelago_ShouldAllowSwitchFlag(4, 59)),
     });
 
     areaTable[RR_FIRE_TEMPLE_CAGELESS_CHEST_ROOM] = Region("Fire Temple Cageless Chest Room", SCENE_FIRE_TEMPLE, {}, {
@@ -371,7 +372,7 @@ void RegionTable_Init_FireTemple() {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_BOSS_ENTRYWAY,       false),
         ENTRANCE(RR_FIRE_TEMPLE_SOT_CAGE_SWITCH,     logic->IsAdult || logic->CanUse(RG_HOVER_BOOTS) || logic->CanUse(RG_SONG_OF_TIME) || logic->BunnyHood()),
-        ENTRANCE(RR_FIRE_TEMPLE_FIRE_MAZE_PLATFORMS, true),
+        ENTRANCE(RR_FIRE_TEMPLE_FIRE_MAZE_PLATFORMS, (true)),
         ENTRANCE(RR_FIRE_TEMPLE_SOT_CAGE_LOWER,      true),
     });
 
@@ -465,7 +466,7 @@ void RegionTable_Init_FireTemple() {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_TOP_OF_COLLAPSING_STAIRS, logic->Get(LOGIC_FIRE_HIT_STAIRS) && logic->IsAdult),
         // Carry a small crate down the stairs to hold the floor switch while passing the door.
-        ENTRANCE(RR_FIRE_TEMPLE_ABOVE_FIRE_MAZE,          logic->Get(LOGIC_FIRE_HIT_STAIRS) && (logic->IsAdult || logic->Get(LOGIC_FIRE_CHILD_AT_TOP_OF_STAIRS)) && logic->HasItem(RG_POWER_BRACELET) && (!ctx->GetOption(RSK_SHUFFLE_CRATE_SOUL) || logic->HasItem(RG_CRATE_SOUL))),
+        ENTRANCE(RR_FIRE_TEMPLE_ABOVE_FIRE_MAZE, (logic->Get(LOGIC_FIRE_HIT_STAIRS) && (logic->IsAdult || logic->Get(LOGIC_FIRE_CHILD_AT_TOP_OF_STAIRS)) && logic->HasItem(RG_POWER_BRACELET) && (!ctx->GetOption(RSK_SHUFFLE_CRATE_SOUL) || logic->HasItem(RG_CRATE_SOUL))) && Archipelago_ShouldAllowSwitchFlag(4, 61)),
     });
 
     areaTable[RR_FIRE_TEMPLE_ABOVE_FIRE_MAZE] = Region("Fire Temple Above Fire Maze", SCENE_FIRE_TEMPLE, {
@@ -473,7 +474,7 @@ void RegionTable_Init_FireTemple() {
         EVENT_ACCESS(LOGIC_FIRE_HIT_ABOVE_MAZE_PLATFORM, logic->CanUse(RG_MEGATON_HAMMER)),
     }, {}, {
         //Exits
-        ENTRANCE(RR_FIRE_TEMPLE_BASE_OF_COLLAPSING_STAIRS, true),
+        ENTRANCE(RR_FIRE_TEMPLE_BASE_OF_COLLAPSING_STAIRS, (true)),
         //Pegs prevent fall damage
         ENTRANCE(RR_FIRE_TEMPLE_FIRE_MAZE_PLATFORMS,       logic->Get(LOGIC_FIRE_HIT_ABOVE_MAZE_PLATFORM)),
     });

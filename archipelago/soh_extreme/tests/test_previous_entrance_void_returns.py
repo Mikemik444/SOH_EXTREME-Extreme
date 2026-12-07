@@ -39,7 +39,8 @@ class PreviousEntranceReturns(unittest.TestCase):
 
     def test_wallmaster_does_not_override_return_with_current_pos(self):
         src = self.wallmaster.split('if (this->timer == 0x1E)',1)[1]
-        self.assertIn('if (Archipelago_EntranceWallmasterReturn())',src)
+        self.assertIn('if (Archipelago_EntranceWallmasterPickup(this->actor.params) ||',src)
+        self.assertIn('Archipelago_EntranceWallmasterReturn())',src)
         self.assertIn('Play_LoadToLastEntrance(play);',src)
         self.assertIn('} else {\n            Play_TriggerRespawn(play);',src)
         func = self.runtime.split('bool WallmasterReturn()',1)[1].split('void CancelDungeonReturn()',1)[0]

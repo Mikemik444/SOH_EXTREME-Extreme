@@ -149,7 +149,7 @@ CAPABILITIES = {
     'RG_POT_SOUL':('shuffle_pot_soul','Pot Soul'),
     'RG_CRATE_SOUL':('shuffle_crate_soul','Crate Soul'),
     'RG_ROCK_SOUL':('shuffle_rock_soul','Rock Soul'),
-    'RG_BOULDER_SOUL':('shuffle_boulder_soul','Boulder Soul'),
+    'RG_BOULDER_SOUL':('shuffle_boulder_soul','Normal Boulder Soul'),
 }
 SILVER = {
  'RG_SHADOW_SILVER_BLADES':'Shadow Silver: Blades', 'RG_SHADOW_SILVER_PIT':'Shadow Silver: Pit',
@@ -354,6 +354,17 @@ class NativeRoomCompiler:
             if left==('call','GetCheckPrice',()) and right==('call','GetWalletCapacity',()) and op=='<=':
                 return H.CanAffordSlot(self.location)
             v=self.node(right,rr)
+            if left==('call','EffectiveHealth',()):
+                # Native EffectiveHealth uses 16 units per heart and doubles
+                # the pool when Double Defense is owned. Do not reduce a
+                # high-damage lava crossing to the one-hit TakeDamage rule.
+                if op not in ('>', '>=') or not isinstance(v,int):
+                    raise OptionError('Unsupported native effective-health comparison')
+                threshold = v + (op == '>')
+                ordinary = H.effective_health_at_least(b,(threshold + 15)//16)
+                defended = (H.has_item(Items.DOUBLE_DEFENSE,b) &
+                            H.effective_health_at_least(b,(threshold + 31)//32))
+                return ordinary | defended
             if left[0]=='call' and left[1] in ('WaterTimer','FireTimer'):
                 if op not in ('>=','>'):raise OptionError('Unexpected timer comparison')
                 return getattr(H,'water_timer_at_least' if left[1]=='WaterTimer' else 'fire_timer_at_least')(b,v+(op=='>'))
@@ -416,11 +427,35 @@ class NativeRoomCompiler:
             if a[0] not in self.flags and a[0] not in RESOURCES:
                 raise OptionError('Undefined native local event '+a[0])
             return Has(RESOURCES.get(a[0],event_item(a[0])))
+        if name=='LogicHasBoulderSoul':
+            # A native gate identifies both the *physical* region and the
+            # exact boulder tier. Using the old generic Soul made regional
+            # seeds impossible or falsely reachable.
+            if len(a)!=3 or not all(isinstance(token,str) for token in a):
+                raise OptionError('Invalid native boulder Soul gate')
+            from .RegionalObjectSouls import AREA_NAMES, soul_for_area
+            types = {
+                'RAND_INF_BOULDER_SOUL': 'Normal Boulder Soul',
+                'RAND_INF_RED_BOULDER_SOUL': 'Red Boulder Soul',
+                'RAND_INF_SILVER_BOULDER_SOUL': 'Silver Boulder Soul',
+                'RAND_INF_GOLDEN_BOULDER_SOUL': 'Golden Boulder Soul',
+            }
+            kind=types.get(a[1])
+            normalized=lambda value: ''.join(c for c in value.upper() if c.isalpha())
+            area=next((name for name in AREA_NAMES
+                       if normalized(name)==normalized(a[0].removeprefix('RCAREA_'))),None)
+            if kind is None or area is None:
+                raise OptionError(f'Unknown native boulder Soul gate: {a!r}')
+            mode=int(o.shuffle_boulder_soul.value)
+            return True_() if mode==0 else Has(soul_for_area(kind,mode,area))
         if name in ('CanUse','HasItem'):
             token=a[0]
             if token in CAPABILITIES:
-                rule=H.extreme_requirement(b,*CAPABILITIES[token])
-                return rule & H.is_child(b) if name=='CanUse' and token=='RG_CRAWL' else rule
+                # Native adult Crawl is an independent unlock. It is not
+                # permanently child-only when adult crawl is shuffled.
+                if name=='CanUse' and token=='RG_CRAWL':
+                    return H.can_crawl(b)
+                return H.extreme_requirement(b,*CAPABILITIES[token])
             if token.startswith('RG_SPEAK_'):
                 return H.can_interact_npc(b,token[9:].capitalize())
             if token in SILVER:
@@ -530,17 +565,78 @@ class NativeRoomCompiler:
             return normal
         raise OptionError('Unknown native enemy room helper '+name)
 
+    def _effect_gated_event(self, token, expression, rr):
+        """Match the native room's event to the *item that physically sets it*.
+
+        A shuffled permanent flag or song effect cannot be simulated with the
+        vanilla CanUse(song)/CanHitSwitch action after the patch blocks that
+        action. Unlike a global dungeon gate, this keeps the event at its true
+        physical activation site, so crossing shuffled dungeon doors cannot
+        grant it from an unrelated entrance.
+        """
+        w = self.world
+        from .InteractionLocations import CHECKS, SONG_EFFECT_ITEMS, SWITCH_EFFECT_ITEMS, SWITCH_EFFECT_NAMES_BY_KEY
+
+        # Resolve the same permanent item names advertised by Archipelago and
+        # the native client.  Do not hard-code old pre-rename item labels here:
+        # a missing match would otherwise make a shuffled route impossible.
+        if w.options.song_check_locations.value:
+            water_room = {'LOGIC_WATER_LOW': 17, 'LOGIC_WATER_MIDDLE': 1,
+                          'LOGIC_WATER_HIGH': 0}.get(token)
+            if water_room is not None:
+                names = {check.effect_item for check in CHECKS
+                         if check.category == 'song' and check.actor['scene_id'] == 5
+                         and check.actor['room'] == water_room}
+                if len(names) != 1 or next(iter(names)) not in SONG_EFFECT_ITEMS:
+                    raise OptionError(f'Missing unique water control effect for room {water_room}')
+                song = next(iter(names))
+                prerequisite = (Has(event_item('LOGIC_WATER_LOW'))
+                                if token == 'LOGIC_WATER_MIDDLE' else True_())
+                # A checked-but-not-yet-unlocked spot cannot perform its
+                # physical Zelda's Lullaby action. The high emblem's exported
+                # native event was unconditional, so also require the song.
+                return (self.expr(expression, rr) & prerequisite & Has(song) &
+                        self.expr('logic->CanUse(RG_ZELDAS_LULLABY)', rr))
+
+        if w.options.switch_flag_item.value:
+            switches = {
+                'LOGIC_FOREST_OPEN_BOSS_HALLWAY': ((3,16),(3,17),(3,18)),
+                'LOGIC_SPIRIT_CHILD_SWITCH_BRIDGE': ((6,3),),
+                'LOGIC_SPIRIT_4F_SWITCH': ((6,19),),
+            }.get(token)
+            if switches:
+                names = [SWITCH_EFFECT_NAMES_BY_KEY.get(key) for key in switches]
+                if any(name is None or name not in SWITCH_EFFECT_ITEMS for name in names):
+                    raise OptionError('Missing permanent switch effect for ' + token)
+                return And(*(Has(name) for name in names))
+        return self.expr(expression,rr)
+
+    def _effect_gated_exit(self, source, edge):
+        """Gate ALL cataloged switch shutters, not one hardcoded Forest door.
+
+        Keep the native physical predicate (including Grab and combat). The
+        switch effect only adds the item's permission for the door to open;
+        manual/blue switches still must be physically operated in the game.
+        """
+        rule = self.expr(edge['condition'], source)
+        if self.world.options.switch_flag_item.value:
+            from .SwitchDoors import item_for_pair
+            name = item_for_pair(source, edge['target'])
+            if name is not None:
+                rule &= Has(name)
+        return rule
+
     def install(self):
         w=self.world
         for rr,row in GRAPH.items():
             for edge in row['exits']:
                 target=edge['target']
                 if target not in GRAPH:continue # MQ and overworld exits are not private entrances.
-                rule=self.expr(edge['condition'],rr)
+                rule=self._effect_gated_exit(rr, edge)
                 H.connect_regions(NativeEnemyRegions[rr],w,[(NativeEnemyRegions[target],rule)])
             for i,e in enumerate(row['events']):
                 item=RESOURCES.get(e['event'],event_item(e['event']))
-                H.add_events(NativeEnemyRegions[rr],w,[(f'EXTREME Native {rr} event {i}',item,self.expr(e['condition'],rr))])
+                H.add_events(NativeEnemyRegions[rr],w,[(f'EXTREME Native {rr} event {i}',item,self._effect_gated_event(e['event'],e['condition'],rr))])
         installed=set()
         while len(installed)<len(self.events):
             for label,(rr,ast) in list(self.events.items()):

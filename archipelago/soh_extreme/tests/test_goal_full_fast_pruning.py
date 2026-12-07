@@ -7,6 +7,9 @@ import ast
 import logging
 import types
 import unittest
+import sys
+import types
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +101,21 @@ ns = dict(_is_goal_reachability=lambda w: bool(w.options.entrance_reachability.v
 exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), 'exec'), ns)
 prune = ns['retire_unreachable_goal_checks']
 
+class StubCollectionState:
+    def __init__(self, multiworld):
+        self.multiworld = multiworld
+
+    def sweep_for_advancements(self):
+        pass
+
+
+def standalone_prune(world):
+    mock_module = types.ModuleType('BaseClasses')
+    mock_module.CollectionState = StubCollectionState
+    with patch.dict(sys.modules, {'BaseClasses': mock_module}):
+        return prune(world)
+
+
 
 class GoalFullPruningTests(unittest.TestCase):
     def test_retire_only_unreachable_unfilled_own_checks(self):
@@ -114,7 +132,7 @@ class GoalFullPruningTests(unittest.TestCase):
         w.location_list.remove(next(loc for loc in w.location_list if loc.name == 'Remote Check'))
         w.region.locations.remove(next(loc for loc in w.region.locations if loc.name == 'Remote Check'))
         w.get_locations = lambda: list(w.location_list)
-        self.assertEqual(prune(w), 2)
+        self.assertEqual(standalone_prune(w), 2)
         self.assertNotIn('Door [Child]', w.cache)
         self.assertNotIn('Regular Chest', w.cache)
         self.assertIn('Door [Adult]', w.cache)
@@ -129,13 +147,13 @@ class GoalFullPruningTests(unittest.TestCase):
     def test_all_destinations_never_prunes(self):
         w = World(goal=False)
         w.add('Regular Chest', 42, False)
-        self.assertEqual(prune(w), 0)
+        self.assertEqual(standalone_prune(w), 0)
         self.assertIn('Regular Chest', w.cache)
 
     def test_goal_minimal_never_prunes(self):
         w = World(accessibility='minimal')
         w.add('Regular Chest', 42, False)
-        self.assertEqual(prune(w), 0)
+        self.assertEqual(standalone_prune(w), 0)
         self.assertIn('Regular Chest', w.cache)
 
     def test_filler_shortage_fails_without_mutating(self):
@@ -143,14 +161,15 @@ class GoalFullPruningTests(unittest.TestCase):
         w.add('Regular Chest', 42, False)
         before = list(w.multiworld.itempool)
         with self.assertRaises(OptionError):
-            prune(w)
+            standalone_prune(w)
         self.assertEqual(before, w.multiworld.itempool)
         self.assertIn('Regular Chest', w.cache)
 
     def test_post_fill_does_not_repeat_expensive_simulation(self):
         text = (ROOT / '__init__.py').read_text()
         self.assertIn('SceneTransitions.retire_unreachable_goal_checks(self)', text)
-        self.assertNotIn('validate_filled_world(self)', text)
+        # The seed is audited after fill; removing validation would hide broken seeds.
+        self.assertIn('validate_filled_world(self)', text)
 
 
 if __name__ == '__main__':

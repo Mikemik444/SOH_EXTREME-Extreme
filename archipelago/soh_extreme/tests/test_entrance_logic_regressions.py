@@ -11,7 +11,7 @@ class EntranceLogicRegressionTests(unittest.TestCase):
                         if isinstance(node, ast.FunctionDef) and node.name == "_source_rule")
         source_text = ast.get_source_segment(source, function)
         self.assertIn("row['id'] == 99", source_text)
-        self.assertIn("H.at_night((Regions[row['source']], world)).resolve(world)", source_text)
+        self.assertIn("H.at_night(bundle)", source_text)
 
     def test_time_access_rule_supports_frozen_clock(self):
         helpers = Path(__file__).parents[1].joinpath("_vendor_oot_soh/LogicHelpers.py").read_text(encoding="utf-8")

@@ -103,7 +103,8 @@ class FeatureLogicTests(unittest.TestCase):
         self.assertNotIn('SignSoulUnavailable()',block)
         self.assertIn('EVENTCHKINF_DESTROYED_ROYAL_FAMILY_TOMB',block)
         self.assertIn('COND_HOOK(OnSceneInit, shouldRegister',s)
-        self.assertIn('identity->randomizerCheck != RC_GY_ROYAL_TOMB_GRAVE',s)
+        # Royal Tomb has a dedicated post-Lullaby award even if Sign Soul is missing.
+        self.assertIn('RAND_INF_GY_ROYAL_TOMB_GRAVE',block)
 
     def test_dungeon_voidout_uses_current_scene_checkpoint(self):
         s=(ROOT/'soh/Network/Archipelago/EntranceRuntime.inc').read_text()

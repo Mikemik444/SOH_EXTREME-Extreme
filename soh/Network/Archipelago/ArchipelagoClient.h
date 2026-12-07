@@ -57,6 +57,7 @@ class ArchipelagoClient {
     // Read-only, game-thread draw query; never reports or reserves a check.
     bool ShouldHighlightNpcSpeech(const struct Actor* actor) const;
     void LoadFallbackNpcSpeechHashes(const std::vector<uint64_t>& hashes);
+    void LoadInteractionEffects(const std::vector<int64_t>& itemIds);
     std::vector<uint64_t> GetFallbackNpcSpeechHashes() const;
     void RegisterHooks();
     bool OwnsCheck(int32_t randomizerCheck);

@@ -388,7 +388,24 @@ static const ALIGN_ASSET(2) char sSoulTile_BUSINESS_SCRUB_2[] =
 static const ALIGN_ASSET(2) char sSoulTile_BUSINESS_SCRUB_3[] =
     "__OTR__textures/parameter_static/gExtremeSoulTile_BUSINESS_SCRUB_3";
 
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_NORMAL_0[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_NORMAL_0";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_NORMAL_1[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_NORMAL_1";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_NORMAL_2[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_NORMAL_2";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_NORMAL_3[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_NORMAL_3";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_SILVER_0[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_SILVER_0";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_SILVER_1[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_SILVER_1";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_SILVER_2[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_SILVER_2";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_SILVER_3[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_SILVER_3";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_GOLDEN_0[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_GOLDEN_0";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_GOLDEN_1[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_GOLDEN_1";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_GOLDEN_2[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_GOLDEN_2";
+static const ALIGN_ASSET(2) char sSoulTile_BOULDER_GOLDEN_3[] = "__OTR__textures/parameter_static/gBoulderSoulTile_BOULDER_GOLDEN_3";
+
 static const SohExtremeSoulPortraitTiles sSohExtremeSoulPortraitTiles[] = {
+    { RG_NORMAL_BOULDER_SOUL, sSoulTile_BOULDER_NORMAL_0, sSoulTile_BOULDER_NORMAL_1, sSoulTile_BOULDER_NORMAL_2, sSoulTile_BOULDER_NORMAL_3 },
+    { RG_SILVER_BOULDER_SOUL, sSoulTile_BOULDER_SILVER_0, sSoulTile_BOULDER_SILVER_1, sSoulTile_BOULDER_SILVER_2, sSoulTile_BOULDER_SILVER_3 },
+    { RG_GOLDEN_BOULDER_SOUL, sSoulTile_BOULDER_GOLDEN_0, sSoulTile_BOULDER_GOLDEN_1, sSoulTile_BOULDER_GOLDEN_2, sSoulTile_BOULDER_GOLDEN_3 },
+    { RG_RED_BOULDER_SOUL, sSoulTile_BOULDER_NORMAL_0, sSoulTile_BOULDER_NORMAL_1, sSoulTile_BOULDER_NORMAL_2, sSoulTile_BOULDER_NORMAL_3 },
     { RG_ENEMY_SOUL_STALFOS, sSoulTile_STALFOS_0, sSoulTile_STALFOS_1, sSoulTile_STALFOS_2, sSoulTile_STALFOS_3 },
     { RG_ENEMY_SOUL_OCTOROK, sSoulTile_OCTOROK_0, sSoulTile_OCTOROK_1, sSoulTile_OCTOROK_2, sSoulTile_OCTOROK_3 },
     { RG_ENEMY_SOUL_WALLMASTER, sSoulTile_WALLMASTER_0, sSoulTile_WALLMASTER_1, sSoulTile_WALLMASTER_2, sSoulTile_WALLMASTER_3 },

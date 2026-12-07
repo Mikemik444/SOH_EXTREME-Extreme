@@ -55,7 +55,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.GANONS_CASTLE_WATER_TRIAL, lambda bundle: OptionFilter(MedallionLockedTrials, False) | has_item(Items.WATER_MEDALLION, bundle)),
         (Regions.GANONS_CASTLE_SHADOW_TRIAL, lambda bundle: OptionFilter(MedallionLockedTrials, False) | has_item(Items.SHADOW_MEDALLION, bundle)),
         (Regions.GANONS_CASTLE_SPIRIT_TRIAL, lambda bundle: OptionFilter(MedallionLockedTrials, False) | has_item(Items.SPIRIT_MEDALLION, bundle)),
-        (Regions.GANONS_CASTLE_LIGHT_TRIAL, lambda bundle: can_use(Items.GOLDEN_GAUNTLETS, bundle) & (OptionFilter(MedallionLockedTrials, False) | has_item(Items.LIGHT_MEDALLION, bundle))),
+        (Regions.GANONS_CASTLE_LIGHT_TRIAL, lambda bundle: (can_use(Items.GOLDEN_GAUNTLETS, bundle) & extreme_requirement(bundle, "shuffle_boulder_soul", "Golden Boulder Soul")) & (OptionFilter(MedallionLockedTrials, False) | has_item(Items.LIGHT_MEDALLION, bundle))),
         (Regions.GANONS_TOWER_ENTRYWAY, lambda bundle: True_()),
         (Regions.GANONS_CASTLE_DEKU_SCRUBS, lambda bundle: can_do_trick(Tricks.LENS_GANON, bundle) |
          can_use(Items.LENS_OF_TRUTH, bundle)),
@@ -108,14 +108,14 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.GANONS_CASTLE_FIRE_TRIAL, world, [
         (EventLocations.GANONS_CASTLE_FIRE_TRIAL_AREA, LocalEvents.GANONS_CASTLE_FIRE_TRIAL_CLEARED, lambda bundle: can_use(Items.GORON_TUNIC,
-         bundle) & can_use(Items.GOLDEN_GAUNTLETS, bundle) & can_use(Items.LIGHT_ARROW, bundle) & can_use(Items.LONGSHOT, bundle))
+         bundle) & (can_use(Items.GOLDEN_GAUNTLETS, bundle) & extreme_requirement(bundle, "shuffle_boulder_soul", "Golden Boulder Soul")) & can_use(Items.LIGHT_ARROW, bundle) & can_use(Items.LONGSHOT, bundle))
     ])
     # Locations
     add_locations(Regions.GANONS_CASTLE_FIRE_TRIAL, world, [
         (Locations.GANONS_CASTLE_FIRE_TRIAL_POT1, lambda bundle: can_break_pots(bundle) & can_use(
-            Items.GORON_TUNIC, bundle) & can_use(Items.GOLDEN_GAUNTLETS, bundle) & can_use(Items.LONGSHOT, bundle)),
+            Items.GORON_TUNIC, bundle) & (can_use(Items.GOLDEN_GAUNTLETS, bundle) & extreme_requirement(bundle, "shuffle_boulder_soul", "Golden Boulder Soul")) & can_use(Items.LONGSHOT, bundle)),
         (Locations.GANONS_CASTLE_FIRE_TRIAL_POT2, lambda bundle: can_break_pots(bundle) & can_use(
-            Items.GORON_TUNIC, bundle) & can_use(Items.GOLDEN_GAUNTLETS, bundle) & can_use(Items.LONGSHOT, bundle)),
+            Items.GORON_TUNIC, bundle) & (can_use(Items.GOLDEN_GAUNTLETS, bundle) & extreme_requirement(bundle, "shuffle_boulder_soul", "Golden Boulder Soul")) & can_use(Items.LONGSHOT, bundle)),
         (Locations.GANONS_CASTLE_FIRE_TRIAL_HEART,
          lambda bundle: can_use(Items.GORON_TUNIC, bundle))
     ])

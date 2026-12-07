@@ -30,6 +30,14 @@ class ShuffleCrawl(Toggle):
     """Shuffle the ability to crawl through crawlspaces."""
     display_name = "Shuffle Crawl"
 
+class ShuffleAdultLinkAbilityToCrawl(Toggle):
+    """Add a separate Adult Crawl ability.  Adult Link can use crawlspaces only after receiving the item.
+
+    When Shuffle Crawl is also enabled, adult Link needs both Crawl and Adult Link Crawl.
+    """
+    display_name = "Shuffle Adult Link Ability to Crawl"
+    default = 0
+
 class ShuffleSpeak(Choice):
     """Speech ability: one shared Speak item or one item per language."""
     display_name = "Shuffle Speak"
@@ -75,8 +83,13 @@ class ShuffleAnimalSoul(Choice):
     option_all_animals_as_1 = 1
     option_individual_animals = 2
     default = 0
-class ShufflePotSoul(Toggle):
+class ShufflePotSoul(Choice):
+    """Off, one global Pot Soul, or one Soul per native check area."""
     display_name = "Shuffle Pot Soul"
+    option_false = 0
+    option_true = 1
+    option_regions = 2
+    default = 0
 class ShuffleCrateSoul(Toggle):
     display_name = "Shuffle Crate Soul"
 class ShuffleGrassSoul(Choice):
@@ -113,11 +126,28 @@ class ShuffleSectionCount(Range):
 class ShuffleBushSoul(Toggle):
     display_name = "Shuffle Bush Soul"
 
-class ShuffleRockSoul(Toggle):
-    display_name = "Shuffle Rock Soul"
+class ShuffleRockSoul(Choice):
+    """Small carryable Rock Souls, independent of Boulder Souls and Rock Sanity.
 
-class ShuffleBoulderSoul(Toggle):
-    display_name = "Shuffle Boulder Soul"
+    The Regions mode creates a Soul only for physical areas with at least one
+    small rock or a rock-blocked entrance, even with Rock Sanity disabled.
+    """
+    display_name = "Shuffle Rock Soul"
+    option_false = 0
+    option_true = 1
+    option_regions = 2
+    default = 0
+
+class ShuffleBoulderSoul(Choice):
+    """Add four independent progression items: Normal, Red (hammer-breakable),
+    Silver, and Golden Boulder Souls. Strength upgrades are still needed
+    to lift the corresponding large rocks and heavy blocks.
+    """
+    display_name = "Shuffle Boulder Souls (Normal / Red / Silver / Golden)"
+    option_false = 0
+    option_true = 1
+    option_regions = 2
+    default = 0
 class ShuffleTreeSoul(Toggle):
     display_name = "Shuffle Tree Soul"
 class ShuffleBeehiveSoul(Toggle):
@@ -133,6 +163,83 @@ class ShuffleShovel(Toggle):
 class ShuffleBeanSouls(Toggle):
     """Shuffle the ten native per-area Bean Souls."""
     display_name = "Shuffle Bean Souls"
+class SongCheckLocations(Toggle):
+    """Each eligible physical song-effect spot will be a separate AP check.
+
+    A shuffled effect receipt will replay the corresponding effect when entering
+    its room, without replaying the song. Requires the matching EXTREME
+    native client and APWorld from the same source revision.
+    """
+    display_name = "Song Check Locations"
+    default = 0
+
+class SwitchSendsCheck(Toggle):
+    """Each eligible physical switch activation will submit an AP location.
+
+    True two-position toggles need separate activation checks for both states.
+    Timed and toggle switches also have checks, and are physically usable only
+    after their matching unlock item has been received.
+    """
+    display_name = "Switch Sends Check"
+    default = 0
+
+class SwitchFlagItem(Toggle):
+    """Shuffle one unlock item per scene/switch flag, for every cataloged switch.
+
+    Permanent flags automatically activate on room entry and immediately on
+    receipt in that room. Timed, toggle and blue/pressure switches remain
+    manual after receipt and never automatically set their room flags.
+    """
+    display_name = "Switch Flag Item"
+    default = 0
+
+class AgeDependentChests(Choice):
+    """Give each eligible physical chest an independent Child and Adult reward.
+
+    Off uses the original single chest reward/flag. Overworld applies to chests
+    outside dungeons; Dungeons restricts it to dungeons; All includes both.
+    A second reward is never
+    added for an age that cannot physically reach the chest with full items.
+    Requires a new seed and the matching SOH-EXTREME native client.
+    """
+    display_name = "Age Dependent Chests"
+    option_off = 0
+    option_overworld = 1
+    option_all = 2
+    option_dungeons = 3
+    default = 0
+
+class GossipStoneReadChecks(Toggle):
+    """Add one independent AP reward for first talking to each uniquely identifiable
+    Gossip Stone (38 total). This is separate from fairy drops and NPC Speech.
+    Hints themselves remain normal. Stones lacking reliable actor identity are
+    intentionally excluded to prevent misreported checks.
+    """
+    display_name = "Gossip Stone Read Checks"
+    default = 0
+
+class BombableWallChecks(Choice):
+    """One separate AP check per identified breakable wall or floor when destroyed.
+
+    Verified dungeon walls, Goron City breakable walls, and overworld obstacles
+    are cataloged from the game assets. The Dodongo's Cavern entrance boulder
+    is a distinct destruction check and still requires its Boulder Soul.
+    Age/room/setup variants sharing one persistent scene switch grant only
+    one reward, so every generated check can actually be collected.
+    Ambiguous scene-shared and scripted actors are excluded.
+    """
+    display_name="Bombable Wall Destruction Checks"
+    option_off=0
+    option_dungeons=1
+    option_overworld=2
+    option_all=3
+    default=0
+
+class WebDestructionChecks(Toggle):
+    """One AP check per uniquely identified Deku Tree web, on destruction."""
+    display_name="Web Destruction Checks"
+    default=0
+
 class SceneTransitionChecks(Choice):
     """Physical first-traversal checks for scene entrances and dungeon doors.
 
@@ -266,6 +373,7 @@ class ExtremeTrapFillerReplacement(Range):
 class ShuffleRocks(Toggle):
     display_name = "Shuffle Rocks"
 class ShuffleBoulders(Choice):
+    """Which boulder locations become checks (separate from Boulder Souls)."""
     display_name = "Shuffle Boulders"
     option_off = 0
     option_dungeons = 1
@@ -314,6 +422,7 @@ class SohExtremeOptions(SohOptions):
     shuffle_grotto_entrances: ShuffleGrottoEntrances
     shuffle_boss_entrances: ShuffleBossEntrances
     shuffle_one_way_entrances: ShuffleOneWayEntrances
+    shuffle_wallmaster_pickups: ShuffleWallmasterPickups
     shuffle_owl_drops: ShuffleOwlDrops
     shuffle_warp_songs: ShuffleWarpSongs
     shuffle_child_spawn: ShuffleChildSpawn
@@ -337,6 +446,7 @@ class SohExtremeOptions(SohOptions):
     shuffle_grab: ShuffleGrab
     shuffle_climb: ShuffleClimb
     shuffle_crawl: ShuffleCrawl
+    shuffle_adult_link_ability_to_crawl: ShuffleAdultLinkAbilityToCrawl
     shuffle_speak: ShuffleSpeak
     shuffle_open_chest: ShuffleOpenChest
     shuffle_enemy_drops: ShuffleEnemyDrops
@@ -358,7 +468,14 @@ class SohExtremeOptions(SohOptions):
     shuffle_business_scrub_soul: ShuffleBusinessScrubSoul
     shuffle_shovel: ShuffleShovel
     shuffle_bean_souls: ShuffleBeanSouls
+    song_check_locations: SongCheckLocations
+    switch_sends_check: SwitchSendsCheck
+    switch_flag_item: SwitchFlagItem
     scene_transition_checks: SceneTransitionChecks
+    gossip_stone_read_checks: GossipStoneReadChecks
+    bombable_wall_checks: BombableWallChecks
+    web_destruction_checks: WebDestructionChecks
+    age_dependent_chests: AgeDependentChests
     npc_speech_sanity: NpcSpeechSanity
     song_note_shuffle: SongNoteShuffle
     song_note_songs: SongNoteSongs
@@ -390,13 +507,15 @@ extreme_option_groups = list(_base_option_groups) + [
         ShuffleSilver, ShuffleButterflyFairies,
     ]),
     OptionGroup("SOH-EXTREME Abilities & Souls", [
-        ShuffleCrossAgeEquipment, ShuffleRoll, ShuffleGrab, ShuffleClimb, ShuffleCrawl, ShuffleSpeak, ShuffleOpenChest,
+        ShuffleCrossAgeEquipment, ShuffleRoll, ShuffleGrab, ShuffleClimb, ShuffleCrawl, ShuffleAdultLinkAbilityToCrawl, ShuffleSpeak, ShuffleOpenChest,
         ShuffleEnemySoul, EnemySoulBehavior, ShuffleNpcSoul, ShuffleAnimalSoul, ShufflePotSoul, ShuffleCrateSoul,
         ShuffleGrassSoul, ShuffleSectionCount, ShuffleBushSoul, ShuffleRockSoul, ShuffleBoulderSoul, ShuffleTreeSoul, ShuffleBeehiveSoul,
         ShuffleSignSoul, ShuffleSkulltulaSoul, ShuffleBusinessScrubSoul, ShuffleShovel, ShuffleBeanSouls,
     ]),
     OptionGroup("SOH-EXTREME World Features", [
-        ShuffleEnemyDrops, SceneTransitionChecks, NpcSpeechSanity, SongNoteShuffle, SongNoteSongs, ShuffleFlowOfTime, FrozenStartingTime, TimeSpeedAfterUnlock,
+        ShuffleEnemyDrops, SceneTransitionChecks, NpcSpeechSanity, GossipStoneReadChecks, BombableWallChecks, WebDestructionChecks,
+        SongCheckLocations, SwitchSendsCheck, SwitchFlagItem,
+        SongNoteShuffle, SongNoteSongs, ShuffleFlowOfTime, FrozenStartingTime, TimeSpeedAfterUnlock,
     ]),
     OptionGroup("SOH-EXTREME Traps & Links", [
         DeathLink, TrapLink, ExtremeTrapPool, ExtremeIceTraps, ExtremeFireTraps, ExtremeSlowTraps,

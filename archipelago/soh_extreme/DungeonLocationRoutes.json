@@ -1856,11 +1856,11 @@
   "9700102": [
     {
       "region": "RR_GANONS_CASTLE_FIRE_TRIAL_FROM_OPEN",
-      "condition": "logic->FireTimer() >= 32 && (logic->CanUse(RG_GOLDEN_GAUNTLETS) || logic->BunnyHovers())"
+      "condition": "logic->FireTimer() >= 32 && ((logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0)) || logic->BunnyHovers())"
     },
     {
       "region": "RR_GANONS_CASTLE_FIRE_TRIAL_FROM_BARRED",
-      "condition": "(logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->FireTimer() >= 32 && (logic->CanUse(RG_GOLDEN_GAUNTLETS) || logic->BunnyHovers())"
+      "condition": "(logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->FireTimer() >= 32 && ((logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0)) || logic->BunnyHovers())"
     }
   ],
   "9700100": [
@@ -1876,11 +1876,11 @@
   "9700145": [
     {
       "region": "RR_GANONS_CASTLE_FIRE_TRIAL_FROM_OPEN",
-      "condition": "logic->FireTimer() >= 24 && logic->CanUse(RG_GOLDEN_GAUNTLETS)"
+      "condition": "logic->FireTimer() >= 24 && (logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0))"
     },
     {
       "region": "RR_GANONS_CASTLE_FIRE_TRIAL_FROM_BARRED",
-      "condition": "(logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->FireTimer() >= 24 && logic->CanUse(RG_GOLDEN_GAUNTLETS)"
+      "condition": "(logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->FireTimer() >= 24 && (logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_GANONS_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0))"
     }
   ],
   "1103": [
@@ -2628,7 +2628,7 @@
   "9700200": [
     {
       "region": "RR_GERUDO_TRAINING_GROUND_HAMMER_ROOM",
-      "condition": "logic->CanUse(RG_FAIRY_BOW)"
+      "condition": "(logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))"
     }
   ],
   "9700215": [
@@ -2652,7 +2652,7 @@
   "9700221": [
     {
       "region": "RR_GERUDO_TRAINING_GROUND_LAVA_ROOM_UPPER_LEDGE",
-      "condition": "logic->CanUse(RG_HOOKSHOT)"
+      "condition": "true"
     }
   ],
   "372": [
@@ -2712,7 +2712,7 @@
   "9700198": [
     {
       "region": "RR_GERUDO_TRAINING_GROUND_DINALFOS",
-      "condition": "logic->CanUse(RG_FAIRY_BOW)"
+      "condition": "(logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))"
     }
   ],
   "1987": [
@@ -4038,7 +4038,7 @@
   "9700603": [
     {
       "region": "RR_SHADOW_TEMPLE_THREE_SKULL_JARS",
-      "condition": "logic->CanUse(RG_FAIRY_BOW)"
+      "condition": "(logic->IsAdult && logic->CanUse(RG_FAIRY_BOW))"
     }
   ],
   "285": [

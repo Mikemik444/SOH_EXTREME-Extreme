@@ -24,6 +24,13 @@ bool Archipelago_IsAuthenticatedForFileSelect(void);
 bool Archipelago_IsCurrentSaveActive(void);
 // Save identity, independent of connection/enabled state, for physical seed rules.
 bool Archipelago_IsCurrentSaveFile(void);
+// Exact scene/room/position/params actor interaction hooks.
+bool Archipelago_OnSwitchInteraction(const struct Actor* actor, bool set);
+bool Archipelago_OnSongInteraction(const struct Actor* actor);
+// An effect receipt must not make its still-unchecked song spot disappear.
+bool Archipelago_HasPendingSongCheck(const struct Actor* actor);
+void Archipelago_ApplyInteractionEffectForActor(const struct Actor* actor);
+bool Archipelago_ShouldAllowSwitchFlag(int16_t sceneNum, int32_t flag);
 // Keep existing final ammo until its own renewable source is reachable.
 // Positive grants and empty/unowned inventory retain ordinary behavior.
 int32_t Archipelago_AdjustAmmoChange(int32_t item, int32_t currentAmmo, int32_t change);
@@ -81,6 +88,8 @@ int Archipelago_EntranceDungeonReturnMode(void);
 bool Archipelago_EntranceRequestDungeonReturn(void);
 bool Archipelago_EntranceRestoreDungeonReturn(void);
 bool Archipelago_EntranceGameOverDungeonReturn(void);
+bool Archipelago_EntranceWallmasterPickup(int actorParams);
+bool Archipelago_EntranceWallmasterPickupInProgress(void);
 bool Archipelago_EntranceWallmasterReturn(void);
 bool Archipelago_EntranceDungeonReturnInProgress(void);
 void Archipelago_EntranceCancelDungeonReturn(void);
@@ -108,6 +117,7 @@ uint32_t Archipelago_GetReportedActiveLocationCount(void);
 void Archipelago_RefreshScenePlacements(int16_t sceneNum);
 void Archipelago_ReportCheck(int32_t randomizerCheck);
 void Archipelago_ReportLocation(int64_t locationId);
+void Archipelago_OnDestructibleDestroyed(const struct Actor* actor);
 // Retry a previously collected journal entry without replaying its presentation.
 void Archipelago_ReconcileLocation(int64_t locationId);
 void Archipelago_RefreshPlacementForCheck(int32_t randomizerCheck);

@@ -1,4 +1,6 @@
 #include "z_bg_spot16_bombstone.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_spot16_obj/object_spot16_obj.h"
 #include "objects/object_bombiwa/object_bombiwa.h"
 #include "overlays/actors/ovl_En_Bombf/z_en_bombf.h"
@@ -435,8 +437,7 @@ void func_808B5950(BgSpot16Bombstone* this, PlayState* play) {
     // SOH-EXTREME: this entrance-blocking rock uses its own actor, not the
     // generic boulder actors.  It must obey the same shuffled Boulder
     // Soul before any bomb hit is allowed to destroy the obstruction.
-    if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHUFFLE_BOULDER_SOUL) &&
-        !Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL)) {
+    if (!MegaSoul_CanUseBoulderAtActor(&this->actor)) {
         this->colliderCylinder.base.acFlags &= ~AC_HIT;
     }
 
@@ -449,6 +450,8 @@ void func_808B5950(BgSpot16Bombstone* this, PlayState* play) {
 
         Flags_SetSwitch(play, this->switchFlag);
         Flags_SetEventChkInf(EVENTCHKINF_BOMBED_DODONGOS_CAVERN_ENTRANCE);
+        // Report only after physically destroying the entrance obstruction.
+        Archipelago_OnDestructibleDestroyed(&this->actor);
 
         func_808B5A78(this);
     } else {

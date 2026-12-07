@@ -2195,7 +2195,12 @@ void Play_LoadToLastEntrance(PlayState* play) {
     gSaveContext.respawnFlag = -1;
     play->transitionTrigger = TRANS_TRIGGER_START;
 
-    if (Archipelago_EntranceRestartFinalCastleEscape()) {
+    if (Archipelago_EntranceWallmasterPickupInProgress()) {
+        // One-way pickups arrive at their seed-selected endpoint, not the
+        // Wallmaster's old respawn or dungeon-entrance fallback.
+        gSaveContext.respawnFlag = 0;
+        play->nextEntranceIndex = gSaveContext.entranceIndex;
+    } else if (Archipelago_EntranceRestartFinalCastleEscape()) {
         // Falling onto a respawn floor in the collapse uses the same safe
         // native stage entry as an ordinary void-out. Do not award an item
         // or send Link all the way back to the tower entrance.

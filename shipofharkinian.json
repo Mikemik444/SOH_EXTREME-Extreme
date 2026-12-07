@@ -1,5 +1,6 @@
 {
     "CVars": {
+        "gOverlayFont": "Press Start 2P",
         "gWindows": {
             "ModalWindow": 1
         }

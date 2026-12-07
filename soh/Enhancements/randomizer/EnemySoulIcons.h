@@ -105,6 +105,10 @@ static const ALIGN_ASSET(2) char gExtremeSoul_SKULLTULA[] =
 static const ALIGN_ASSET(2) char gExtremeSoul_BUSINESS_SCRUB[] =
     "__OTR__textures/parameter_static/gExtremeSoul_BUSINESS_SCRUB";
 
+static const ALIGN_ASSET(2) char gBoulderSoulNormalTex[] = "__OTR__textures/parameter_static/gBoulderSoulNormal";
+static const ALIGN_ASSET(2) char gBoulderSoulSilverTex[] = "__OTR__textures/parameter_static/gBoulderSoulSilver";
+static const ALIGN_ASSET(2) char gBoulderSoulGoldenTex[] = "__OTR__textures/parameter_static/gBoulderSoulGolden";
+
 // Every soul in the current RandomizerGet enum is explicitly listed below.
 // Do not infer membership from numeric ranges: the last eight enemy souls were
 // appended AFTER unrelated items, and the bean/boss groups live elsewhere.
@@ -178,6 +182,10 @@ static const SohExtremeSoulVisual sSohExtremeSoulVisuals[] = {
     { RG_POT_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 240, 150, 100 },
     { RG_CRATE_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 210, 165, 95 },
     { RG_GRASS_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 105, 230, 110 },
+    { RG_NORMAL_BOULDER_SOUL, gBoulderSoulNormalTex, SOH_SOUL_PORTRAIT,  55, 210, 175 },
+    { RG_SILVER_BOULDER_SOUL, gBoulderSoulSilverTex, SOH_SOUL_PORTRAIT, 65, 185, 245 },
+    { RG_GOLDEN_BOULDER_SOUL, gBoulderSoulGoldenTex, SOH_SOUL_PORTRAIT, 245, 190, 55 },
+    { RG_RED_BOULDER_SOUL, gBoulderSoulNormalTex, SOH_SOUL_PORTRAIT, 240, 80, 55 },
     { RG_ROCK_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 150, 185, 220 },
     { RG_TREE_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 95, 200, 120 },
     { RG_BEEHIVE_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 245, 200, 70 },

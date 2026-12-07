@@ -1,0 +1,93 @@
+[
+  {
+    "scene": 3,
+    "room": 19,
+    "region": "RR_FOREST_TEMPLE_NW_HALLWAY_TWISTED",
+    "params": [
+      1
+    ]
+  },
+  {
+    "scene": 3,
+    "room": 20,
+    "region": "RR_FOREST_TEMPLE_NE_HALLWAY_STRAIGHTENED",
+    "params": [
+      1
+    ]
+  },
+  {
+    "scene": 6,
+    "room": 2,
+    "region": "RR_SPIRIT_TEMPLE_RUPEE_BRIDGE_NORTH",
+    "params": [
+      1
+    ]
+  },
+  {
+    "scene": 6,
+    "room": 15,
+    "region": "RR_SPIRIT_TEMPLE_2F_MIRROR_ROOM",
+    "params": [
+      13826
+    ]
+  },
+  {
+    "scene": 7,
+    "room": 9,
+    "region": "RR_SHADOW_TEMPLE_UPPER_HUGE_PIT",
+    "params": [
+      1
+    ]
+  },
+  {
+    "scene": 8,
+    "room": 0,
+    "region": "RR_BOTW_MIDDLE",
+    "params": [
+      1
+    ]
+  },
+  {
+    "scene": 11,
+    "room": 2,
+    "region": "RR_GERUDO_TRAINING_GROUND_BOULDER_ROOM",
+    "params": [
+      1,
+      4354
+    ]
+  },
+  {
+    "scene": 13,
+    "room": 3,
+    "region": "RR_GANONS_CASTLE_WATER_TRIAL_BLOCK_ROOM",
+    "params": [
+      11522
+    ]
+  },
+  {
+    "scene": 13,
+    "room": 8,
+    "region": "RR_GANONS_CASTLE_LIGHT_TRIAL_BOULDER_ROOM",
+    "params": [
+      11778
+    ]
+  },
+  {
+    "scene": 13,
+    "room": 10,
+    "region": "RR_GANONS_CASTLE_LIGHT_TRIAL_FINAL_ROOM",
+    "params": [
+      1
+    ]
+  },
+  {
+    "scene": 13,
+    "room": 18,
+    "region": "RR_GANONS_CASTLE_SPIRIT_TRIAL_AFTER_SWITCH",
+    "params": [
+      15106,
+      15362,
+      15618
+    ]
+  }
+]

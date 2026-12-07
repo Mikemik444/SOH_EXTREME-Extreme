@@ -229,3 +229,128 @@ def validate_filled_world(world) -> None:
             f"{len(fill_locked)} placement/frontier lock(s)). "
             f"Blocked examples: {sample}", multiworld=world.multiworld
         )
+
+
+def retire_unreachable_physical_actor_checks(world) -> int:
+    """Retire actors whose *physical room* has no access in the final map.
+
+    This is narrower than dropping arbitrary Full-accessibility failures. The
+    gameplay check itself might need a Soul, a weapon, a language or a switch
+    effect; those must NEVER be omitted simply because its action rule is false.
+    Only an absent physical approach for both ages can retire an unfilled
+    optional finite actor. The remaining locations keep all original gates.
+
+    Archipelago's item pool is adjusted before fill, and the existing active
+    location manifest informs UT/native which actual actor checks survived.
+    """
+    if world.using_ut:
+        return 0
+
+    from BaseClasses import CollectionState, ItemClassification
+    from Options import OptionError
+    from .EnemyDropLocations import ENEMY_DROP_LOCATIONS
+    from .EnemyRoomLogic import resolve_enemy_region
+    from ._vendor_oot_soh.Enums import Regions, Ages
+
+    enemy_grottos = {entry.name for entry in ENEMY_DROP_LOCATIONS
+                     if entry.scene_id == 62 and entry.grotto_id >= 0}
+    interactions = getattr(world, "_extreme_interactions", {})
+    anchors = getattr(world, "_extreme_interaction_anchors", {})
+    conversations = getattr(world, "_npc_conversations", {})
+
+    # Only optional finite actors, not stock locations, room events, goal
+    # checks, mandatory doors, or any location with an assigned item.
+    candidates = []
+    for loc in world.get_locations():
+        if loc.address is None:
+            continue
+        if loc.name in enemy_grottos:
+            sources = [(loc.parent_region, "either")]
+        elif loc.name in interactions and interactions[loc.name].category == "switch":
+            token = anchors[loc.name][0]
+            member = Regions[token] if token in Regions.__members__ else resolve_enemy_region(token)
+            sources = [(world.get_region(str(member)), "either")]
+        elif loc.name in conversations:
+            entry = conversations[loc.name]
+            # A moving NPC can have several valid routes. A single live room
+            # keeps its one location enabled. Native scrubs are anchored to
+            # their real source region, not the Menu presentation region.
+            if entry.get("native_rc"):
+                sources = [(loc.parent_region, "either")]
+            else:
+                sources = [(world.get_region(str(Regions[route["region"]])),
+                            route["age"]) for route in entry["routes"]]
+        else:
+            continue
+        if sources:
+            candidates.append((loc, sources))
+
+    if not candidates:
+        return 0
+
+    full = world.multiworld.get_all_state(False, allow_partial_entrances=True)
+    full.sweep_for_advancements()
+    start = CollectionState(world.multiworld)
+    start.sweep_for_advancements()
+
+    def has_physical_route(state, sources):
+        previous = state._soh_extreme_age[world.player]
+        try:
+            for age in (Ages.CHILD, Ages.ADULT):
+                state._soh_extreme_age[world.player] = age
+                if any((allowed_age == "either" or
+                        allowed_age == ("child" if age == Ages.CHILD else "adult"))
+                       and region.can_reach(state)
+                       for region, allowed_age in sources):
+                    return True
+            return False
+        finally:
+            state._soh_extreme_age[world.player] = previous
+
+    # A location whose actor action is impossible, but whose room is reachable,
+    # is a genuine rules mismatch: fail in the usual validator; do not mask it.
+    missing = [loc for loc, sources in candidates
+               if not has_physical_route(full, sources)
+               and not has_physical_route(start, sources)]
+    if not missing:
+        return 0
+
+    reserved = [loc.name for loc in missing if loc.item is not None]
+    if reserved:
+        raise OptionError(
+            "SOH-EXTREME plando placed items in inaccessible physical actor "
+            "locations: " + ", ".join(reserved[:15])
+        )
+
+    replaceable = [item for item in world.multiworld.itempool
+                   if item.player == world.player and not
+                   (item.classification & (ItemClassification.progression |
+                                            ItemClassification.useful))]
+    if len(replaceable) < len(missing):
+        raise OptionError(
+            f"SOH-EXTREME: {len(missing)} physically inaccessible actor checks, "
+            f"but only {len(replaceable)} removable filler items. "
+            "Cannot safely preserve progression and Full accessibility."
+        )
+    replaceable.sort(key=lambda item: (item.name != "Recovery Heart",
+                                       item.name not in ("Blue Rupee", "Red Rupee",
+                                                         "Purple Rupee", "Huge Rupee"),
+                                       item.name, item.code or 0))
+    for item in replaceable[:len(missing)]:
+        world.multiworld.itempool.remove(item)
+        if item in world.item_pool:
+            world.item_pool.remove(item)
+
+    for loc in missing:
+        loc.parent_region.locations.remove(loc)
+        interactions.pop(loc.name, None)
+        anchors.pop(loc.name, None)
+        conversations.pop(loc.name, None)
+
+    logger.warning(
+        "SOH-EXTREME retired %d optional physical actor check(s) whose actual "
+        "rooms are inaccessible in both ages even with all items; removed %d "
+        "filler item(s), no progression items: %s",
+        len(missing), len(missing), ", ".join(loc.name for loc in missing[:24])
+    )
+    return len(missing)

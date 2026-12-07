@@ -55,7 +55,7 @@ void RegionTable_Init_Graveyard() {
         LOCATION(RC_GY_GRASS_11,                       logic->CanCollectGrass()),
         LOCATION(RC_GY_GRASS_12,                       logic->CanCollectGrass()),
         LOCATION(RC_GRAVEYARD_CRATE,                   CanReachGraveyardCrate()),
-        LOCATION(RC_GY_ROCK,                           logic->CanBreakRocks()),
+        LOCATION(RC_GY_ROCK,                           (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_GRAVEYARD))),
         LOCATION(RC_GY_NEAR_HUT_GRAVE_BUTTERFLY_FAIRY, logic->IsChild && logic->AtDay && logic->CanUse(RG_STICKS)),
         LOCATION(RC_GY_ENTRANCE_RECTANGLE_SIGN,        logic->CanRead()),
         LOCATION(RC_GY_ENTRANCE_PLINTH,                logic->CanRead()),

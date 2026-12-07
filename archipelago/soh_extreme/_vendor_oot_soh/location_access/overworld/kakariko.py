@@ -308,7 +308,9 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.KAK_WINDMILL, world, [
         (EventLocations.KAK_WINDMILL_PHONOGRAM_MAN, Events.DRAIN_WELL,
-         lambda bundle: is_child(bundle) & can_play_song(Items.SONG_OF_STORMS, bundle)),
+         lambda bundle: is_child(bundle) & (Has('Song Effect: Kakariko Windmill - Drain the Well')
+             if world.options.song_check_locations.value else
+             can_play_song(Items.SONG_OF_STORMS, bundle))),
     ])
     # Locations
     add_locations(Regions.KAK_WINDMILL, world, [

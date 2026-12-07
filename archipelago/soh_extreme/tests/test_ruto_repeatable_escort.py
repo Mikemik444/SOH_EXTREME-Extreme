@@ -31,7 +31,9 @@ class RutoRepeatableEscortTests(unittest.TestCase):
         self.assertIn('LOCAL_CARRIER_DOORS', self.routing)
         self.assertIn('e[\'source_scene\'] == 2 and e[\'door\'] in {2, 4, 11, 12, 14, 21}', self.routing)
         self.assertIn('if source in LOCAL_CARRIER_DOORS and dest != source:', self.routing)
-        self.assertIn('mapping = {e[\'id\']: e[\'id\'] for e in eligible if e[\'id\'] in LOCAL_CARRIER_DOORS}', self.routing)
+        # Preserve identity even when additional fixed fence pairs share the dict.
+        self.assertIn("mapping = {e['id']: e['id'] for e in eligible", self.routing)
+        self.assertIn("if e['id'] in LOCAL_CARRIER_DOORS", self.routing)
 
     def test_kidnapped_ruto_recovers_on_shuffled_jabu_reload_without_resetting_story(self):
         begin = self.hook.index('case VB_RUTO_BE_CONSIDERED_NOT_KIDNAPPED:')

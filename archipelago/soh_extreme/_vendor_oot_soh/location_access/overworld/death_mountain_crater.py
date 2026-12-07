@@ -80,9 +80,11 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DMC_LOWER_LOCAL, lambda bundle: fire_timer_at_least(bundle, 48)),
         (Regions.GC_DARUNIAS_CHAMBER, lambda bundle: True_()),
         (Regions.DMC_GREAT_FAIRY_FOUNTAIN,
-         lambda bundle: can_use(Items.MEGATON_HAMMER, bundle)),
-        (Regions.DMC_HAMMER_GROTTO, lambda bundle: is_adult(
-            bundle) & can_use(Items.MEGATON_HAMMER, bundle))
+         lambda bundle: can_use(Items.MEGATON_HAMMER, bundle) &
+             extreme_requirement(bundle, "shuffle_boulder_soul", "Red Boulder Soul")),
+        (Regions.DMC_HAMMER_GROTTO, lambda bundle: is_adult(bundle) &
+             can_use(Items.MEGATON_HAMMER, bundle) &
+             extreme_requirement(bundle, "shuffle_boulder_soul", "Red Boulder Soul"))
     ])
 
     # Death Mountain Crater Lower Local
@@ -150,8 +152,11 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.DMC_CENTRAL_LOCAL, world, [
         (Regions.DMC_CENTRAL_NEARBY, lambda bundle: True_()),
+        # Bolero warp pad -> Goron City-side pots. Hover alone crosses the gap,
+        # but Link still needs the shuffled Climb ability for the landing/climb.
+        # Hookshot and an Adult planted-bean route remain independent alternatives.
         (Regions.DMC_LOWER_NEARBY, lambda bundle: (is_adult(bundle) & has_item(LocalEvents.DMC_BEAN_PLANTED,
-         bundle)) | can_use(Items.HOVER_BOOTS, bundle) | can_use(Items.HOOKSHOT, bundle)),
+         bundle)) | (can_use(Items.HOVER_BOOTS, bundle) & can_climb(bundle)) | can_use(Items.HOOKSHOT, bundle)),
         (Regions.DMC_UPPER_NEARBY, lambda bundle: is_adult(bundle)
          & has_item(LocalEvents.DMC_BEAN_PLANTED, bundle)),
          # TODO Implement Dungeon Shuffle Option to replace False
@@ -163,7 +168,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.DMC_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.DMC_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
+         (Has('Song Effect: Death Mountain Crater Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
     ])
     # Connections
     connect_regions(Regions.DMC_GREAT_FAIRY_FOUNTAIN, world, [

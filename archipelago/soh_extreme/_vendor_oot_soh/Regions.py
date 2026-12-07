@@ -175,11 +175,9 @@ def create_regions_and_locations(world: "SohWorld") -> None:
     if world.options.shuffle_beehives:
         world.included_locations.update(beehives_location_table)
 
-    # Pots (Overworld)
+    # Pot Sanity is independent of regional Pot Souls.
     if world.options.shuffle_pots == "overworld" or world.options.shuffle_pots == "all":
         world.included_locations.update(pots_overworld_location_table)
-
-    # Pots (Dungeon)
     if world.options.shuffle_pots == "dungeon" or world.options.shuffle_pots == "all":
         world.included_locations.update(pots_dungeon_location_table)
 

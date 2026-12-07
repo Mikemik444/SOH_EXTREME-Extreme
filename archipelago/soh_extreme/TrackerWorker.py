@@ -116,9 +116,10 @@ def make_managed_context(base, config):
                     self.exit_event.set()
                     return
             super().on_package(cmd, args)
-            if cmd == "Connected" and (not self.tracker_core.multiworld or self.tracker_core.tracker_disabled):
-                self.worker_exit_code = 23
-                self.exit_event.set()
+            # A failed logic generation still has a valid server location manifest.
+            # Keep the worker alive: the client can publish explicitly unverified
+            # checks instead of making the in-game Finder go blank.
+            # We never claim such checks are in logic or supply refill proof.
 
         def make_gui(self):
             raise RuntimeError("No GUI belongs to the managed tracker")
@@ -193,8 +194,10 @@ def run_worker(*args):
     # with no sys.stdout would otherwise consider its own GUI enabled.
     Utils.gui_enabled = False
     try:
-        from worlds.tracker import TrackerClient as ut
-    except ImportError:
+        from .BundledTracker import load_tracker_client
+        ut = load_tracker_client()
+    except (ImportError, RuntimeError):
+        logging.getLogger("Client").exception("SOH-EXTREME bundled tracker unavailable")
         raise SystemExit(21) from None
     ut.gui_enabled = False
     Utils.init_logging("SOH-EXTREME-InGameTracker", exception_logger="Client")

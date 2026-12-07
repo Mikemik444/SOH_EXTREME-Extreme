@@ -92,7 +92,8 @@ class Tests(unittest.TestCase):
         cls.catalog = {e['id']: e for e in json.loads((WORLD/'NpcSpeechCatalog.json').read_text())}
         cls.world = types.SimpleNamespace(
             options=types.SimpleNamespace(shuffle_speak=Option(2), shuffle_npc_soul=Option(1),
-                                          fortress_carpenters=Option(0), skip_child_zelda=Option(0)))
+                                          fortress_carpenters=Option(0), skip_child_zelda=Option(0),
+                                          shuffle_climb=Option(0)))
 
     def fixture(self, entry_id, *, card=True, soul=True, speak=True, age='adult',
                 rescued=False, bow=False, reached=True):

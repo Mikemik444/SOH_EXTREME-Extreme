@@ -1,0 +1,2484 @@
+{
+  "format_version": 1,
+  "source": "Ship OoT .o2r room actor list",
+  "note": "Raw placements, NOT validated gameplay checks or AP rules; alternate headers/scripted actors require additional cataloging.",
+  "placements": [
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_2",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 2,
+      "actor_index": 17,
+      "actor_id": 298,
+      "pos": [
+        647,
+        580,
+        -1966
+      ],
+      "rotation": [
+        0,
+        -8192,
+        0
+      ],
+      "params": 9474,
+      "category": "switch",
+      "switch_flag": 37,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_7",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 7,
+      "actor_index": 10,
+      "actor_id": 298,
+      "pos": [
+        913,
+        800,
+        -3095
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 9744,
+      "category": "switch",
+      "switch_flag": 38,
+      "switch_kind": 0,
+      "subtype": 1,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_11",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 11,
+      "actor_index": 11,
+      "actor_id": 298,
+      "pos": [
+        -1647,
+        1047,
+        -1251
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 3842,
+      "category": "switch",
+      "switch_flag": 15,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_11",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 11,
+      "actor_index": 13,
+      "actor_id": 298,
+      "pos": [
+        -1760,
+        1401,
+        -1794
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 8210,
+      "category": "switch",
+      "switch_flag": 32,
+      "switch_kind": 2,
+      "subtype": 1,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_14",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 14,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        1519,
+        1303,
+        -1322
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 8594,
+      "category": "switch",
+      "switch_flag": 33,
+      "switch_kind": 2,
+      "subtype": 1,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_15",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 15,
+      "actor_index": 6,
+      "actor_id": 298,
+      "pos": [
+        1831,
+        403,
+        -2678
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 11008,
+      "category": "switch",
+      "switch_flag": 43,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_17",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 17,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        797,
+        -779,
+        -1566
+      ],
+      "rotation": [
+        0,
+        -16384,
+        0
+      ],
+      "params": 4096,
+      "category": "switch",
+      "switch_flag": 16,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_17",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 17,
+      "actor_index": 7,
+      "actor_id": 298,
+      "pos": [
+        119,
+        -779,
+        -889
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 4352,
+      "category": "switch",
+      "switch_flag": 17,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/Bmori1_scene/Bmori1_room_17",
+      "layout": "nonmq",
+      "scene_name": "Bmori1",
+      "scene_id": 3,
+      "room": 17,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        -346,
+        -779,
+        -2030
+      ],
+      "rotation": [
+        0,
+        -7828,
+        0
+      ],
+      "params": 4608,
+      "category": "switch",
+      "switch_flag": 18,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HAKAdan_scene/HAKAdan_room_10",
+      "layout": "nonmq",
+      "scene_name": "HAKAdan",
+      "scene_id": 7,
+      "room": 10,
+      "actor_index": 7,
+      "actor_id": 298,
+      "pos": [
+        738,
+        -1183,
+        4067
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 1024,
+      "category": "switch",
+      "switch_flag": 4,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HAKAdan_scene/HAKAdan_room_21",
+      "layout": "nonmq",
+      "scene_name": "HAKAdan",
+      "scene_id": 7,
+      "room": 21,
+      "actor_index": 0,
+      "actor_id": 302,
+      "pos": [
+        4670,
+        -1160,
+        -2005
+      ],
+      "rotation": [
+        0,
+        -16384,
+        1
+      ],
+      "params": 7352,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 56,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/HAKAdanCH_scene/HAKAdanCH_room_0",
+      "layout": "nonmq",
+      "scene_name": "HAKAdanCH",
+      "scene_id": 8,
+      "room": 0,
+      "actor_index": 11,
+      "actor_id": 302,
+      "pos": [
+        10,
+        -10,
+        -1528
+      ],
+      "rotation": [
+        0,
+        -32768,
+        1
+      ],
+      "params": 7299,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 3,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_2",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 2,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        -1384,
+        200,
+        720
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 2048,
+      "category": "switch",
+      "switch_flag": 8,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_4",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 4,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        2270,
+        2080,
+        -30
+      ],
+      "rotation": [
+        0,
+        -16384,
+        0
+      ],
+      "params": 1024,
+      "category": "switch",
+      "switch_flag": 4,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_4",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 4,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        2126,
+        2260,
+        339
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 8963,
+      "category": "switch",
+      "switch_flag": 35,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_5",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 5,
+      "actor_index": 16,
+      "actor_id": 298,
+      "pos": [
+        2320,
+        2800,
+        940
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 768,
+      "category": "switch",
+      "switch_flag": 3,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_5",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 5,
+      "actor_index": 21,
+      "actor_id": 298,
+      "pos": [
+        2449,
+        2940,
+        -346
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2560,
+      "category": "switch",
+      "switch_flag": 10,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_6",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 6,
+      "actor_index": 3,
+      "actor_id": 298,
+      "pos": [
+        1353,
+        3069,
+        190
+      ],
+      "rotation": [
+        0,
+        24576,
+        0
+      ],
+      "params": 15378,
+      "category": "switch",
+      "switch_flag": 60,
+      "switch_kind": 2,
+      "subtype": 1,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_8",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 8,
+      "actor_index": 3,
+      "actor_id": 298,
+      "pos": [
+        1148,
+        4400,
+        -294
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 14336,
+      "category": "switch",
+      "switch_flag": 56,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_10",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 10,
+      "actor_index": 60,
+      "actor_id": 298,
+      "pos": [
+        -2157,
+        2800,
+        -1049
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 14592,
+      "category": "switch",
+      "switch_flag": 57,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_10",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 10,
+      "actor_index": 61,
+      "actor_id": 298,
+      "pos": [
+        -1326,
+        2980,
+        -73
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15105,
+      "category": "switch",
+      "switch_flag": 59,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_11",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 11,
+      "actor_index": 1,
+      "actor_id": 298,
+      "pos": [
+        -2030,
+        2980,
+        -1
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 2817,
+      "category": "switch",
+      "switch_flag": 11,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_12",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 12,
+      "actor_index": 1,
+      "actor_id": 298,
+      "pos": [
+        -2651,
+        4000,
+        243
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 9219,
+      "category": "switch",
+      "switch_flag": 36,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_13",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 13,
+      "actor_index": 15,
+      "actor_id": 298,
+      "pos": [
+        -2005,
+        4500,
+        -331
+      ],
+      "rotation": [
+        0,
+        -8192,
+        0
+      ],
+      "params": 14848,
+      "category": "switch",
+      "switch_flag": 58,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_14",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 14,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        -1342,
+        3680,
+        -258
+      ],
+      "rotation": [
+        0,
+        -8192,
+        0
+      ],
+      "params": 15648,
+      "category": "switch",
+      "switch_flag": 61,
+      "switch_kind": 0,
+      "subtype": 2,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_17",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 17,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        -280,
+        0,
+        -580
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2305,
+      "category": "switch",
+      "switch_flag": 9,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_20",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 20,
+      "actor_index": 2,
+      "actor_id": 298,
+      "pos": [
+        1740,
+        100,
+        -1860
+      ],
+      "rotation": [
+        0,
+        -16384,
+        0
+      ],
+      "params": 256,
+      "category": "switch",
+      "switch_flag": 1,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_22",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 22,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        1560,
+        200,
+        1900
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 512,
+      "category": "switch",
+      "switch_flag": 2,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/HIDAN_scene/HIDAN_room_23",
+      "layout": "nonmq",
+      "scene_name": "HIDAN",
+      "scene_id": 4,
+      "room": 23,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        1600,
+        2800,
+        -1800
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 1280,
+      "category": "switch",
+      "switch_flag": 5,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_0",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 0,
+      "actor_index": 19,
+      "actor_id": 298,
+      "pos": [
+        -182,
+        417,
+        440
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 4866,
+      "category": "switch",
+      "switch_flag": 19,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_0",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 0,
+      "actor_index": 22,
+      "actor_id": 302,
+      "pos": [
+        -690,
+        860,
+        342
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 7326,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 30,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_1",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 1,
+      "actor_index": 4,
+      "actor_id": 302,
+      "pos": [
+        -300,
+        380,
+        -7
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 7325,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 29,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_2",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 2,
+      "actor_index": 10,
+      "actor_id": 298,
+      "pos": [
+        418,
+        -500,
+        247
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15363,
+      "category": "switch",
+      "switch_flag": 60,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_3",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 3,
+      "actor_index": 8,
+      "actor_id": 298,
+      "pos": [
+        -1272,
+        135,
+        864
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 6656,
+      "category": "switch",
+      "switch_flag": 26,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_3",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 3,
+      "actor_index": 11,
+      "actor_id": 298,
+      "pos": [
+        -2214,
+        320,
+        857
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 9987,
+      "category": "switch",
+      "switch_flag": 39,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_4",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 4,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        1134,
+        800,
+        -965
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2051,
+      "category": "switch",
+      "switch_flag": 8,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_6",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 6,
+      "actor_index": 8,
+      "actor_id": 298,
+      "pos": [
+        -3160,
+        760,
+        -540
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 12563,
+      "category": "switch",
+      "switch_flag": 49,
+      "switch_kind": 3,
+      "subtype": 1,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_8",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 8,
+      "actor_index": 6,
+      "actor_id": 298,
+      "pos": [
+        -2125,
+        60,
+        -1886
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 6979,
+      "category": "switch",
+      "switch_flag": 27,
+      "switch_kind": 3,
+      "subtype": 4,
+      "persistent_flag": true,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_8",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 8,
+      "actor_index": 7,
+      "actor_id": 298,
+      "pos": [
+        -1463,
+        -212,
+        -1833
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 6979,
+      "category": "switch",
+      "switch_flag": 27,
+      "switch_kind": 3,
+      "subtype": 4,
+      "persistent_flag": true,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_9",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 9,
+      "actor_index": 2,
+      "actor_id": 298,
+      "pos": [
+        -1011,
+        60,
+        -1034
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15619,
+      "category": "switch",
+      "switch_flag": 61,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_10",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 10,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        -1080,
+        460,
+        -290
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 15107,
+      "category": "switch",
+      "switch_flag": 59,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_14",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 14,
+      "actor_index": 10,
+      "actor_id": 298,
+      "pos": [
+        0,
+        -320,
+        -3670
+      ],
+      "rotation": [
+        0,
+        -16384,
+        0
+      ],
+      "params": 6176,
+      "category": "switch",
+      "switch_flag": 24,
+      "switch_kind": 0,
+      "subtype": 2,
+      "persistent_flag": true,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_15",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 15,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        -1007,
+        120,
+        -3697
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15872,
+      "category": "switch",
+      "switch_flag": 62,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_17",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 17,
+      "actor_index": 6,
+      "actor_id": 302,
+      "pos": [
+        999,
+        780,
+        338
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 7324,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 28,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/MIZUsin_scene/MIZUsin_room_21",
+      "layout": "nonmq",
+      "scene_name": "MIZUsin",
+      "scene_id": 5,
+      "room": 21,
+      "actor_index": 18,
+      "actor_id": 298,
+      "pos": [
+        -1818,
+        368,
+        -2431
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 14850,
+      "category": "switch",
+      "switch_flag": 58,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_0",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 0,
+      "actor_index": 21,
+      "actor_id": 298,
+      "pos": [
+        955,
+        531,
+        -922
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2560,
+      "category": "switch",
+      "switch_flag": 10,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_0",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 0,
+      "actor_index": 26,
+      "actor_id": 298,
+      "pos": [
+        955,
+        80,
+        -919
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 6400,
+      "category": "switch",
+      "switch_flag": 25,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_1",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 1,
+      "actor_index": 19,
+      "actor_id": 298,
+      "pos": [
+        3564,
+        40,
+        -331
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 13856,
+      "category": "switch",
+      "switch_flag": 54,
+      "switch_kind": 0,
+      "subtype": 2,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_5",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 5,
+      "actor_index": 10,
+      "actor_id": 298,
+      "pos": [
+        -1960,
+        631,
+        -317
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 8704,
+      "category": "switch",
+      "switch_flag": 34,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_7",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 7,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        0,
+        -44,
+        -2774
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 8224,
+      "category": "switch",
+      "switch_flag": 32,
+      "switch_kind": 0,
+      "subtype": 2,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_10",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 10,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        3218,
+        731,
+        -320
+      ],
+      "rotation": [
+        0,
+        -16384,
+        0
+      ],
+      "params": 14338,
+      "category": "switch",
+      "switch_flag": 56,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_12",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 12,
+      "actor_index": 2,
+      "actor_id": 298,
+      "pos": [
+        2688,
+        731,
+        -920
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 14594,
+      "category": "switch",
+      "switch_flag": 57,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ddan_scene/ddan_room_12",
+      "layout": "nonmq",
+      "scene_name": "ddan",
+      "scene_id": 1,
+      "room": 12,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        3088,
+        593,
+        -608
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 14850,
+      "category": "switch",
+      "switch_flag": 58,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_3",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 3,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        2914,
+        -120,
+        -1488
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 7169,
+      "category": "switch",
+      "switch_flag": 28,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_6",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 6,
+      "actor_index": 14,
+      "actor_id": 298,
+      "pos": [
+        1821,
+        -50,
+        1919
+      ],
+      "rotation": [
+        0,
+        5461,
+        0
+      ],
+      "params": 14080,
+      "category": "switch",
+      "switch_flag": 55,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_9",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 9,
+      "actor_index": 17,
+      "actor_id": 302,
+      "pos": [
+        -2179,
+        -236,
+        -842
+      ],
+      "rotation": [
+        0,
+        16384,
+        1
+      ],
+      "params": 7313,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 17,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_12",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 12,
+      "actor_index": 4,
+      "actor_id": 298,
+      "pos": [
+        2107,
+        -10,
+        -3901
+      ],
+      "rotation": [
+        0,
+        -5461,
+        0
+      ],
+      "params": 1280,
+      "category": "switch",
+      "switch_flag": 5,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_12",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 12,
+      "actor_index": 7,
+      "actor_id": 298,
+      "pos": [
+        1529,
+        150,
+        -4116
+      ],
+      "rotation": [
+        0,
+        -5461,
+        0
+      ],
+      "params": 6913,
+      "category": "switch",
+      "switch_flag": 27,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_18",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 18,
+      "actor_index": 15,
+      "actor_id": 298,
+      "pos": [
+        -1620,
+        150,
+        786
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 5379,
+      "category": "switch",
+      "switch_flag": 21,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ganontika_scene/ganontika_room_18",
+      "layout": "nonmq",
+      "scene_name": "ganontika",
+      "scene_id": 13,
+      "room": 18,
+      "actor_index": 17,
+      "actor_id": 298,
+      "pos": [
+        -1656,
+        150,
+        984
+      ],
+      "rotation": [
+        0,
+        27307,
+        0
+      ],
+      "params": 6659,
+      "category": "switch",
+      "switch_flag": 26,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_0",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 0,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        1070,
+        270,
+        -290
+      ],
+      "rotation": [
+        -32768,
+        0,
+        0
+      ],
+      "params": 3587,
+      "category": "switch",
+      "switch_flag": 14,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_3",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 3,
+      "actor_index": 2,
+      "actor_id": 298,
+      "pos": [
+        -1570,
+        30,
+        -1124
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 771,
+      "category": "switch",
+      "switch_flag": 3,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_4",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 4,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        -990,
+        625,
+        -638
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 4611,
+      "category": "switch",
+      "switch_flag": 18,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_5",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 5,
+      "actor_index": 1,
+      "actor_id": 298,
+      "pos": [
+        688,
+        813,
+        -1537
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 1793,
+      "category": "switch",
+      "switch_flag": 7,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_5",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 5,
+      "actor_index": 2,
+      "actor_id": 298,
+      "pos": [
+        -610,
+        333,
+        -1018
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2080,
+      "category": "switch",
+      "switch_flag": 8,
+      "switch_kind": 0,
+      "subtype": 2,
+      "persistent_flag": true,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_5",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 5,
+      "actor_index": 6,
+      "actor_id": 302,
+      "pos": [
+        445,
+        674,
+        -1265
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 7347,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 51,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_6",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 6,
+      "actor_index": 0,
+      "actor_id": 298,
+      "pos": [
+        -70,
+        463,
+        -126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2817,
+      "category": "switch",
+      "switch_flag": 11,
+      "switch_kind": 1,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_14",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 14,
+      "actor_index": 1,
+      "actor_id": 302,
+      "pos": [
+        373,
+        30,
+        -872
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 7345,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 49,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_17",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 17,
+      "actor_index": 6,
+      "actor_id": 298,
+      "pos": [
+        1655,
+        843,
+        -116
+      ],
+      "rotation": [
+        0,
+        -16384,
+        0
+      ],
+      "params": 14848,
+      "category": "switch",
+      "switch_flag": 58,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_18",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 18,
+      "actor_index": 7,
+      "actor_id": 298,
+      "pos": [
+        2079,
+        843,
+        95
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 12064,
+      "category": "switch",
+      "switch_flag": 47,
+      "switch_kind": 0,
+      "subtype": 2,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_22",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 22,
+      "actor_index": 14,
+      "actor_id": 298,
+      "pos": [
+        688,
+        1804,
+        -1620
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 14080,
+      "category": "switch",
+      "switch_flag": 55,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_22",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 22,
+      "actor_index": 15,
+      "actor_id": 298,
+      "pos": [
+        500,
+        1684,
+        -1673
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 258,
+      "category": "switch",
+      "switch_flag": 1,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_24",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 24,
+      "actor_index": 0,
+      "actor_id": 302,
+      "pos": [
+        679,
+        1633,
+        -816
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 7349,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 53,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_25",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 25,
+      "actor_index": 3,
+      "actor_id": 298,
+      "pos": [
+        17,
+        1735,
+        -660
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 4867,
+      "category": "switch",
+      "switch_flag": 19,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_26",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 26,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        17,
+        1735,
+        -660
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 4867,
+      "category": "switch",
+      "switch_flag": 19,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/jyasinzou_scene/jyasinzou_room_27",
+      "layout": "nonmq",
+      "scene_name": "jyasinzou",
+      "scene_id": 6,
+      "room": 27,
+      "actor_index": 3,
+      "actor_id": 298,
+      "pos": [
+        -1050,
+        30,
+        -1418
+      ],
+      "rotation": [
+        0,
+        -8192,
+        0
+      ],
+      "params": 14595,
+      "category": "switch",
+      "switch_flag": 57,
+      "switch_kind": 3,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/men_scene/men_room_0",
+      "layout": "nonmq",
+      "scene_name": "men",
+      "scene_id": 11,
+      "room": 0,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        -64,
+        201,
+        -6
+      ],
+      "rotation": [
+        0,
+        -32768,
+        0
+      ],
+      "params": 6658,
+      "category": "switch",
+      "switch_flag": 26,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/men_scene/men_room_3",
+      "layout": "nonmq",
+      "scene_name": "men",
+      "scene_id": 11,
+      "room": 3,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        -930,
+        239,
+        -2745
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 3840,
+      "category": "switch",
+      "switch_flag": 15,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/men_scene/men_room_5",
+      "layout": "nonmq",
+      "scene_name": "men",
+      "scene_id": 11,
+      "room": 5,
+      "actor_index": 17,
+      "actor_id": 298,
+      "pos": [
+        1737,
+        -100,
+        -2867
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 4096,
+      "category": "switch",
+      "switch_flag": 16,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/men_scene/men_room_5",
+      "layout": "nonmq",
+      "scene_name": "men",
+      "scene_id": 11,
+      "room": 5,
+      "actor_index": 19,
+      "actor_id": 298,
+      "pos": [
+        1563,
+        69,
+        -3066
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 6402,
+      "category": "switch",
+      "switch_flag": 25,
+      "switch_kind": 2,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/men_scene/men_room_6",
+      "layout": "nonmq",
+      "scene_name": "men",
+      "scene_id": 11,
+      "room": 6,
+      "actor_index": 16,
+      "actor_id": 298,
+      "pos": [
+        1081,
+        -239,
+        -1375
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15360,
+      "category": "switch",
+      "switch_flag": 60,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ydan_scene/ydan_room_3",
+      "layout": "nonmq",
+      "scene_name": "ydan",
+      "scene_id": 0,
+      "room": 3,
+      "actor_index": 14,
+      "actor_id": 298,
+      "pos": [
+        -150,
+        -845,
+        -289
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 512,
+      "category": "switch",
+      "switch_flag": 2,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": true,
+      "eligible_for_flag_item": true,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ydan_scene/ydan_room_4",
+      "layout": "nonmq",
+      "scene_name": "ydan",
+      "scene_id": 0,
+      "room": 4,
+      "actor_index": 5,
+      "actor_id": 298,
+      "pos": [
+        -314,
+        -759,
+        960
+      ],
+      "rotation": [
+        0,
+        16384,
+        0
+      ],
+      "params": 1042,
+      "category": "switch",
+      "switch_flag": 4,
+      "switch_kind": 2,
+      "subtype": 1,
+      "persistent_flag": true,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": true
+    },
+    {
+      "resource": "scenes/nonmq/ydan_scene/ydan_room_5",
+      "layout": "nonmq",
+      "scene_name": "ydan",
+      "scene_id": 0,
+      "room": 5,
+      "actor_index": 9,
+      "actor_id": 298,
+      "pos": [
+        -835,
+        -1020,
+        1264
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15872,
+      "category": "switch",
+      "switch_flag": 62,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/nonmq/ydan_scene/ydan_room_10",
+      "layout": "nonmq",
+      "scene_name": "ydan",
+      "scene_id": 0,
+      "room": 10,
+      "actor_index": 11,
+      "actor_id": 298,
+      "pos": [
+        -739,
+        800,
+        -147
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 15616,
+      "category": "switch",
+      "switch_flag": 61,
+      "switch_kind": 0,
+      "subtype": 0,
+      "persistent_flag": false,
+      "eligible_for_flag_item": false,
+      "toggle_candidate": false
+    },
+    {
+      "resource": "scenes/shared/daiyousei_izumi_scene/daiyousei_izumi_room_0",
+      "layout": "shared",
+      "scene_name": "daiyousei_izumi",
+      "scene_id": null,
+      "room": 0,
+      "actor_index": 3,
+      "actor_id": 302,
+      "pos": [
+        -22,
+        10,
+        -798
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 7352,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 56,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/shared/hakaana_ouke_scene/hakaana_ouke_room_2",
+      "layout": "shared",
+      "scene_name": "hakaana_ouke",
+      "scene_id": 65,
+      "room": 2,
+      "actor_index": 0,
+      "actor_id": 302,
+      "pos": [
+        0,
+        127,
+        -1200
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 6143,
+      "category": "song",
+      "song_tag_type": 5,
+      "song_index": 15,
+      "switch_flag": 63,
+      "effect_candidate": false
+    },
+    {
+      "resource": "scenes/shared/hakasitarelay_scene/hakasitarelay_room_6",
+      "layout": "shared",
+      "scene_name": "hakasitarelay",
+      "scene_id": 72,
+      "room": 6,
+      "actor_index": 3,
+      "actor_id": 302,
+      "pos": [
+        2892,
+        -150,
+        30
+      ],
+      "rotation": [
+        0,
+        16384,
+        30
+      ],
+      "params": 3010,
+      "category": "song",
+      "song_tag_type": 2,
+      "song_index": 15,
+      "switch_flag": 2,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/shared/spot02_scene/spot02_room_1",
+      "layout": "shared",
+      "scene_name": "spot02",
+      "scene_id": 83,
+      "room": 1,
+      "actor_index": 8,
+      "actor_id": 302,
+      "pos": [
+        602,
+        181,
+        81
+      ],
+      "rotation": [
+        0,
+        -16384,
+        11
+      ],
+      "params": 7167,
+      "category": "song",
+      "song_tag_type": 6,
+      "song_index": 15,
+      "switch_flag": 63,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/shared/spot03_scene/spot03_room_1",
+      "layout": "shared",
+      "scene_name": "spot03",
+      "scene_id": 84,
+      "room": 1,
+      "actor_index": 9,
+      "actor_id": 302,
+      "pos": [
+        4096,
+        921,
+        -1400
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 2040,
+      "category": "song",
+      "song_tag_type": 1,
+      "song_index": 15,
+      "switch_flag": 56,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/shared/spot18_scene/spot18_room_3",
+      "layout": "shared",
+      "scene_name": "spot18",
+      "scene_id": 93,
+      "room": 3,
+      "actor_index": 32,
+      "actor_id": 302,
+      "pos": [
+        -71,
+        -2,
+        -333
+      ],
+      "rotation": [
+        0,
+        0,
+        1
+      ],
+      "params": 7323,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 27,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/shared/tokinoma_scene/tokinoma_room_1",
+      "layout": "shared",
+      "scene_name": "tokinoma",
+      "scene_id": 67,
+      "room": 1,
+      "actor_index": 4,
+      "actor_id": 302,
+      "pos": [
+        -1,
+        -40,
+        1384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 5119,
+      "category": "song",
+      "song_tag_type": 4,
+      "song_index": 15,
+      "switch_flag": 63,
+      "effect_candidate": true
+    },
+    {
+      "resource": "scenes/shared/yousei_izumi_yoko_scene/yousei_izumi_yoko_room_0",
+      "layout": "shared",
+      "scene_name": "yousei_izumi_yoko",
+      "scene_id": null,
+      "room": 0,
+      "actor_index": 3,
+      "actor_id": 302,
+      "pos": [
+        -21,
+        10,
+        -802
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "params": 7352,
+      "category": "song",
+      "song_tag_type": 7,
+      "song_index": 2,
+      "switch_flag": 56,
+      "effect_candidate": true
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 #include "../dungeon.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "../static_data.h"
+#include "../RegionalSanity.h"
 #include "../SeedContext.h"
 #include "../rng.h"
 #include "soh/Enhancements/randomizer/Traps.h"
@@ -111,7 +112,6 @@ static void PlaceItemsForType(RandomizerCheckType rctype, bool overworldActive =
     }
     for (RandomizerCheck rc : ctx->GetLocations(ctx->allLocations, rctype)) {
         auto loc = Rando::StaticData::GetLocation(rc);
-
         // If item is in the overworld and shuffled, add its item to the pool
         if (loc->IsOverworld()) {
             if (overworldActive) {

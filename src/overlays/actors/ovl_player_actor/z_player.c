@@ -28,6 +28,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/randomizer_entrance.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
 #include "soh/Enhancements/randomizer/randomizer_grotto.h"
 #include "soh/frame_interpolation.h"
 #include "soh/OTRGlobals.h"
@@ -5570,6 +5571,12 @@ void func_8083A0F4(PlayState* play, Player* this) {
         Actor* interactRangeActor = this->interactRangeActor;
         s32 interactActorId = interactRangeActor->id;
 
+        // Do not let alternate carry/set-action paths bypass the shuffled
+        // Golden Boulder Soul. The Golden Gauntlets are still independently required.
+        if (interactActorId == ACTOR_BG_HEAVY_BLOCK && !MegaSoul_CanUseGoldenBoulder()) {
+            return;
+        }
+
         if (interactActorId == ACTOR_BG_TOKI_SWD) {
             this->interactRangeActor->parent = &this->actor;
             Player_SetupAction(play, this, Player_Action_WaitForCutscene, 0);
@@ -6317,6 +6324,12 @@ s32 func_8083BBA0(Player* this, PlayState* play) {
 }
 
 void Player_SetupRoll(Player* this, PlayState* play) {
+    // All roll paths (Z-target + A, standard roll, and landing roll) call this
+    // routine. Gate the transition here as well as in Player_TryRoll, so a
+    // direct caller cannot bypass the shuffled Roll ability.
+    if (!GameInteractor_Should(VB_PLAYER_CAN_ROLL, true, this, play)) {
+        return;
+    }
     Player_SetupAction(play, this, Player_Action_Roll, 0);
     LinkAnimation_PlayOnceSetSpeed(play, &this->skelAnime,
                                    GET_PLAYER_ANIM(PLAYER_ANIMGROUP_landing_roll, this->modelAnimType),
@@ -7645,7 +7658,8 @@ void Player_SetupDismountLadder(Player* this, LinkAnimationHeader* anim, PlaySta
  * @return true if Player chooses to enter crawlspace
  */
 s32 Player_TryEnteringCrawlspace(Player* this, PlayState* play, u32 interactWallFlags) {
-    if (!LINK_IS_ADULT && !(this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (interactWallFlags & WALL_FLAG_CRAWLSPACE)) {
+    if ((!LINK_IS_ADULT || Flags_GetRandomizerInf(RAND_INF_CAN_ADULT_CRAWL)) &&
+        !(this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (interactWallFlags & WALL_FLAG_CRAWLSPACE)) {
         CollisionPoly* wallPoly;
         Vec3f wallVertices[3];
         f32 xVertex1;
@@ -7857,7 +7871,7 @@ s32 Player_ActionHandler_5(Player* this, PlayState* play) {
                     ((wallPolyActor = DynaPoly_GetActor(&play->colCtx, this->actor.wallBgId)) != NULL)) {
 
                     if (wallPolyActor->actor.id == ACTOR_BG_HEAVY_BLOCK) {
-                        if (Player_GetStrength() < PLAYER_STR_GOLD_G) {
+                        if (!MegaSoul_CanUseGoldenBoulder() || Player_GetStrength() < PLAYER_STR_GOLD_G) {
                             return false;
                         }
 
@@ -9755,7 +9769,8 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
         } else if (this->fallDistance <= 80) {
             anim = GET_PLAYER_ANIM(PLAYER_ANIMGROUP_short_landing, this->modelAnimType);
         } else if ((this->fallDistance < 800) && (this->controlStickDirections[this->controlStickDataIndex] == 0) &&
-                   !(this->stateFlags1 & PLAYER_STATE1_CARRYING_ACTOR)) {
+                   !(this->stateFlags1 & PLAYER_STATE1_CARRYING_ACTOR) &&
+                   GameInteractor_Should(VB_PLAYER_CAN_ROLL, true, this, play)) {
             Player_SetupRoll(this, play);
             return;
         }

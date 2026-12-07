@@ -8,6 +8,7 @@
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "vt.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 
 #define FLAGS ACTOR_FLAG_UPDATE_CULLING_DISABLED
 
@@ -248,6 +249,12 @@ void ObjSwitch_SetOn(ObjSwitch* this, PlayState* play) {
         this->cooldownOn = false;
     } else {
         subType = (this->dyna.actor.params >> 4 & 7);
+        if (!Archipelago_OnSwitchInteraction(&this->dyna.actor, true)) {
+            // The physical check has been sent, but the permanent room effect
+            // belongs exclusively to its shuffled AP item. No vanilla switch
+            // flag or attention cutscene is allowed to slip through.
+            return;
+        }
         Flags_SetSwitch(play, (this->dyna.actor.params >> 8 & 0x3F));
 
         if (GameInteractor_Should(VB_PLAY_ONEPOINT_ACTOR_CS, true, this)) {
@@ -265,6 +272,7 @@ void ObjSwitch_SetOff(ObjSwitch* this, PlayState* play) {
     this->cooldownOn = false;
 
     if (Flags_GetSwitch(play, (this->dyna.actor.params >> 8 & 0x3F))) {
+        Archipelago_OnSwitchInteraction(&this->dyna.actor, false);
         Flags_UnsetSwitch(play, (this->dyna.actor.params >> 8 & 0x3F));
 
         if ((this->dyna.actor.params >> 4 & 7) == 1) {
@@ -288,6 +296,7 @@ void ObjSwitch_Init(Actor* thisx, PlayState* play) {
     s32 switchFlagSet;
     s32 type;
 
+    Archipelago_ApplyInteractionEffectForActor(&this->dyna.actor);
     switchFlagSet = Flags_GetSwitch(play, (this->dyna.actor.params >> 8 & 0x3F));
     type = (this->dyna.actor.params & 7);
 

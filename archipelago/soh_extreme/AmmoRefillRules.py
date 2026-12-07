@@ -269,7 +269,12 @@ def _build_sources(world, observed):
         def pot_rule(bundle, kind=kind, age=age):
             soul = 'Pot Soul' if kind == 1 else 'Crate Soul'
             option = 'shuffle_pot_soul' if kind == 1 else 'shuffle_crate_soul'
-            return (H.extreme_requirement(bundle, option, soul) & _reusable_break(bundle, kind)
+            if kind == 1 and world.options.shuffle_pot_soul.value == 2:
+                from .RegionalObjectSouls import soul_for_area, area_from_region
+                soul_gate = Has(soul_for_area("Pot Soul", 2, area_from_region(bundle[0])))
+            else:
+                soul_gate = H.extreme_requirement(bundle, option, soul)
+            return (soul_gate & _reusable_break(bundle, kind)
                     & (H.is_child(bundle) if age == Ages.CHILD else H.is_adult(bundle)))
         # Identity classes must agree with the existing AP source catalog.
         pot = address in {v.loc_id for t in SOURCE_TABLES[1:3] for v in t.values()}

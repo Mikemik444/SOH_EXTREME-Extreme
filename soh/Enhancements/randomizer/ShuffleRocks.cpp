@@ -1,12 +1,15 @@
 #include "ShuffleRocks.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "static_data.h"
+#include "RegionalSanity.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
 #include "item_category_adj.h"
 #include "particle_cmc.h"
 #include "soh/frame_interpolation.h"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
 #include "soh/Enhancements/randomizer/RCToRandInf.h"
 #include <spdlog/spdlog.h>
 
@@ -22,13 +25,16 @@ extern "C" {
 extern PlayState* gPlayState;
 }
 
+// Keep the actor-aware rock soul query visible even if an older header is selected.
+extern "C" bool MegaSoul_CanUseRockAtActor(const Actor* actor);
+
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 uint8_t Rock_RandomizerHoldsItem(CheckIdentity rockIdentity, PlayState* play, bool isBoulder);
 
-static bool RockSoulMissing(bool boulder) {
-    return IS_RANDO && (boulder
-        ? (RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL) && !Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL))
-        : (RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL) && !Flags_GetRandomizerInf(RAND_INF_ROCK_SOUL)));
+static bool RockSoulMissing(bool boulder, bool silver = false, const Actor* actor = nullptr) {
+    if (!IS_RANDO) return false;
+    if (silver) return !MegaSoul_CanUseSilverBoulder();
+    return boulder ? !MegaSoul_CanUseBoulder() : !MegaSoul_CanUseRockAtActor(actor);
 }
 
 static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity rockIdentity) {
@@ -81,7 +87,7 @@ static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity 
 
 extern "C" void EnIshi_RandomizerDraw(Actor* thisx, PlayState* play) {
     // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing((thisx->params & 1) != 0)) return;
+    if (RockSoulMissing((thisx->params & 1) != 0, (thisx->params & 1) != 0, thisx)) return;
 
     auto rockActor = ((EnIshi*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -152,6 +158,11 @@ static bool Rock_RandomizerIsActiveLocation(const CheckIdentity& rockIdentity, b
         return false;
     }
 
+    // The AP server owns the list of eligible rock and boulder checks.
+    // An unselected object cannot spawn an unassigned randomized pickup.
+    if (Archipelago_IsCurrentSaveFile() && !Archipelago_ShouldHandleCheck(static_cast<int32_t>(rc))) {
+        return false;
+    }
     const bool isDungeon = Rando::StaticData::GetLocation(rc)->IsDungeon();
     const uint8_t setting =
         Rando::Context::GetInstance()->GetOption(isBoulder ? RSK_SHUFFLE_BOULDERS : RSK_SHUFFLE_ROCKS).Get();

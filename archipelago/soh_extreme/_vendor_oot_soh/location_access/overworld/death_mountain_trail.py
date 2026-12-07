@@ -186,7 +186,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.DMT_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.DMT_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
+         (Has('Song Effect: Death Mountain Trail Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
     ])
     # Connections
     connect_regions(Regions.DMT_GREAT_FAIRY_FOUNTAIN, world, [

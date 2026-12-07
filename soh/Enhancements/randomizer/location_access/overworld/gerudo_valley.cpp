@@ -11,9 +11,9 @@ void RegionTable_Init_GerudoValley() {
     }, {
         //Locations
         LOCATION(RC_GV_GS_SMALL_BRIDGE,       logic->IsChild && logic->HookshotOrBoomerang() && logic->CanGetNightTimeGS()),
-        LOCATION(RC_GV_ROCK_1,                logic->CanBreakRocks()),
-        LOCATION(RC_GV_ROCK_2,                logic->CanBreakRocks()),
-        LOCATION(RC_GV_ROCK_3,                logic->CanBreakRocks()),
+        LOCATION(RC_GV_ROCK_1,                (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_GERUDO_VALLEY))),
+        LOCATION(RC_GV_ROCK_2,                (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_GERUDO_VALLEY))),
+        LOCATION(RC_GV_ROCK_3,                (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_GERUDO_VALLEY))),
         LOCATION(RC_GV_UNDERWATER_ROCK_1,     logic->HasItem(RG_BRONZE_SCALE) &&
                                               (logic->CanUse(RG_BOMBCHU_5) || (logic->CanUse(RG_BOMB_BAG) && ctx->GetTrickOption(RT_BOMB_DETONATION)) || (logic->IsAdult && logic->HasItem(RG_POWER_BRACELET)))),
         LOCATION(RC_GV_UNDERWATER_ROCK_2,     logic->HasItem(RG_BRONZE_SCALE) &&
@@ -113,7 +113,7 @@ void RegionTable_Init_GerudoValley() {
         ENTRANCE(RR_GV_UPPER_STREAM,   ((ctx->GetTrickOption(RT_DAMAGE_BOOST_SIMPLE) && logic->HasExplosives()) ||
                                        (logic->BunnyHovers() && logic->CanJumpslash()) || logic->CanRecoilHover(RECOIL_HAMMER)) && logic->TakeDamage()),
         ENTRANCE(RR_GV_LOWER_STREAM,   logic->HasItem(RG_BRONZE_SCALE) || logic->CanUse(RG_IRON_BOOTS)),
-        ENTRANCE(RR_GV_OCTOROK_GROTTO, logic->CanBreakRocks()),
+        ENTRANCE(RR_GV_OCTOROK_GROTTO, (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_GERUDO_VALLEY))),
         ENTRANCE(RR_GV_CRATE_LEDGE,    logic->CanUse(RG_LONGSHOT) || logic->CanRecoilHoverFromObject(TRECOIL_SHORT)),
     });
 

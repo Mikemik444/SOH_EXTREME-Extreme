@@ -19,6 +19,14 @@ class LocalEvents(StrEnum):
     WATER_LEVEL_HIGH = "Water Level High"
 
 
+def water_emblem_song_and_effect(world, bundle, room: int):
+    """Each Water Temple emblem needs Lullaby and its own shuffled effect."""
+    return can_use(Items.ZELDAS_LULLABY, bundle) & (
+        Has(f"Song Effect: Water Temple Room {room}")
+        if world.options.song_check_locations.value else True_()
+    )
+
+
 def set_region_rules(world: "SohWorld") -> None:
     # Water Temple Entryway
     # Connections
@@ -109,7 +117,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.WATER_TEMPLE_EAST_LOWER, world, [
         (EventLocations.WATER_TEMPLE_EAST_LOWER_WATER_LOW_FROM_HIGH,
-         LocalEvents.WATER_LEVEL_LOW, lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         LocalEvents.WATER_LEVEL_LOW, lambda bundle: water_emblem_song_and_effect(world, bundle, 17))
     ])
     # Locations
     add_locations(Regions.WATER_TEMPLE_EAST_LOWER, world, [
@@ -348,7 +356,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.WATER_TEMPLE_CENTRAL_PILLAR_UPPER, world, [
         (EventLocations.WATER_TEMPLE_CENTRAL_PILLAR_UPPER_WATER_MIDDLE,
-         LocalEvents.WATER_LEVEL_MIDDLE, lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         LocalEvents.WATER_LEVEL_MIDDLE, lambda bundle: water_emblem_song_and_effect(world, bundle, 1))
     ])
     # Locations
     add_locations(Regions.WATER_TEMPLE_CENTRAL_PILLAR_UPPER, world, [
@@ -413,7 +421,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.WATER_TEMPLE_HIGH_WATER, world, [
         (EventLocations.WATER_TEMPLE_HIGH_WATER_WATER_HIGH, LocalEvents.WATER_LEVEL_HIGH,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: water_emblem_song_and_effect(world, bundle, 0))
     ])
     # Connections
     connect_regions(Regions.WATER_TEMPLE_HIGH_WATER, world, [

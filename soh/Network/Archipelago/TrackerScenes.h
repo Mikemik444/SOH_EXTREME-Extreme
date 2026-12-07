@@ -24,6 +24,7 @@ struct TrackerSceneGroup {
     std::vector<const TrackerRow*> rows;
     size_t normal = 0;
     size_t glitched = 0;
+    size_t unknown = 0;
     bool currentScene = false;
     bool currentRegion = false;
 };
@@ -76,7 +77,8 @@ std::vector<TrackerSceneGroup> GroupTrackerRowsByScene(const TrackerSnapshot& sn
         group.currentRegion = group.scene.area >= 0 && group.scene.area == current.area;
         group.rows.push_back(&row);
         if (row.state == 1) ++group.normal;
-        else ++group.glitched;
+        else if (row.state == 2) ++group.glitched;
+        else ++group.unknown;
     }
     std::vector<TrackerSceneGroup> result;
     for (auto& [key, group] : grouped) {
@@ -102,6 +104,7 @@ struct TrackerMapRegionGroup {
     std::vector<const TrackerSceneGroup*> scenes;
     size_t normal = 0;
     size_t glitched = 0;
+    size_t unknown = 0;
     bool currentRegion = false;
     bool containsCurrentScene = false;
 };
@@ -122,6 +125,7 @@ std::vector<TrackerMapRegionGroup> GroupTrackerScenesByRegion(
         region.scenes.push_back(&scene);
         region.normal += scene.normal;
         region.glitched += scene.glitched;
+        region.unknown += scene.unknown;
     }
     std::vector<TrackerMapRegionGroup> result;
     for (auto& [area, region] : grouped) {

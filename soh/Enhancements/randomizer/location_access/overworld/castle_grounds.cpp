@@ -29,9 +29,9 @@ void RegionTable_Init_CastleGrounds() {
     }, {
         //Locations
         LOCATION(RC_HC_MALON_EGG,      logic->HasItem(RG_SPEAK_HYLIAN)),
-        LOCATION(RC_HC_ROCK_1,         logic->CanBreakRocks()),
-        LOCATION(RC_HC_ROCK_2,         logic->CanBreakRocks()),
-        LOCATION(RC_HC_ROCK_3,         logic->CanBreakRocks()),
+        LOCATION(RC_HC_ROCK_1,         (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_ROCK_2,         (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_ROCK_3,         (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
         LOCATION(RC_HC_GS_TREE,        logic->HasItem(RG_CLIMB) && logic->CanBonkTrees() && logic->CanKillEnemy(RE_GOLD_SKULLTULA, ED_CLOSE)),
         LOCATION(RC_HC_SKULLTULA_TREE, logic->HasItem(RG_CLIMB) && logic->CanBonkTrees()),
     }, {
@@ -148,8 +148,11 @@ void RegionTable_Init_CastleGrounds() {
         //Locations
         LOCATION(RC_HC_GREAT_FAIRY_REWARD, logic->CanUse(RG_ZELDAS_LULLABY)),
     }, {
-        //Exits
-        ENTRANCE(RR_CASTLE_GROUNDS_FROM_GREAT_FAIRY, true),
+        // Exiting the normal-boulder crawlspace requires its HC Soul.
+        // The OGC Golden-Gauntlets fountain has a separate exit below.
+        ENTRANCE(RR_CASTLE_GROUNDS_FROM_GREAT_FAIRY,
+                 LogicHasBoulderSoul(RCAREA_HYRULE_CASTLE, RAND_INF_BOULDER_SOUL,
+                                     RAND_INF_NORMAL_BOULDER_SOUL_REGION_0)),
     });
 
     areaTable[RR_HC_STORMS_GROTTO] = Region("HC Storms Grotto", SCENE_GROTTOS, {}, {
@@ -176,14 +179,14 @@ void RegionTable_Init_CastleGrounds() {
         LOCATION(RC_HC_STORMS_GROTTO_POT_2,                  logic->CanBreakPots()),
         LOCATION(RC_HC_STORMS_GROTTO_POT_3,                  logic->CanBreakPots()),
         LOCATION(RC_HC_STORMS_GROTTO_POT_4,                  logic->CanBreakPots()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_1,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_2,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_3,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_4,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_5,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_6,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_7,                 logic->CanBreakRocks()),
-        LOCATION(RC_HC_STORMS_GROTTO_ROCK_8,                 logic->CanBreakRocks()),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_1,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_2,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_3,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_4,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_5,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_6,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_7,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
+        LOCATION(RC_HC_STORMS_GROTTO_ROCK_8,                 (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_HYRULE_CASTLE))),
     }, {
         //Exits
         ENTRANCE(RR_HC_STORMS_GROTTO, true),
@@ -210,7 +213,7 @@ void RegionTable_Init_CastleGrounds() {
     }, {
         //Exits
         ENTRANCE(RR_CASTLE_GROUNDS,           logic->AtNight),
-        ENTRANCE(RR_OGC_GREAT_FAIRY_FOUNTAIN, logic->CanUse(RG_GOLDEN_GAUNTLETS) && logic->AtNight),
+        ENTRANCE(RR_OGC_GREAT_FAIRY_FOUNTAIN, logic->CanUse(RG_GOLDEN_GAUNTLETS) && LogicHasBoulderSoul(RCAREA_HYRULE_CASTLE, RAND_INF_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0) && logic->AtNight),
         ENTRANCE(RR_GANONS_CASTLE_LEDGE,      logic->Get(LOGIC_BUILD_RAINBOW_BRIDGE)),
     });
 
