@@ -1,6 +1,7 @@
 #include <nlohmann/json.hpp>
 
 #include "soh/Network/Anchor/Anchor.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 
 extern "C" {
 #include "macros.h"
@@ -13,7 +14,10 @@ extern "C" {
  */
 
 void Anchor::SendPacket_UpdateBeansCount() {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // AP item receipt is authoritative. Do not overwrite an AP player's
+    // local bean inventory from another Anchor client.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 
@@ -28,7 +32,10 @@ void Anchor::SendPacket_UpdateBeansCount() {
 }
 
 void Anchor::HandlePacket_UpdateBeansCount(nlohmann::json payload) {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // AP item receipt is authoritative. Do not overwrite an AP player's
+    // local bean inventory from another Anchor client.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 

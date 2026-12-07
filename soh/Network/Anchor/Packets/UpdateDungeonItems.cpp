@@ -1,4 +1,5 @@
 #include "soh/Network/Anchor/Anchor.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
@@ -14,7 +15,10 @@ extern "C" {
  */
 
 void Anchor::SendPacket_UpdateDungeonItems() {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // AP manages dungeon-item receipts (and each local key-use history).
+    // Anchor must not copy another client's key counts over AP state.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 
@@ -30,7 +34,10 @@ void Anchor::SendPacket_UpdateDungeonItems() {
 }
 
 void Anchor::HandlePacket_UpdateDungeonItems(nlohmann::json payload) {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // AP manages dungeon-item receipts (and each local key-use history).
+    // Anchor must not copy another client's key counts over AP state.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 

@@ -7,6 +7,24 @@
 #include <string>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <cstdlib>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#if defined(__APPLE__)
+#include <crt_externs.h>
+#else
+extern char **environ;
+#endif
+#endif
+
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -26,6 +44,8 @@ struct TrackerWorker::Impl {
 #if defined(_WIN32)
     HANDLE process = nullptr;
     HANDLE job = nullptr;
+#else
+    pid_t process = -1;
 #endif
 };
 TrackerWorker::TrackerWorker() : impl(std::make_unique<Impl>()) {}
@@ -237,6 +257,139 @@ std::string WinError(const char* step) {
 } // namespace
 #endif
 
+#if !defined(_WIN32)
+namespace {
+namespace fs = std::filesystem;
+
+// No shell commands are constructed. Every candidate is a normal filesystem
+// path. This also accepts a virtualenv-backed Python source checkout.
+void AddRuntimePosix(std::vector<fs::path>& candidates, const fs::path& candidate) {
+    if (candidate.empty()) return;
+    candidates.push_back(candidate);
+    candidates.push_back(candidate / "Launcher.py");
+    candidates.push_back(candidate / "ArchipelagoLauncher");
+    candidates.push_back(candidate / "ArchipelagoLauncherDebug");
+    candidates.push_back(candidate / "Contents" / "MacOS" / "ArchipelagoLauncher");
+    candidates.push_back(candidate / "Contents" / "MacOS" / "Archipelago");
+    candidates.push_back(candidate / "Archipelago.app" / "Contents" / "MacOS" / "ArchipelagoLauncher");
+}
+
+fs::path PosixHome() {
+    if (const char* home = std::getenv("HOME")) return fs::path(home);
+    return {};
+}
+
+fs::path FindRuntimePosix(const std::string& hint) {
+    std::vector<fs::path> candidates;
+    if (!hint.empty()) AddRuntimePosix(candidates, fs::path(hint));
+    else {
+        if (const char* custom = std::getenv("SOH_EXTREME_AP_PATH"))
+            AddRuntimePosix(candidates, fs::path(custom));
+        std::error_code ec;
+        AddRuntimePosix(candidates, fs::current_path(ec));
+        const fs::path home = PosixHome();
+        if (!home.empty()) {
+            AddRuntimePosix(candidates, home / "Archipelago");
+            AddRuntimePosix(candidates, home / "Applications" / "Archipelago");
+            AddRuntimePosix(candidates, home / ".local" / "share" / "Archipelago");
+            AddRuntimePosix(candidates, home / "Library" / "Application Support" / "Archipelago");
+        }
+        AddRuntimePosix(candidates, "/opt/Archipelago");
+        AddRuntimePosix(candidates, "/usr/local/share/Archipelago");
+    }
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (fs::is_regular_file(candidate, ec) &&
+            (candidate.filename() == "Launcher.py" ||
+             candidate.filename() == "ArchipelagoLauncher" ||
+             candidate.filename() == "ArchipelagoLauncherDebug" ||
+             candidate.filename() == "Archipelago"))
+            return fs::absolute(candidate, ec);
+    }
+    return {};
+}
+
+bool HasWorkerInDirectory(const fs::path& directory) {
+    std::error_code ec;
+    for (const char* prefix : {"custom_worlds", "worlds"}) {
+        const fs::path base = directory / prefix;
+        if (fs::is_regular_file(base / "soh_extreme" / "TrackerWorker.py", ec)) return true;
+        fs::directory_iterator it(base, ec), end;
+        for (; !ec && it != end; it.increment(ec)) {
+            const auto path = it->path();
+            if (path.extension() != ".apworld" || !fs::is_regular_file(path, ec)) continue;
+            const auto size = fs::file_size(path, ec);
+            if (ec || !size || size > 33554432) continue;
+            std::ifstream file(path, std::ios::binary);
+            if (!file) continue;
+            const auto tailSize = std::min<uintmax_t>(size, 1048576);
+            file.seekg(static_cast<std::streamoff>(size - tailSize), std::ios::beg);
+            std::string tail(static_cast<size_t>(tailSize), '\0');
+            if (file.read(tail.data(), static_cast<std::streamsize>(tail.size())) &&
+                tail.find("soh_extreme/TrackerWorker.py") != std::string::npos)
+                return true;
+        }
+    }
+    return false;
+}
+
+bool HasManagedWorldPosix(const fs::path& runtime) {
+    if (HasWorkerInDirectory(runtime.parent_path())) return true;
+    const fs::path home = PosixHome();
+    if (!home.empty()) {
+        if (HasWorkerInDirectory(home / ".local" / "share" / "Archipelago") ||
+            HasWorkerInDirectory(home / ".config" / "Archipelago") ||
+            HasWorkerInDirectory(home / "Library" / "Application Support" / "Archipelago"))
+            return true;
+    }
+    if (const char* xdg = std::getenv("XDG_DATA_HOME"))
+        if (HasWorkerInDirectory(fs::path(xdg) / "Archipelago")) return true;
+    return false;
+}
+
+std::string PosixError(const char* step, int code) {
+    return std::string(step) + ": " + std::strerror(code) + ".";
+}
+
+struct ScopedFd {
+    int fd = -1;
+    ScopedFd() = default;
+    explicit ScopedFd(int value) : fd(value) {}
+    ~ScopedFd() { if (fd >= 0) close(fd); }
+    ScopedFd(const ScopedFd&) = delete;
+    ScopedFd& operator=(const ScopedFd&) = delete;
+};
+
+struct SpawnConfig {
+    posix_spawn_file_actions_t actions{};
+    posix_spawnattr_t attributes{};
+    bool actionsValid = false, attributesValid = false;
+    ~SpawnConfig() {
+        if (actionsValid) posix_spawn_file_actions_destroy(&actions);
+        if (attributesValid) posix_spawnattr_destroy(&attributes);
+    }
+};
+
+char* const* PosixEnvironment() {
+#if defined(__APPLE__)
+    return *_NSGetEnviron();
+#else
+    return environ;
+#endif
+}
+
+std::string TrackerExitError(int code) {
+    switch (code) {
+        case 20: return "AP tracker startup data was invalid.";
+        case 21: return "The SOH-EXTREME APWorld is missing its bundled tracker engine.";
+        case 22: return "The AP tracker could not authenticate. Check the server, slot and password.";
+        case 23: return "Universal Tracker could not reconstruct this slot. See its tracker log.";
+        default: return "The AP tracker stopped (exit " + std::to_string(code) + ").";
+    }
+}
+} // namespace
+#endif
+
 std::string TrackerWorker::DetectRuntimePath() {
 #if defined(_WIN32)
     try {
@@ -245,7 +398,8 @@ std::string TrackerWorker::DetectRuntimePath() {
         return {};
     }
 #else
-    return {};
+    try { return FindRuntimePosix("").string(); }
+    catch (const std::exception&) { return {}; }
 #endif
 }
 
@@ -326,9 +480,94 @@ bool TrackerWorker::Start(const std::string& runtimeHint, const std::string& boo
         error = "Unable to resolve the Archipelago runtime path."; return false;
     }
 #else
-    (void)runtimeHint;
-    error = "Automatic Universal Tracker hosting is currently available in Windows builds.";
-    return false;
+    try {
+        const fs::path runtime = FindRuntimePosix(runtimeHint);
+        if (runtime.empty()) {
+            error = "Archipelago runtime not found. Select its Launcher.py or ArchipelagoLauncher path.";
+            return false;
+        }
+        if (!HasManagedWorldPosix(runtime)) {
+            error = "Install the SOH-EXTREME APWorld with tracker support in this Archipelago installation.";
+            return false;
+        }
+        int sockets[2];
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) != 0) {
+            error = PosixError("Create tracker input socket", errno); return false;
+        }
+        ScopedFd input(sockets[0]), childInput(sockets[1]);
+        // No process-wide SIGPIPE changes: the socket's send is safely guarded.
+#if defined(__APPLE__)
+        const int noSigPipe = 1;
+        if (setsockopt(input.fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe)) != 0) {
+            error = PosixError("Protect tracker input socket", errno); return false;
+        }
+#endif
+        SpawnConfig config;
+        int rc = posix_spawn_file_actions_init(&config.actions);
+        if (rc != 0) { error = PosixError("Initialize tracker descriptors", rc); return false; }
+        config.actionsValid = true;
+        rc = posix_spawnattr_init(&config.attributes);
+        if (rc != 0) { error = PosixError("Initialize tracker process", rc); return false; }
+        config.attributesValid = true;
+        rc = posix_spawnattr_setflags(&config.attributes, POSIX_SPAWN_SETPGROUP);
+        if (rc == 0) rc = posix_spawnattr_setpgroup(&config.attributes, 0);
+        if (rc == 0) rc = posix_spawn_file_actions_adddup2(&config.actions, childInput.fd, STDIN_FILENO);
+        if (rc == 0) rc = posix_spawn_file_actions_addclose(&config.actions, childInput.fd);
+        if (rc == 0) rc = posix_spawn_file_actions_addclose(&config.actions, input.fd);
+        if (rc == 0) rc = posix_spawn_file_actions_addopen(&config.actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+        if (rc == 0) rc = posix_spawn_file_actions_addopen(&config.actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+        if (rc != 0) { error = PosixError("Prepare tracker process", rc); return false; }
+
+        const bool pythonScript = runtime.filename() == "Launcher.py";
+        std::string program = runtime.string();
+        if (pythonScript) {
+            if (const char* overridePython = std::getenv("SOH_EXTREME_AP_PYTHON"))
+                program = overridePython;
+            else {
+                std::error_code ec;
+                const auto venv = runtime.parent_path() / ".venv" / "bin" / "python3";
+                program = fs::is_regular_file(venv, ec) ? venv.string() : "python3";
+            }
+        }
+        std::vector<std::string> args{program};
+        if (pythonScript) { args.push_back("-u"); args.push_back(runtime.string()); }
+        args.insert(args.end(), {"SOH-EXTREME Universal Tracker", "--", "--game-owned", "--nogui"});
+        std::vector<char*> argv;
+        for (auto& arg : args) argv.push_back(arg.data());
+        argv.push_back(nullptr);
+        pid_t pid = -1;
+        rc = posix_spawnp(&pid, program.c_str(), &config.actions, &config.attributes,
+                          argv.data(), PosixEnvironment());
+        if (rc != 0) { error = PosixError("Start Archipelago tracker runtime", rc); return false; }
+        childInput.fd = -1; // Do not retain the child's input endpoint in the game.
+        close(sockets[1]);
+        const std::string message = bootstrapJson + "\n";
+        size_t written = 0;
+        while (written < message.size()) {
+            const ssize_t sent = send(input.fd, message.data() + written, message.size() - written,
+#if defined(__APPLE__)
+                                      0
+#else
+                                      MSG_NOSIGNAL
+#endif
+            );
+            if (sent < 0 && errno == EINTR) continue;
+            if (sent <= 0) {
+                error = PosixError("Send tracker startup configuration", sent < 0 ? errno : EPIPE);
+                kill(-pid, SIGKILL);
+                int status;
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+                return false;
+            }
+            written += static_cast<size_t>(sent);
+        }
+        impl->process = pid;
+        impl->runtime = runtime.string();
+        error.clear(); return true;
+    } catch (const std::exception&) {
+        error = "Unable to resolve or start the Archipelago runtime.";
+        return false;
+    }
 #endif
 }
 
@@ -347,7 +586,17 @@ bool TrackerWorker::IsRunning(std::string& error) {
     }
     Stop();
 #else
-    (void)error;
+    if (impl->process <= 0) return false;
+    int status = 0;
+    pid_t finished;
+    do { finished = waitpid(impl->process, &status, WNOHANG); }
+    while (finished < 0 && errno == EINTR);
+    if (finished == 0) return true;
+    // Child has exited/reaped; never signal a possibly recycled PID.
+    impl->process = -1;
+    error = finished < 0 ? "AP tracker process is no longer available." :
+        WIFEXITED(status) ? TrackerExitError(WEXITSTATUS(status)) :
+        "AP tracker terminated unexpectedly.";
 #endif
     return false;
 }
@@ -357,6 +606,16 @@ void TrackerWorker::Stop() {
     // user's Launcher/UT windows or another game instance's worker.
     if (impl->job) { CloseHandle(impl->job); impl->job = nullptr; }
     if (impl->process) { CloseHandle(impl->process); impl->process = nullptr; }
+#else
+    if (impl->process > 0) {
+        const pid_t pid = impl->process;
+        impl->process = -1;
+        // The worker is its own process group, so any child it started is
+        // stopped with the game without touching independent AP launchers.
+        kill(-pid, SIGKILL);
+        int status = 0;
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    }
 #endif
 }
 } // namespace SohExtreme

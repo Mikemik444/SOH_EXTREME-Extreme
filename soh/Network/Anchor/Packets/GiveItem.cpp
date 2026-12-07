@@ -1,6 +1,7 @@
 #include <nlohmann/json.hpp>
 
 #include "soh/Network/Anchor/Anchor.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/Notification/Notification.h"
 #include "soh/SohGui/ImGuiUtils.h"
@@ -18,7 +19,12 @@ extern PlayState* gPlayState;
 uint8_t incomingIceTrapsFromAnchor = 0;
 
 void Anchor::SendPacket_GiveItem(u16 modId, s16 getItemId) {
-    if (!IsSaveLoaded() || isProcessingIncomingPacket || !roomState.syncItemsAndFlags) {
+    // Archipelago is the sole item-delivery authority for a bound AP save.
+    // Re-broadcasting an AP receipt through Anchor gives every other client on
+    // the same AP slot the same item a second time. This also applies during
+    // reconnect/replay, when AP may not yet be authenticated.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || isProcessingIncomingPacket || !roomState.syncItemsAndFlags) {
         return;
     }
 
@@ -43,7 +49,10 @@ void Anchor::SendPacket_GiveItem(u16 modId, s16 getItemId) {
 }
 
 void Anchor::HandlePacket_GiveItem(nlohmann::json payload) {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // Ignore legacy or queued Anchor grants on an AP-bound save, too.
+    // Sending-side protection alone cannot stop packets already in flight.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 

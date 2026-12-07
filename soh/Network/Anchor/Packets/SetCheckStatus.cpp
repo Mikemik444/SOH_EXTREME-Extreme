@@ -1,6 +1,7 @@
 #include <nlohmann/json.hpp>
 
 #include "soh/Network/Anchor/Anchor.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/randomizer/randomizer_check_tracker.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
@@ -15,7 +16,10 @@ static bool isResultOfHandling = false;
  */
 
 void Anchor::SendPacket_SetCheckStatus(RandomizerCheck rc) {
-    if (!IsSaveLoaded() || isResultOfHandling) {
+    // In an AP save the server confirms checks and synchronizes them to
+    // every client on the slot. Anchor status packets can race that process.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || isResultOfHandling || !roomState.syncItemsAndFlags) {
         return;
     }
 
@@ -34,7 +38,9 @@ void Anchor::SendPacket_SetCheckStatus(RandomizerCheck rc) {
 }
 
 void Anchor::HandlePacket_SetCheckStatus(nlohmann::json payload) {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // Do not mark remote checks collected before AP confirms them.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 

@@ -1,5 +1,6 @@
 #include "soh/Network/Anchor/Anchor.h"
 #include "soh/Network/Anchor/JsonConversions.hpp"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include <nlohmann/json.hpp>
 #include "soh/OTRGlobals.h"
 #include "soh/Notification/Notification.h"
@@ -24,7 +25,13 @@ extern PlayState* gPlayState;
  */
 
 void Anchor::SendPacket_UpdateTeamState() {
-    if (!IsSaveLoaded() || !roomState.syncItemsAndFlags) {
+    // The AP receive cursor is persisted with the local inventory. A full
+    // Anchor SaveContext snapshot cannot safely be merged into it: it would
+    // copy progression without advancing the AP receipt cursor, so the next
+    // AP replay can award those same items again. Individual live world-flag
+    // packets remain available through Anchor.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !IsSaveLoaded() || !roomState.syncItemsAndFlags) {
         return;
     }
 
@@ -118,7 +125,11 @@ void Anchor::SendPacket_ClearTeamState(std::string teamId) {
 }
 
 void Anchor::HandlePacket_UpdateTeamState(nlohmann::json payload) {
-    if (!roomState.syncItemsAndFlags) {
+    // Also reject cached snapshots and queued historical GIVE_ITEM packets
+    // received from Anchor after loading an AP-bound save. AP restores its
+    // own items and check history by server-confirmed receipt sequence.
+    if (ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago() ||
+        !roomState.syncItemsAndFlags) {
         return;
     }
 
