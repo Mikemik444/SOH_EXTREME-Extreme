@@ -2987,6 +2987,14 @@ void ArchipelagoClient::RequestLocationScouts() {
         return;
     }
 
+    // Once the complete active scout set is resident, there is nothing left to
+    // request. The old path rebuilt a std::set of thousands of active checks
+    // every few seconds during ordinary gameplay, even after full scouting.
+    if (scoutsRequested && expectedScoutCount == activeLocations.size() &&
+        scoutedLocations.size() >= expectedScoutCount) {
+        return;
+    }
+
     // extreme_active_locations already came from the server-generated APWorld, so every
     // ID in it is valid for this slot. Scout the COMPLETE active set, not only locations
     // that happen to exist in the baked rcToApLocation table. The latter was missing a
@@ -3641,7 +3649,7 @@ void ArchipelagoClient::RefreshPlacementForCheck(int32_t randomizerCheck) {
     }
 
     if (loc->GetPlacedRandomizerGet() != display) {
-        SPDLOG_INFO("[Archipelago] Live model refresh RC {} / {} <- {} (AP item {}, RandomizerGet {}, recipient {})",
+        SPDLOG_DEBUG("[Archipelago] Live model refresh RC {} / {} <- {} (AP item {}, RandomizerGet {}, recipient {})",
                     randomizerCheck, info.locationName, info.itemName, info.itemId, static_cast<int>(display),
                     info.playerName);
         loc->SetPlacedItem(display);
@@ -4138,7 +4146,7 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
         return true;
     }
 
-    SPDLOG_INFO("[Archipelago] Presenting major item id {} as RandomizerGet {}", itemId, static_cast<int>(randoGet));
+    SPDLOG_DEBUG("[Archipelago] Presenting major item id {} as RandomizerGet {}", itemId, static_cast<int>(randoGet));
 
     // Important hold-item rewards should not start while Link is swimming or
     // airborne. Some SoH get-item paths can begin in water without completing the
@@ -4445,7 +4453,14 @@ void ArchipelagoClient::Update() {
     if (IsAuthenticated() && slotSettingsLoaded) {
         if (++settingsEnforceFrameCounter >= 60) {
             settingsEnforceFrameCounter = 0;
+            const auto started = std::chrono::steady_clock::now();
             EnforceSlotSettings();
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - started).count();
+            if (elapsed >= 10000) {
+                SPDLOG_WARN("[Archipelago Performance] EnforceSlotSettings blocked the game thread for {:.2f} ms",
+                            static_cast<double>(elapsed) / 1000.0);
+            }
         }
     } else {
         settingsEnforceFrameCounter = 0;
@@ -4684,9 +4699,15 @@ void ArchipelagoClient::Update() {
                     SendLocation(locationId, false);
                 }
             }
+            const auto started = std::chrono::steady_clock::now();
             SyncCollectedLocations();
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - started).count();
+            if (elapsed >= 10000) {
+                SPDLOG_WARN("[Archipelago Performance] SyncCollectedLocations blocked the game thread for {:.2f} ms",
+                            static_cast<double>(elapsed) / 1000.0);
+            }
         }
-
 
         // Throttled internally; retries only missing records after a partial reply.
         RequestLocationScouts();
@@ -4737,8 +4758,24 @@ void ArchipelagoClient::SyncCollectedLocations() {
     // confirmation. The existing pending/retry logic handles network interruptions.
     constexpr size_t kMaxLocationReportsPerPass = 8;
     size_t sentThisPass = 0;
-    for (const int64_t apLocation : activeLocations) {
-        if (!IsLegacyImpossibleEnemyLocation(apLocation) || IsLocationSubmitted(apLocation)) continue;
+
+    // The compatibility check types do not change within an AP manifest.
+    // Cache them by manifest revision instead of scanning every active check
+    // each time the once-per-second reconciliation runs. The revision is
+    // incremented whenever SetActiveLocationsFromJson() changes the manifest.
+    static uint64_t cachedLegacyRevision = 0;
+    static std::vector<int64_t> cachedLegacyLocations;
+    if (cachedLegacyRevision != activeManifestRevision) {
+        cachedLegacyLocations.clear();
+        for (const int64_t location : activeLocations) {
+            if (IsLegacyImpossibleEnemyLocation(location)) {
+                cachedLegacyLocations.push_back(location);
+            }
+        }
+        cachedLegacyRevision = activeManifestRevision;
+    }
+    for (const int64_t apLocation : cachedLegacyLocations) {
+        if (IsLocationSubmitted(apLocation)) continue;
         SPDLOG_INFO("[Archipelago] Auto-completing impossible legacy enemy check {}", apLocation);
         SendLocation(apLocation, false);
         if (++sentThisPass >= kMaxLocationReportsPerPass) return;
@@ -4750,13 +4787,14 @@ void ArchipelagoClient::SyncCollectedLocations() {
     // Reconcile missed/already-saved checks in small batches. Fresh checks use the
     // next-frame gDeferredLocationReports queue above, so this path is primarily for
     // reload/reconnect recovery and never needs to flood the websocket.
+    const int ageChestMode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
     for (const auto& [rcValue, apLocation] : rcToApLocation) {
         // The native RC has a single HasObtained flag. It cannot distinguish
         // Child from Adult; reconciling it would incorrectly award the other
         // age's unopened check. Age chest hook reports through persisted AP
         // LocationChecks independently of native RC state.
         if (SohExtreme::AgeChestLocation(static_cast<RandomizerCheck>(rcValue),
-                CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), true) != 0) continue;
+                ageChestMode, true) != 0) continue;
         if (activeLocations.find(apLocation) == activeLocations.end()) continue;
         if (reportedLocations.find(apLocation) != reportedLocations.end()) continue;
 
