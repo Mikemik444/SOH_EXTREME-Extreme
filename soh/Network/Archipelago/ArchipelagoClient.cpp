@@ -947,7 +947,11 @@ std::string ArchipelagoClient::GetStatusText() const {
         case AP_ConnectionStatus::Disconnected: return "Connecting...";
         case AP_ConnectionStatus::Connected: return "Connected - authenticating...";
         case AP_ConnectionStatus::Authenticated:
-            if (currentSaveIsArchipelago && saveIdentityMismatch) return saveConnectionStatus;
+            // When returning to file select, an earlier AP file may belong to
+            // a different room. That mismatch protects gameplay, but must not
+            // prevent preparation of a NEW file for the authenticated room.
+            if (gPlayState != nullptr && currentSaveIsArchipelago && saveIdentityMismatch)
+                return saveConnectionStatus;
             if (!slotSettingsError.empty()) return slotSettingsError;
             if (!slotSettingsLoaded) return "Authenticated - loading AP settings...";
             if (!activeLocationsLoaded) return "Authenticated - loading AP locations...";
@@ -965,7 +969,7 @@ std::string ArchipelagoClient::GetStatusText() const {
 std::string ArchipelagoClient::GetEntranceStatusText() const {
     if (!slotSettingsError.empty()) return "Entrances: " + slotSettingsError;
     const auto& routes = SohExtreme::EntranceRuntime::routing;
-    if (currentSaveIsArchipelago) {
+    if (currentSaveIsArchipelago && gPlayState != nullptr) {
         if (!SohExtreme::EntranceRuntime::slotMapLoaded)
             return "Entrances: waiting for this save's seed map";
         if (!routes.Active()) return "Entrances: vanilla in this save's seed";
@@ -1343,6 +1347,8 @@ void ArchipelagoClient::ResetFinderMirror() {
     std::string nonce(32, '0');
     for (auto& c : nonce) c = hex[random() & 15u];
     finderMirror.Reset(nonce);
+    finderActiveSortedCache.clear();
+    finderActiveSortedRevision = 0;
     finderRequestPacer.Reset();
     pendingFinderPayload.clear();
     pendingFinderNonce.clear();
@@ -1412,7 +1418,9 @@ void ArchipelagoClient::ServiceFinderWorker() {
     if (!wasAuthenticated || !saveRuntimeSynchronized || !activeLocationsLoaded) return;
     const double now = FinderMirrorClock();
     if (now < finderWorkerNextPoll) return;
-    finderWorkerNextPoll = now + 0.1;
+    // Poll worker health and completed snapshots at 4 Hz instead of 10 Hz.
+    // Item/scene changes still trigger immediate UT requests through the normal pacer.
+    finderWorkerNextPoll = now + 0.25;
     if (finderWorkerStarted && !finderWorker.IsRunning(finderWorkerError)) {
         // Keep the old, clearly labeled stale Finder snapshot while the
         // background UT evaluator restarts. Never retain its gameplay proof.
@@ -1470,14 +1478,21 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
     std::string payload;
     std::string payloadNonce;
     uint64_t received = 0;
-    std::set<int64_t> active;
     {
         std::scoped_lock lock(queueMutex);
         payload.swap(pendingFinderPayload);
         payloadNonce.swap(pendingFinderNonce);
         received = incomingItemOrdinal;
-        active.insert(activeLocations.begin(), activeLocations.end());
+        // The old path rebuilt a heap-allocated 4,000-6,000 element std::set
+        // on every ImGui draw and on every worker poll. Rebuild only when the
+        // authoritative server manifest changes (or this session resets).
+        if (finderActiveSortedRevision != activeManifestRevision) {
+            finderActiveSortedCache.clear();
+            finderActiveSortedCache.insert(activeLocations.begin(), activeLocations.end());
+            finderActiveSortedRevision = activeManifestRevision;
+        }
     }
+    const std::set<int64_t>& active = finderActiveSortedCache;
     const double now = FinderMirrorClock();
     const auto slot = static_cast<uint32_t>(AP_GetPlayerID());
     // Shop reachability and receipt history cannot tell whether Link has bought
@@ -2495,7 +2510,13 @@ void ArchipelagoClient::DrainSlotData() {
     for (const auto& [key, raw] : updates) {
         if (key == "extreme_soh_cvars") {
             connectedSettingsJson = raw;
-            if (!currentSaveIsArchipelago || !saveIdentityMismatch) SetSlotSettingsFromJson(raw);
+            // An existing AP save must not inherit a different server's options
+            // DURING gameplay. File select has no loaded gameplay, however, and
+            // must be able to prepare a NEW save from the newly connected room
+            // without requiring a process restart. The previous save's own
+            // settings are restored from disk if it is selected again.
+            if (!currentSaveIsArchipelago || !saveIdentityMismatch || gPlayState == nullptr)
+                SetSlotSettingsFromJson(raw);
         }
         else if (key == "extreme_shop_prices") SetShopPricesFromJson(raw);
         else if (key == "extreme_active_locations") SetActiveLocationsFromJson(raw);
@@ -2835,10 +2856,39 @@ void ArchipelagoClient::EnforceSlotSettings() {
         settingsSnapshot = slotSettings;
     }
 
-    // AP owns randomizer settings for an AP save. The local randomizer menu is not
-    // allowed to silently change physical checks/logic after connection. If a user
-    // changes one of those CVars locally, restore the server value and refresh the
-    // affected hooks before the next gameplay update.
+    // AP owns randomizer settings for an AP save. Do not repeatedly invoke the
+    // FULL ShipInit("IS_RANDO") dependency tree merely because a scalar reward
+    // threshold was overwritten by the native settings/UI. That path can run
+    // thousands of randomizer/tracker hooks on the game thread. On all-sanity
+    // seeds it creates a visible frame-time spike each time this check runs.
+    //
+    // All of these numeric counts are direct Context option values, not shuffle
+    // selectors: changing them never enables/disables an actor hook, rewires an
+    // entrance, or changes the set of generated Archipelago checks.
+    struct ScalarCountOption {
+        const char* setting;
+        RandomizerSettingKey contextKey;
+        int maximum;
+    };
+    static constexpr ScalarCountOption kScalarCounts[] = {
+        {"StoneCount", RSK_RAINBOW_BRIDGE_STONE_COUNT, 4},
+        {"MedallionCount", RSK_RAINBOW_BRIDGE_MEDALLION_COUNT, 7},
+        {"RewardCount", RSK_RAINBOW_BRIDGE_REWARD_COUNT, 10},
+        {"DungeonCount", RSK_RAINBOW_BRIDGE_DUNGEON_COUNT, 9},
+        {"GbkStoneCount", RSK_GBK_STONE_COUNT, 4},
+        {"GbkMedallionCount", RSK_GBK_MEDALLION_COUNT, 7},
+        {"GbkRewardCount", RSK_GBK_REWARD_COUNT, 10},
+        {"GbkDungeonCount", RSK_GBK_DUNGEON_COUNT, 9},
+        {"GanonsSoulStoneCount", RSK_GANONS_SOUL_STONE_COUNT, 4},
+        {"GanonsSoulMedallionCount", RSK_GANONS_SOUL_MEDALLION_COUNT, 7},
+        {"GanonsSoulRewardCount", RSK_GANONS_SOUL_REWARD_COUNT, 10},
+        {"GanonsSoulDungeonCount", RSK_GANONS_SOUL_DUNGEON_COUNT, 9},
+        {"WinconStoneCount", RSK_WINCON_STONE_COUNT, 4},
+        {"WinconMedallionCount", RSK_WINCON_MEDALLION_COUNT, 7},
+        {"WinconRewardCount", RSK_WINCON_REWARD_COUNT, 10},
+        {"WinconDungeonCount", RSK_WINCON_DUNGEON_COUNT, 9},
+    };
+
     auto settings = Rando::Settings::GetInstance();
     if (!settings) return;
     for (const auto& option : settings->GetAllOptions()) {
@@ -2849,12 +2899,32 @@ void ArchipelagoClient::EnforceSlotSettings() {
         auto it = settingsSnapshot.find(key);
         if (it == settingsSnapshot.end()) continue;
         const int actual = CVarGetInteger(nativeCVar.c_str(), it->second);
-        if (actual != it->second) {
-            SPDLOG_WARN("[Archipelago] Native randomizer setting {}={} disagrees with AP {}; restoring server snapshot",
-                        nativeCVar, actual, it->second);
-            ApplySlotSettings();
-            return;
+        if (actual == it->second) continue;
+
+        bool repairedScalar = false;
+        for (const auto& count : kScalarCounts) {
+            if (key != count.setting || it->second < 0 || it->second > count.maximum) continue;
+            CVarSetInteger(nativeCVar.c_str(), it->second);
+            // Update only this option in the live native logic context. In
+            // particular, do NOT call SetAllToContext(): it walks RC_MAX
+            // check locations and can itself cause a substantial hitch.
+            if (auto context = Rando::Context::GetInstance(); context != nullptr) {
+                if (context->GetOption(count.contextKey).Get() != it->second) {
+                    context->GetOption(count.contextKey).Set(static_cast<uint8_t>(it->second));
+                }
+            }
+            repairedScalar = true;
+            break;
         }
+        if (repairedScalar) continue;
+
+        // A structural setting (enemy/actor/soul shuffle, entrance option,
+        // etc.) truly requires rebuilding hooks, so keep the existing safe
+        // full-refresh behavior for those changes only.
+        SPDLOG_WARN("[Archipelago] Native randomizer setting {}={} disagrees with AP {}; restoring server snapshot",
+                    nativeCVar, actual, it->second);
+        ApplySlotSettings();
+        return;
     }
 }
 
@@ -2893,6 +2963,7 @@ void ArchipelagoClient::SetActiveLocationsFromJson(const std::string& raw) {
         parsed.insert(id.get<int64_t>());
     }
     activeLocations = std::move(parsed);
+    ++activeManifestRevision;
     activeLocationsLoaded = true;
     scoutsRequested = false;
     scoutedLocations.clear();
@@ -4217,6 +4288,21 @@ bool ArchipelagoClient::IsGameplaySessionActive() const {
 
 void ArchipelagoClient::BeginFileSelectActivation() {
     fileSelectActivationRequested = true;
+
+    // The new room's slot data may have arrived while a DIFFERENT AP save was
+    // still running. In that case DrainSlotData intentionally protected the
+    // loaded save and only remembered connectedSettingsJson. When the player
+    // returns to file select, replay that authoritative snapshot now instead
+    // of leaving the old save's settings in the readiness barrier forever.
+    //
+    // No gameplay state is changed here. ApplySlotSettings() runs later in
+    // Archipelago_InitSaveFile(), after the user explicitly creates the new
+    // AP save. Existing saves still reload their own settings from disk.
+    if (gPlayState != nullptr || !IsAuthenticated() || connectedSettingsJson.empty()) return;
+    if (!slotSettingsLoaded || cachedSlotSettingsJson != connectedSettingsJson) {
+        SetSlotSettingsFromJson(connectedSettingsJson);
+        SPDLOG_INFO("[Archipelago] Prepared connected AP room settings for a new file-select slot");
+    }
 }
 
 void ArchipelagoClient::EndFileSelectActivation() {

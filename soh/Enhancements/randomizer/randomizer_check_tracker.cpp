@@ -1339,9 +1339,12 @@ void CheckTrackerTransition(uint32_t sceneNum) {
     if (Archipelago_IsCurrentSaveActive() && currentArea != RCAREA_INVALID) {
         RecalculateAreaTotals(currentArea);
         UpdateAreas(currentArea);
-        if (CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
-            RecalculateAvailableChecks();
-        }
+    }
+    // In both normal-randomizer and AP-native-fallback modes, a scene change
+    // is an explicit reachability invalidation event. This replaces expensive
+    // scanning of every save flag and option during player movement.
+    if (IS_RANDO && CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
+        RecalculateAvailableChecks();
     }
 
     switch (sceneNum) {
@@ -2293,24 +2296,36 @@ static void DrawNativeFinderFallback() {
         ImGui::TextWrapped("Synchronizing the active AP check IDs before native evaluation...");
         return;
     }
+    struct LocalRow { int64_t id; std::string name; };
+    static std::map<std::string, std::vector<LocalRow>> available;
+    static bool cached = false;
+    static int cachedFile = -1;
+    static size_t cachedActive = 0;
+    const bool changed = recalculateAvailable;
     if (recalculateAvailable) {
         recalculateAvailable = false;
         InternalRecalculateAvailableChecks(RR_ROOT, RAT_NONE);
     }
-    struct LocalRow { int64_t id; std::string name; };
-    std::map<std::string, std::vector<LocalRow>> available;
-    auto ctx = Rando::Context::GetInstance();
-    for (const auto& location : Rando::StaticData::GetLocationTable()) {
-        const auto rc = location.GetRandomizerCheck();
-        auto* item = ctx->GetItemLocation(rc);
-        if (!item || !item->IsAvailable() || item->HasObtained()) continue;
-        const int64_t id = client.GetApLocationForCheck(static_cast<int32_t>(rc));
-        if (id <= 0 || !client.IsLocationActive(id) || client.IsLocationReported(id) ||
-            !Archipelago_IsCheckMappedActive(static_cast<int32_t>(rc))) continue;
-        const auto area = location.GetArea();
-        const std::string group = area >= RCAREA_KOKIRI_FOREST && area < RCAREA_INVALID
-            ? RandomizerCheckObjects::GetRCAreaName(area) : "Other areas";
-        available[group].push_back({id, location.GetName()});
+    const size_t activeCount = client.GetActiveLocationCount();
+    if (!cached || changed || cachedFile != gSaveContext.fileNum ||
+        cachedActive != activeCount) {
+        available.clear();
+        auto ctx = Rando::Context::GetInstance();
+        for (const auto& location : Rando::StaticData::GetLocationTable()) {
+            const auto rc = location.GetRandomizerCheck();
+            auto* item = ctx->GetItemLocation(rc);
+            if (!item || !item->IsAvailable() || item->HasObtained()) continue;
+            const int64_t id = client.GetApLocationForCheck(static_cast<int32_t>(rc));
+            if (id <= 0 || !client.IsLocationActive(id) || client.IsLocationReported(id) ||
+                !Archipelago_IsCheckMappedActive(static_cast<int32_t>(rc))) continue;
+            const auto area = location.GetArea();
+            const std::string group = area >= RCAREA_KOKIRI_FOREST && area < RCAREA_INVALID
+                ? RandomizerCheckObjects::GetRCAreaName(area) : "Other areas";
+            available[group].push_back({id, location.GetName()});
+        }
+        cached = true;
+        cachedFile = gSaveContext.fileNum;
+        cachedActive = activeCount;
     }
     ImGui::Text("Native-reachable checks: %u", static_cast<unsigned>([&] {
         size_t count = 0;
@@ -4360,7 +4375,10 @@ void CheckTrackerWindow::InitElement() {
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnLoadGame>(CheckTrackerLoadGame);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnExitGame>([](uint32_t fileNum) { Teardown(); });
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnItemReceive>(CheckTrackerItemReceive);
-    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>(CheckTrackerLiveLogicStateUpdate);
+    // Native reachability is event-driven: OnLoadGame, OnTransitionEnd,
+    // OnItemReceive and explicit Reload Checks. Universal Tracker remains
+    // authoritative whenever a valid snapshot is available. Do NOT scan
+    // the entire save/inventory/settings on every player movement frame.
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>(UpdateRoomDebugLabels);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>(UpdateRoomDebugWorldLabels);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayDestroy>(ResetRoomDebugWorldLabels);

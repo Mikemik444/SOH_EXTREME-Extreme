@@ -11,6 +11,9 @@ This repository contains the game client and related code for the SOH-EXTREME ex
 # will have support, if you find issues i will try to fix right away but you just need to report it
 ---
 
+#discord
+https://discord.gg/PURP9K4CxA
+
 ## Main Goals
 
 SOH-EXTREME is built around four big goals:

@@ -9,6 +9,7 @@
 #include "soh/Enhancements/randomizer/randomizerTypes.h"
 #include "soh/Enhancements/randomizer/rng.h"
 #include "soh/OTRGlobals.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 
 namespace Rando {
 std::shared_ptr<Settings> Settings::mInstance;
@@ -251,7 +252,7 @@ void Settings::CreateOptions() {
     OPT_U8(RSK_BRIDGE_OPTIONS, {"Standard Rewards", "Greg as Reward", "Greg as Wildcard"}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("BridgeRewardOptions"), WIDGET_CVAR_COMBOBOX, RO_BRIDGE_STANDARD_REWARD, false, nullptr, IMFLAG_NONE);
     OPT_CALLBACK(RSK_BRIDGE_OPTIONS, {
         const uint8_t bridgeOpt = CVarGetInteger(CVAR_RANDOMIZER_SETTING("BridgeRewardOptions"), RO_BRIDGE_STANDARD_REWARD);
-        if (bridgeOpt == RO_BRIDGE_GREG_REWARD) {
+        if (bridgeOpt == RO_BRIDGE_GREG_REWARD || Archipelago_IsCurrentSaveActive()) {
             mOptions[RSK_RAINBOW_BRIDGE_STONE_COUNT].ChangeOptions(NumOpts(0, 4));
             mOptions[RSK_RAINBOW_BRIDGE_MEDALLION_COUNT].ChangeOptions(NumOpts(0, 7));
             mOptions[RSK_RAINBOW_BRIDGE_REWARD_COUNT].ChangeOptions(NumOpts(0, 10));
@@ -1190,7 +1191,7 @@ void Settings::CreateOptions() {
     OPT_U8(RSK_GBK_OPTIONS, {"Standard Reward", "Greg as Reward", "Greg as Wildcard"}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("GbkRewardOptions"), WIDGET_CVAR_COMBOBOX, RO_CHECK_TRIGGER_STANDARD_REWARD);
     OPT_CALLBACK(RSK_GBK_OPTIONS, {
         const uint8_t gbkOpts = CVarGetInteger(CVAR_RANDOMIZER_SETTING("GbkRewardOptions"), RO_CHECK_TRIGGER_STANDARD_REWARD);
-        if (gbkOpts == RO_CHECK_TRIGGER_GREG_REWARD) {
+        if (gbkOpts == RO_CHECK_TRIGGER_GREG_REWARD || Archipelago_IsCurrentSaveActive()) {
             mOptions[RSK_GBK_STONE_COUNT].ChangeOptions(NumOpts(0, 4));
             mOptions[RSK_GBK_MEDALLION_COUNT].ChangeOptions(NumOpts(0, 7));
             mOptions[RSK_GBK_REWARD_COUNT].ChangeOptions(NumOpts(0, 10));
@@ -1245,7 +1246,7 @@ void Settings::CreateOptions() {
     OPT_U8(RSK_GANONS_SOUL_OPTIONS, {"Standard Reward", "Greg as Reward", "Greg as Wildcard"}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("GanonsSoulRewardOptions"), WIDGET_CVAR_COMBOBOX, RO_CHECK_TRIGGER_STANDARD_REWARD);
     OPT_CALLBACK(RSK_GANONS_SOUL_OPTIONS, {
         const uint8_t soulOpts = CVarGetInteger(CVAR_RANDOMIZER_SETTING("GanonsSoulRewardOptions"), RO_CHECK_TRIGGER_STANDARD_REWARD);
-        if (soulOpts == RO_CHECK_TRIGGER_GREG_REWARD) {
+        if (soulOpts == RO_CHECK_TRIGGER_GREG_REWARD || Archipelago_IsCurrentSaveActive()) {
             mOptions[RSK_GANONS_SOUL_STONE_COUNT].ChangeOptions(NumOpts(0, 4));
             mOptions[RSK_GANONS_SOUL_MEDALLION_COUNT].ChangeOptions(NumOpts(0, 7));
             mOptions[RSK_GANONS_SOUL_REWARD_COUNT].ChangeOptions(NumOpts(0, 10));
@@ -1300,7 +1301,7 @@ void Settings::CreateOptions() {
     OPT_U8(RSK_WINCON_OPTIONS, {"Standard Reward", "Greg as Reward", "Greg as Wildcard"}, OptionCategory::Setting, CVAR_RANDOMIZER_SETTING("WinconRewardOptions"), WIDGET_CVAR_COMBOBOX, RO_CHECK_TRIGGER_STANDARD_REWARD);
     OPT_CALLBACK(RSK_WINCON_OPTIONS, {
         const uint8_t winconOpts = CVarGetInteger(CVAR_RANDOMIZER_SETTING("WinconRewardOptions"), RO_CHECK_TRIGGER_STANDARD_REWARD);
-        if (winconOpts == RO_CHECK_TRIGGER_GREG_REWARD) {
+        if (winconOpts == RO_CHECK_TRIGGER_GREG_REWARD || Archipelago_IsCurrentSaveActive()) {
             mOptions[RSK_WINCON_STONE_COUNT].ChangeOptions(NumOpts(0, 4));
             mOptions[RSK_WINCON_MEDALLION_COUNT].ChangeOptions(NumOpts(0, 7));
             mOptions[RSK_WINCON_REWARD_COUNT].ChangeOptions(NumOpts(0, 10));

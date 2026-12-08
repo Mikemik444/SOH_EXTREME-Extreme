@@ -6,6 +6,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -176,6 +177,11 @@ class ArchipelagoClient {
     double finderWorkerRetryAt = 0.0;
     std::string finderWorkerError;
     SohExtreme::TrackerMirrorState finderMirror;
+    // Game-thread cache of the server manifest in the sorted form consumed
+    // by TrackerMirror. Never reallocate it on each player/UI frame.
+    std::set<int64_t> finderActiveSortedCache;
+    uint64_t activeManifestRevision = 1;
+    uint64_t finderActiveSortedRevision = 0;
     SohExtreme::TrackerRequestPacer finderRequestPacer;
     std::string pendingFinderPayload;
     std::string pendingFinderNonce;
