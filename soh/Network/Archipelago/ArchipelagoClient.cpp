@@ -1571,7 +1571,9 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
     } else if (!result && !finderMirrorError.empty()) {
         status += " " + finderMirrorError;
     }
-    if (display != nullptr) return display;
+    // A stale UT display is not current reachability proof. Use the native
+    // fallback and retain every AP-only check as UNVERIFIED instead.
+    if (display != nullptr && result != nullptr) return display;
 
     // Last-resort display even when UT could not start or reconstruct its
     // MultiWorld. The AP server's active manifest is authoritative for which
@@ -1579,6 +1581,7 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
     // Unknown rows are state 3. The mirror's strict Current() result above
     // remains the ONLY source of gameplay refill permission.
     static thread_local SohExtreme::TrackerSnapshot fallback;
+    static thread_local uint64_t fallbackGeneration = 0;
     static thread_local size_t previousNameCount = 0;
     static thread_local size_t previousNativeMapCount = 0;
     static thread_local std::string previousNonce;
@@ -1586,6 +1589,8 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
         previousNonce != finderMirror.Nonce() || previousNameCount != authoritativeLocationNameIndex.size() ||
         previousNativeMapCount != apLocationToRc.size()) {
         fallback = {};
+        // The UI cache must refresh when active or checked AP IDs change.
+        fallback.revision = ++fallbackGeneration;
         fallback.slot = slot;
         fallback.active = active;
         fallback.checked = checked;

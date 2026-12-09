@@ -2301,12 +2301,14 @@ static void DrawNativeFinderFallback() {
     static bool cached = false;
     static int cachedFile = -1;
     static size_t cachedActive = 0;
+    const size_t activeCount = client.GetActiveLocationCount();
+    if (!cached || cachedFile != gSaveContext.fileNum || cachedActive != activeCount)
+        RecalculateAvailableChecks();
     const bool changed = recalculateAvailable;
     if (recalculateAvailable) {
         recalculateAvailable = false;
         InternalRecalculateAvailableChecks(RR_ROOT, RAT_NONE);
     }
-    const size_t activeCount = client.GetActiveLocationCount();
     if (!cached || changed || cachedFile != gSaveContext.fileNum ||
         cachedActive != activeCount) {
         available.clear();
@@ -2322,6 +2324,24 @@ static void DrawNativeFinderFallback() {
             const std::string group = area >= RCAREA_KOKIRI_FOREST && area < RCAREA_INVALID
                 ? RandomizerCheckObjects::GetRCAreaName(area) : "Other areas";
             available[group].push_back({id, location.GetName()});
+        }
+        for (const auto& speech : kNpcSpeechFinderEntries) {
+            if (!availableNpcSpeechLocations.contains(speech.locationId) ||
+                !client.IsLocationActive(speech.locationId) ||
+                client.IsLocationReported(speech.locationId)) continue;
+            const auto area = GetNpcSpeechArea(speech);
+            const std::string group = area >= RCAREA_KOKIRI_FOREST && area < RCAREA_INVALID
+                ? RandomizerCheckObjects::GetRCAreaName(area) : "Other areas";
+            available[group].push_back({speech.locationId, "NPC Speech: " + std::to_string(speech.locationId)});
+        }
+        for (size_t enemyIndex = 0; enemyIndex < kEnemyDefeatFinderEntryCount; ++enemyIndex) {
+            const auto& enemy = kEnemyDefeatFinderEntries[enemyIndex];
+            if (!availableEnemyDefeatLocations.contains(enemy.locationId) ||
+                !client.IsLocationActive(enemy.locationId) ||
+                client.IsLocationReported(enemy.locationId)) continue;
+            const std::string group = enemy.area >= RCAREA_KOKIRI_FOREST && enemy.area < RCAREA_INVALID
+                ? RandomizerCheckObjects::GetRCAreaName(enemy.area) : "Other areas";
+            available[group].push_back({enemy.locationId, enemy.name});
         }
         cached = true;
         cachedFile = gSaveContext.fileNum;
@@ -2362,6 +2382,17 @@ static void DrawUniversalFinderMirror() {
     ImGui::SameLine();
     if (ImGui::Button("Room debug")) {
         roomDebugOpen = true;
+    }
+    const bool nativeFallback = snapshot == nullptr || snapshot->producer.empty() ||
+        status.find("STALE") != std::string::npos ||
+        status.find("Tracker worker unavailable") != std::string::npos;
+    if (nativeFallback) {
+        ImGui::SeparatorText("Native fallback active");
+        ImGui::TextWrapped("The bundled AP evaluator is unavailable. Native rules are used only for"
+                           " checks they can independently evaluate. Other active AP checks stay"
+                           " visible as Unverified in Out of Logic; none are guessed reachable.");
+        DrawNativeFinderFallback();
+        if (snapshot != nullptr) ImGui::SeparatorText("Remaining AP checks");
     }
     if (snapshot == nullptr) {
         if (client.CanConfirmLegacyReconnect()) {
@@ -2407,7 +2438,6 @@ static void DrawUniversalFinderMirror() {
             if (!client.GetFinderRuntimePath().empty())
                 ImGui::TextWrapped("Detected: %s", client.GetFinderRuntimePath().c_str());
         }
-        DrawNativeFinderFallback();
         return;
     }
     // V2 defaults to current-age checks. Using a new preference key also
@@ -2474,24 +2504,99 @@ static void DrawUniversalFinderMirror() {
     filter.Draw("Search scene/region/check");
     if (onlyCurrent && !sceneMappingsReady)
         ImGui::TextWrapped("Scene labels are synchronizing; showing all scenes until the mapping is ready.");
-    const auto groups = SohExtreme::GroupTrackerRowsByScene(*snapshot, current, currentFirst, onlyCurrent && sceneMappingsReady,
-        [&](int64_t id) {
-            return FinderRowScene(id, client, current, adult ? 1 : 0, IS_NIGHT ? 1 : 0);
-        }, [&](const SohExtreme::TrackerRow& row, const SohExtreme::TrackerScene& rowScene) {
-            if (!IsFinderRowEnabled(row.id)) return false;
-            if (filterAge && !SohExtreme::TrackerRowMatchesAge(row, adult)) return false;
-            const std::string mapRegion = rowScene.area >= 0
-                ? RandomizerCheckObjects::GetRCAreaName(static_cast<RandomizerCheckArea>(rowScene.area)) : "";
-            const auto* arrival = FinderCheckArrival(row.id);
-            const std::string displayName = SohExtreme::TrackerDestinationLabel(row.id, row.name, arrival);
-            const std::string details = showRoomDoorNumbers ? SohExtreme::TrackerCheckDetailLine(row.id, arrival) : "";
-            const std::string text = mapRegion + " | " + rowScene.name + " | " +
-                SohExtreme::CleanTrackerLabel(row.region) + " | " + displayName + " | " + details + " | " + row.name;
-            return filter.PassFilter(text.c_str());
+    // Cache the expensive scene labels, grouping and sorting. Rendering this
+    // work on every frame causes visible spikes in 4,000-6,000-check AP seeds.
+    struct FinderRenderCache {
+        const SohExtreme::TrackerSnapshot* snapshot = nullptr;
+        const SohExtreme::TrackerRow* rowData = nullptr;
+        std::string nonce;
+        std::string query;
+        uint64_t fingerprint = 0;
+        uint64_t request = 0;
+        uint64_t revision = 0;
+        uint64_t received = 0;
+        uint32_t slot = 0;
+        int scene = -1;
+        int instance = 0;
+        int area = -1;
+        int age = -1;
+        int night = -1;
+        bool first = true;
+        bool only = false;
+        bool ageOnly = false;
+        bool details = false;
+        bool mappings = false;
+        std::vector<SohExtreme::TrackerSceneGroup> groups;
+        std::vector<SohExtreme::TrackerMapRegionGroup> regions;
+    };
+    static FinderRenderCache cache;
+    uint64_t fingerprint = 14695981039346656037ULL;
+    for (const auto& row : snapshot->rows) {
+        fingerprint ^= static_cast<uint64_t>(row.id);
+        fingerprint *= 1099511628211ULL;
+        fingerprint ^= static_cast<uint64_t>(row.state);
+        fingerprint *= 1099511628211ULL;
+        fingerprint ^= static_cast<uint64_t>(row.name.size()) << 32 | row.region.size();
+        fingerprint *= 1099511628211ULL;
+    }
+    fingerprint ^= static_cast<uint64_t>(snapshot->checked.size());
+    fingerprint *= 1099511628211ULL;
+    const std::string query = filter.InputBuf;
+    const int night = IS_NIGHT ? 1 : 0;
+    const bool refreshCache = cache.snapshot != snapshot ||
+        cache.rowData != snapshot->rows.data() ||
+        cache.fingerprint != fingerprint || cache.nonce != snapshot->nonce ||
+        cache.request != snapshot->request || cache.revision != snapshot->revision ||
+        cache.received != snapshot->received || cache.slot != snapshot->slot ||
+        cache.query != query || cache.scene != current.scene ||
+        cache.instance != current.instance || cache.area != current.area ||
+        cache.age != static_cast<int>(adult) || cache.night != night ||
+        cache.first != currentFirst || cache.only != onlyCurrent ||
+        cache.ageOnly != filterAge || cache.details != showRoomDoorNumbers ||
+        cache.mappings != sceneMappingsReady;
+    if (refreshCache) {
+        cache.groups = SohExtreme::GroupTrackerRowsByScene(
+            *snapshot, current, currentFirst, onlyCurrent && sceneMappingsReady,
+            [&](int64_t id) {
+                return FinderRowScene(id, client, current, adult ? 1 : 0, night);
+            }, [&](const SohExtreme::TrackerRow& row, const SohExtreme::TrackerScene& rowScene) {
+                if (!IsFinderRowEnabled(row.id)) return false;
+                if (filterAge && !SohExtreme::TrackerRowMatchesAge(row, adult)) return false;
+                // No text search: skip all expensive destination/detail strings.
+                if (!filter.IsActive()) return true;
+                const std::string mapRegion = rowScene.area >= 0
+                    ? RandomizerCheckObjects::GetRCAreaName(static_cast<RandomizerCheckArea>(rowScene.area)) : "";
+                const auto* arrival = FinderCheckArrival(row.id);
+                const std::string displayName = SohExtreme::TrackerDestinationLabel(row.id, row.name, arrival);
+                const std::string details = showRoomDoorNumbers ? SohExtreme::TrackerCheckDetailLine(row.id, arrival) : "";
+                const std::string text = mapRegion + " | " + rowScene.name + " | " +
+                    SohExtreme::CleanTrackerLabel(row.region) + " | " + displayName + " | " + details + " | " + row.name;
+                return filter.PassFilter(text.c_str());
+            });
+        cache.regions = SohExtreme::GroupTrackerScenesByRegion(cache.groups, current, currentFirst, [](int area) {
+            return RandomizerCheckObjects::GetRCAreaName(static_cast<RandomizerCheckArea>(area));
         });
-    const auto regions = SohExtreme::GroupTrackerScenesByRegion(groups, current, currentFirst, [](int area) {
-        return RandomizerCheckObjects::GetRCAreaName(static_cast<RandomizerCheckArea>(area));
-    });
+        cache.snapshot = snapshot;
+        cache.rowData = snapshot->rows.data();
+        cache.nonce = snapshot->nonce;
+        cache.query = query;
+        cache.fingerprint = fingerprint;
+        cache.request = snapshot->request;
+        cache.revision = snapshot->revision;
+        cache.received = snapshot->received;
+        cache.slot = snapshot->slot;
+        cache.scene = current.scene;
+        cache.instance = current.instance;
+        cache.area = current.area;
+        cache.age = static_cast<int>(adult);
+        cache.night = night;
+        cache.first = currentFirst;
+        cache.only = onlyCurrent;
+        cache.ageOnly = filterAge;
+        cache.details = showRoomDoorNumbers;
+        cache.mappings = sceneMappingsReady;
+    }
+    const auto& regions = cache.regions;
     ImGui::Separator();
     if (ImGui::BeginChild("SOHExtremeUTRegions", ImVec2(0, 0), false)) {
         if (regions.empty()) ImGui::TextUnformatted("No checks match this view. Logic may be unavailable or incomplete.");
@@ -2534,12 +2639,12 @@ static void DrawUniversalFinderMirror() {
                     if (DrawFinderDropdown(label, key, group->currentScene, sceneDropdownChoices,
                                            group->currentScene)) {
                         ImGui::Indent();
-                        for (const auto* row : group->rows) {
+                        const auto drawRow = [&](const SohExtreme::TrackerRow* row) {
                             const auto* arrival = FinderCheckArrival(row->id);
                             const std::string line = (row->state == 2 ? "[Glitched] " :
                                 row->state == 3 ? "[Unverified] " : "") +
                                 SohExtreme::TrackerDestinationLabel(row->id, row->name, arrival);
-                            ImGui::TextWrapped("%s", line.c_str());
+                            ImGui::TextUnformatted(line.c_str());
                             if (ImGui::IsItemHovered()) {
                                 ImGui::BeginTooltip();
                                 ImGui::Text("AP location ID: %lld", static_cast<long long>(row->id));
@@ -2558,6 +2663,16 @@ static void DrawUniversalFinderMirror() {
                                     ImGui::TextDisabled("%s", details.c_str());
                                     ImGui::PopTextWrapPos();
                                 }
+                            }
+                        };
+                        if (showRoomDoorNumbers) {
+                            for (const auto* row : group->rows) drawRow(row);
+                        } else {
+                            ImGuiListClipper clipper;
+                            clipper.Begin(static_cast<int>(group->rows.size()));
+                            while (clipper.Step()) {
+                                for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+                                    drawRow(group->rows[static_cast<size_t>(index)]);
                             }
                         }
                         ImGui::Unindent();
@@ -3952,7 +4067,13 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
         auto& client = ArchipelagoClient::GetInstance();
         client.RefreshFinderMirror();
         std::string trackerStatus;
-        if (client.GetFinderSnapshot(trackerStatus) != nullptr) return;
+        const auto* verified = client.GetFinderSnapshot(trackerStatus);
+        // The AP client intentionally retains an UNVERIFIED snapshot
+        // when the Python UT worker is missing. Never mistake that
+        // display-only object for completed reachability evaluation.
+        if (verified != nullptr && !verified->producer.empty() &&
+            trackerStatus.find("STALE") == std::string::npos &&
+            trackerStatus.find("Tracker worker unavailable") == std::string::npos) return;
     }
     if (apSave && !Archipelago_PrepareCheckFinderMappings()) {
         // Scouts are still arriving. ArchipelagoClient schedules a fresh pass as

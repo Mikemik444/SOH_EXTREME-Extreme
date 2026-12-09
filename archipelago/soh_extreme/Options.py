@@ -173,8 +173,17 @@ class SongCheckLocations(Toggle):
     display_name = "Song Check Locations"
     default = 0
 
+class ShuffleDivingGameRupees(Toggle):
+    """Thirty diving-game rupees across three rounds become independent AP checks.
+
+    Stage 1 has 5 pickups, stage 2 has 10, stage 3 has 15. The existing
+    Silver Scale prize remains attached to the original first-stage win.
+    """
+    display_name = "Shuffle Diving Game Rupees (3 Stages)"
+    default = 0
+
 class SwitchSendsCheck(Toggle):
-    """Each eligible physical switch activation will submit an AP location.
+    """Standing on a floor plate submits its On AP location without activating it.
 
     True two-position toggles need separate activation checks for both states.
     Timed and toggle switches also have checks, and are physically usable only
@@ -470,6 +479,7 @@ class SohExtremeOptions(SohOptions):
     shuffle_bean_souls: ShuffleBeanSouls
     song_check_locations: SongCheckLocations
     switch_sends_check: SwitchSendsCheck
+    shuffle_diving_game_rupees: ShuffleDivingGameRupees
     switch_flag_item: SwitchFlagItem
     scene_transition_checks: SceneTransitionChecks
     gossip_stone_read_checks: GossipStoneReadChecks

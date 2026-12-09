@@ -59,6 +59,7 @@ from . import NpcSpeech, SceneTransitions, EntranceRandomizer, EntranceSpoiler
 from . import InteractionLocations, InteractionLogic
 from . import GossipRead
 from . import DestructibleChecks
+from . import DivingRupeeChecks
 from .CheckDescriptions import CHECK_NAME_ALIASES, canonical_location_name, normalize_location_options
 from .NativeLogic import (
     NATIVE_REGION_EDGES, NATIVE_CUSTOM_ENTRANCES, NATIVE_CUSTOM_LOCATIONS,
@@ -897,7 +898,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
     item_name_to_id = dict(item_table) | EXTREME_ITEMS
     location_name_to_id = (dict(location_table) | FORK_LOCATION_NAME_TO_ID |
                            SPEECH_LOCATION_NAME_TO_ID | NpcSpeech.NAME_TO_ID | SceneTransitions.NAME_TO_ID | NPC_SPEECH_FALLBACK_NAME_TO_ID |
-                           ENEMY_DROP_LOCATION_NAME_TO_ID | InteractionLocations.NAME_TO_ID | AgeChests.NAME_TO_ID | GossipRead.NAME_TO_ID | DestructibleChecks.NAME_TO_ID)
+                           ENEMY_DROP_LOCATION_NAME_TO_ID | InteractionLocations.NAME_TO_ID | AgeChests.NAME_TO_ID | GossipRead.NAME_TO_ID | DestructibleChecks.NAME_TO_ID | DivingRupeeChecks.NAME_TO_ID)
     item_name_groups = {k: set(v) for k, v in _create_groups(item_data_table).items() if k != "Everything"} | {
         "Extreme Abilities": {"Roll", "Grab / Power Bracelet", "Climb", "Crawl", "Adult Link Crawl", "Speak", "Open Chest", "Shovel", "Flow of Time", "Child Can Use Adult Items", "Adult Can Use Child Items", "Progressive Cross-Age Equipment"},
         "Extreme Souls": {name for name in EXTREME_ITEMS if name.endswith("Soul") or " Soul - " in name},
@@ -915,6 +916,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         "Gossip Stone Read Checks": set(GossipRead.NAME_TO_ID),
         "Bombable Wall Destruction Checks": {c["name"] for c in DestructibleChecks.CHECKS if c["kind"]=="wall"},
         "Web Destruction Checks": {c["name"] for c in DestructibleChecks.CHECKS if c["kind"]=="web"},
+        "Diving Game Rupee Checks": set(DivingRupeeChecks.NAME_TO_ID),
         "Song Spot Checks": {c.name for c in InteractionLocations.CHECKS if c.category == "song"},
         "Switch Activation Checks": {name for c in InteractionLocations.CHECKS if c.category == "switch" for name in (c.name, c.opposite_name) if name},
     } | {legacy: {name} for legacy, name in CHECK_NAME_ALIASES.items()}
@@ -1342,6 +1344,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         InteractionLogic.create_locations(self, actual_regions)
         GossipRead.create_locations(self, actual_regions)
         DestructibleChecks.create_locations(self, actual_regions)
+        DivingRupeeChecks.create_locations(self, actual_regions)
         SceneTransitions.create_locations(self)
         AgeChests.create_locations(self)
 
@@ -4932,6 +4935,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         AgeChests.install_rules(self)
         GossipRead.install_rules(self)
         DestructibleChecks.install_rules(self)
+        DivingRupeeChecks.install_rules(self)
         AgeChests.finalize_ut_manifest(self)
 
     def connect_entrances(self):

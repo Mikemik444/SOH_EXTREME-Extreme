@@ -704,6 +704,17 @@ void ObjSwitch_CrystalTurnOff(ObjSwitch* this, PlayState* play) {
 void ObjSwitch_Update(Actor* thisx, PlayState* play) {
     ObjSwitch* this = (ObjSwitch*)thisx;
 
+    // SOH_EXTREME_DIVING_SWITCH_V1: physical contact is the AP check, not
+    // successful switch activation. This also covers rusty and block-weight
+    // plates before their own puzzle requirements have been satisfied.
+    // The AP dispatcher matches scene, room, params and actor home position.
+    // It suppresses inactive/duplicate reports and does not alter the flag.
+    const int type = this->dyna.actor.params & 7;
+    if ((type == OBJSWITCH_TYPE_FLOOR || type == OBJSWITCH_TYPE_FLOOR_RUSTY) &&
+        !Player_InCsMode(play) && DynaPolyActor_IsPlayerOnTop(&this->dyna)) {
+        Archipelago_OnSwitchInteraction(&this->dyna.actor, true);
+    }
+
     if (this->releaseTimer > 0) {
         this->releaseTimer--;
     }

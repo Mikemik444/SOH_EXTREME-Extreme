@@ -180,17 +180,15 @@ def switch_rule(world, c, region):
     kind = a['switch_kind']
     subtype = a['subtype']
     b = (region, world)
-    if kind == 1: # Rusty floor switch: hammer it to depress.
-        return H.can_use(Items.MEGATON_HAMMER, b)
+    # SOH_EXTREME_DIVING_SWITCH_V1: merely standing on any floor plate
+    # sends its On AP check; hammer/weights are still needed for puzzle effects.
+    if kind in (0, 1):
+        return True_()
     if kind == 2: # Eye switch: projectile (respect cross-age equipment).
         return H.can_hit_eye_targets(b)
     if kind in (3, 4): # Crystal switch: contact, projectile or explosives.
         return H.can_attack(b) | H.has_explosives(b)
-    if kind == 0 and subtype in (2, 3):
-        # These require a weight, i.e. a pushable block. A live region need
-        # not prove the block can be moved while Grab is shuffled.
-        return Has('Grab / Power Bracelet') if world.options.shuffle_grab.value else True_()
-    return True_() # Floor switch pressed by Link's own weight.
+    return True_()  # Non-floor actors still use their real trigger mechanic.
 
 
 def set_rules(world, add_rule):

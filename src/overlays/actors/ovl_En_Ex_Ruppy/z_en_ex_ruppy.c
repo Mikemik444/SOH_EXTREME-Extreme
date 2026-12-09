@@ -1,4 +1,5 @@
 #include "z_en_ex_ruppy.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "vt.h"
 #include "../ovl_En_Diving_Game/z_en_diving_game.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -40,6 +41,16 @@ const ActorInit En_Ex_Ruppy_InitVars = {
     (ActorFunc)EnExRuppy_Draw,
     NULL,
 };
+
+// SOH_EXTREME_DIVING_SWITCH_V1: all stage progress is derived from the AP
+// location journal. Normal SoH saves retain the original 5 / 10 rules.
+static s32 SohExtreme_DivingStage(void) {
+    if (!Archipelago_IsLocationActive(9822000LL)) {
+        return Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE) ? 2 : 1;
+    }
+    if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) return 1;
+    return Archipelago_IsLocationReported(9822101LL) ? 3 : 2;
+}
 
 void EnExRuppy_Init(Actor* thisx, PlayState* play) {
     EnExRuppy* this = (EnExRuppy*)thisx;
@@ -276,6 +287,16 @@ void EnExRuppy_WaitInGame(EnExRuppy* this, PlayState* play) {
         this->timer = 10;
         EffectSsBubble_Spawn(play, &this->actor.world.pos, 0.0f, 5.0f, 5.0f, Rand_ZeroFloat(0.03f) + 0.07f);
     }
+    if ((play->gameplayFrames & 15) == (this->unk_15A & 15)) {
+        // One low-cost glint every 16 frames per underwater rupee.
+        Vec3f v = { 0.0f, 0.04f, 0.0f };
+        Vec3f a = { 0.0f, 0.0f, 0.0f };
+        Vec3f pos = this->actor.world.pos;
+        Color_RGBA8 prim = { 70, 205, 255, 255 };
+        Color_RGBA8 env = { 225, 255, 255, 255 };
+        pos.y += 10.0f;
+        EffectSsKiraKira_SpawnDispersed(play, &pos, &v, &a, &prim, &env, 2500, 18);
+    }
     if (this->actor.parent != NULL) {
         divingGame = (EnDivingGame*)this->actor.parent;
         if (divingGame->actor.update != NULL) {
@@ -283,7 +304,22 @@ void EnExRuppy_WaitInGame(EnExRuppy* this, PlayState* play) {
                 this->timer = 20;
                 this->actionFunc = EnExRuppy_Kill;
             } else if (this->actor.xyzDistToPlayerSq < SQ(localConst)) {
-                Rupees_ChangeBy(this->rupeeValue);
+                // SOH_EXTREME_DIVING_SWITCH_V1: per-physical-rupee AP check.
+                // Initial throw ordinal was preserved in unk_15A at spawn.
+                // Even an already-checked or off-line AP reward still counts
+                // toward the diving challenge's usual win threshold.
+                const s32 stage = SohExtreme_DivingStage();
+                const s32 throwCount = stage * 5;
+                const s32 ordinal = this->unk_15A;
+                const s32 index = throwCount - ordinal;
+                const int64_t location = 9822000LL + (stage - 1) * 16 + index;
+                if (index >= 0 && index < throwCount &&
+                    Archipelago_IsLocationActive(location) &&
+                    !Archipelago_IsLocationReported(location)) {
+                    Archipelago_ReportLocation(location);
+                } else {
+                    Rupees_ChangeBy(this->rupeeValue);
+                }
                 Sfx_PlaySfxCentered(NA_SE_SY_GET_RUPY);
                 divingGame->grabbedRupeesCounter++;
                 Actor_Kill(&this->actor);

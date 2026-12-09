@@ -5,6 +5,7 @@
  */
 
 #include "z_en_diving_game.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "overlays/actors/ovl_En_Ex_Ruppy/z_en_ex_ruppy.h"
 #include "objects/object_zo/object_zo.h"
 #include "vt.h"
@@ -76,6 +77,16 @@ static void* sEyeTextures[] = {
     gZoraEyeClosedTex,
 };
 
+// SOH_EXTREME_DIVING_SWITCH_V1: all stage progress is derived from the AP
+// location journal. Normal SoH saves retain the original 5 / 10 rules.
+static s32 SohExtreme_DivingStage(void) {
+    if (!Archipelago_IsLocationActive(9822000LL)) {
+        return Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE) ? 2 : 1;
+    }
+    if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) return 1;
+    return Archipelago_IsLocationReported(9822101LL) ? 3 : 2;
+}
+
 void EnDivingGame_Init(Actor* thisx, PlayState* play) {
     EnDivingGame* this = (EnDivingGame*)thisx;
 
@@ -141,16 +152,18 @@ s32 EnDivingGame_HasMinigameFinished(EnDivingGame* this, PlayState* play) {
         this->actionFunc = func_809EE048;
         return true;
     } else {
-        s32 rupeesNeeded = 5;
-
-        if (Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
-            rupeesNeeded = 10;
-        }
+        const s32 stage = SohExtreme_DivingStage();
+        const s32 rupeesNeeded = stage * 5;
         if (this->grabbedRupeesCounter >= rupeesNeeded) {
+            // Stage 1 retains the stock Silver Scale AP reward. Subsequent
+            // clears are separate AP checks and advance stage on confirmation.
+            if (Archipelago_IsLocationActive(9822000LL) && stage >= 2) {
+                Archipelago_ReportLocation(stage == 2 ? 9822101LL : 9822102LL);
+            }
             // Won.
             gSaveContext.timerState = TIMER_STATE_OFF;
             this->allRupeesThrown = this->state = this->phase = this->unk_2A2 = this->grabbedRupeesCounter = 0;
-            if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
+            if ((SohExtreme_DivingStage() == 1)) {
                 this->actor.textId = 0x4055;
             } else {
                 this->actor.textId = 0x405D;
@@ -163,7 +176,7 @@ s32 EnDivingGame_HasMinigameFinished(EnDivingGame* this, PlayState* play) {
             func_800F5B58();
             Audio_PlayFanfare(NA_BGM_SMALL_ITEM_GET);
             Player_SetCsActionWithHaltedActors(play, NULL, 8);
-            if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
+            if ((SohExtreme_DivingStage() == 1)) {
                 this->actionFunc = func_809EE96C;
             } else {
                 this->actionFunc = func_809EE048;
@@ -209,7 +222,7 @@ void EnDivingGame_Talk(EnDivingGame* this, PlayState* play) {
                 switch (this->state) {
                     case ENDIVINGGAME_STATE_NOTPLAYING:
                         this->unk_292 = TEXT_STATE_CHOICE;
-                        if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
+                        if ((SohExtreme_DivingStage() == 1)) {
                             this->actor.textId = 0x4053;
                             this->phase = ENDIVINGGAME_PHASE_1;
                         } else {
@@ -251,7 +264,7 @@ void EnDivingGame_HandlePlayChoice(EnDivingGame* this, PlayState* play) {
                 this->allRupeesThrown = this->state = this->phase = this->unk_2A2 = this->grabbedRupeesCounter = 0;
                 break;
         }
-        if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE) || this->actor.textId == 0x85 ||
+        if ((SohExtreme_DivingStage() == 1) || this->actor.textId == 0x85 ||
             this->actor.textId == 0x2D) {
             Message_ContinueTextbox(play, this->actor.textId);
             this->unk_292 = TEXT_STATE_EVENT;
@@ -311,11 +324,7 @@ void EnDivingGame_SetupRupeeThrow(EnDivingGame* this, PlayState* play) {
     this->subCamEyeNext.x = -280.0f;
     this->subCamEyeNext.y = -20.0f;
     this->subCamEyeNext.z = -240.0f;
-    if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
-        this->rupeesLeftToThrow = 5;
-    } else {
-        this->rupeesLeftToThrow = 10;
-    }
+    this->rupeesLeftToThrow = SohExtreme_DivingStage() * 5;
     this->subCamEyeMaxVelFrac.x = this->subCamEyeMaxVelFrac.y = this->subCamEyeMaxVelFrac.z =
         this->subCamAtMaxVelFrac.x = this->subCamAtMaxVelFrac.y = this->subCamAtMaxVelFrac.z = 0.1f;
     this->camLookAt.x = play->view.lookAt.x;
@@ -361,7 +370,7 @@ void EnDivingGame_RupeeThrow(EnDivingGame* this, PlayState* play) {
         this->spawnRuppyTimer = 5;
         EnDivingGame_SpawnRuppy(this, play);
         this->rupeesLeftToThrow--;
-        if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
+        if ((SohExtreme_DivingStage() == 1)) {
             this->unk_296 = 30;
         } else {
             this->unk_296 = 5;
@@ -422,10 +431,10 @@ void func_809EE800(EnDivingGame* this, PlayState* play) {
     if (this->unk_292 == Message_GetState(&play->msgCtx) && Message_ShouldAdvance(play)) {
         Message_CloseTextbox(play);
         if (GameInteractor_Should(VB_SET_DIVING_GAME_TIME_LIMIT, true)) {
-            if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
-                Interface_SetTimer(BREG(2) + 50);
+            if ((SohExtreme_DivingStage() == 1)) {
+                Interface_SetTimer(BREG(2) + (SohExtreme_DivingStage() == 3 ? 85 : 50));
             } else {
-                Interface_SetTimer(BREG(2) + 50);
+                Interface_SetTimer(BREG(2) + (SohExtreme_DivingStage() == 3 ? 85 : 50));
             }
         }
         func_800F5ACC(NA_BGM_TIMED_MINI_GAME);

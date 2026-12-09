@@ -14,7 +14,7 @@ import json
 from importlib.resources import files
 from ._vendor_oot_soh.Enums import Regions, Items
 from ._vendor_oot_soh import LogicHelpers as H
-from rule_builder.rules import True_
+from rule_builder.rules import True_, CanReachRegion
 from Options import OptionError
 
 CHECKS = tuple(json.loads(files(__package__).joinpath('GossipReadCatalog.json').read_text())['checks'])
@@ -66,6 +66,12 @@ def install_rules(world):
             rule = H.can_reach_zr_raised_ledge(b)
         elif fairy == 'DODONGOS_CAVERN_GOSSIP_STONE_FAIRY':
             rule = H.can_break_mud_walls(b) | H.has_item(Items.GORONS_BRACELET,b)
+        elif fairy == 'KF_GOSSIP_STONE_FAIRY':
+            # The stone overlooking Kokiri Forest is on the Lost Woods ledge.
+            # Reach it by climbing from Kokiri Forest OR arriving by a real
+            # route into Lost Woods (including shuffled entrances/shortcuts).
+            # Do not treat reaching the main Kokiri Forest region as sufficient.
+            rule = H.can_climb(b) | CanReachRegion(str(Regions.LOST_WOODS))
         else:
             rule = True_()
         world.set_rule(location,rule)
