@@ -25,7 +25,7 @@
       "y": 531,
       "z": -1540,
       "params": 40972,
-      "region": "RR_DODONGOS_CAVERN_LOBBY",
+      "region": "RR_DODONGOS_CAVERN_STAIRS_UPPER",
       "subtype": "Floor",
       "id": 9820001,
       "name": "Destructible: Dodongo's Cavern Room 0 Floor 2",
@@ -525,6 +525,21 @@
       "id": 9820029,
       "name": "Destructible: Death Mountain Trail Dodongo's Cavern Entrance Boulder",
       "method": "dmt_bombstone"
+    },
+    {
+      "kind": "wall",
+      "scene": 64,
+      "room": 0,
+      "actor": 89,
+      "x": -28,
+      "y": 20,
+      "z": 386,
+      "params": 0,
+      "region": "GRAVEYARD_SHIELD_GRAVE",
+      "subtype": "Wall",
+      "id": 9820030,
+      "name": "Destructible: Graveyard Shield Grave Bombable Wall",
+      "method": "blast"
     }
   ]
 }

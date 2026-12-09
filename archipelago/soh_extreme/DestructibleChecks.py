@@ -80,5 +80,8 @@ def install_rules(world):
                 rule=rule & Has(soul_for_area('Normal Boulder Soul', mode,
                                              'Death Mountain Trail'))
         else:
-            rule=H.has_explosives(bundle)
+            # Physical breakable wall/floor checks allow the Megaton Hammer
+            # wherever the game lets that actor be destroyed by hammer impact.
+            # Keep the separate DMT entrance boulder rule above explosives-only.
+            rule=H.blast_or_smash(bundle)
         world.set_rule(location,rule)

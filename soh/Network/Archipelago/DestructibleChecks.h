@@ -46,6 +46,8 @@ inline constexpr DestructibleCheck kDestructibleChecks[] = {
     {98,3,89,-315,398,780,9820025LL},
     {98,3,89,-248,-3,-3,9820028LL},
     {96,0,463,-1610,677,-735,9820029LL},
+    // Shield Grave (scene 64), the physically authored Bg_Breakwall.
+    {64,0,89,-28,20,386,9820030LL},
 };
 
 // Actor home coordinates can differ by a tiny amount after conversion from

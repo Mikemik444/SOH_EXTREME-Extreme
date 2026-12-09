@@ -4,9 +4,9 @@ The native pickup actor retains grabbedRupeesCounter even when its rupee
 is an AP check. Same ID on replay => no duplicate item. The stage-1 Silver
 Scale prize is the existing vanilla AP check, not a new duplicate.
 """
-from ._vendor_oot_soh.Enums import Regions, Items
+from ._vendor_oot_soh.Enums import Regions, Items, Locations
 from ._vendor_oot_soh import LogicHelpers as H
-from rule_builder.rules import Has
+from rule_builder.rules import Has, CanReachLocation
 from Options import OptionError
 
 BASE = 9822000
@@ -54,5 +54,20 @@ def install_rules(world):
         rule &= Has('NPC Soul')
     if world.options.shuffle_speak.value:
         rule &= Has('Speak' if world.options.shuffle_speak.value == 1 else 'Speak Zora')
+    # Round 2 is unavailable until the first-round prize can be earned;
+    # round 3 requires completing round 2. Do NOT require the actual Silver
+    # Scale item: it can be placed elsewhere by Archipelago. CanReachLocation
+    # expresses the logical ability to complete the preceding round; it does
+    # not claim that the player has already completed it in the live tracker.
+    second_round = rule & CanReachLocation(str(Locations.ZD_DIVING_MINIGAME))
+    third_round = second_round & CanReachLocation('Diving Game: Stage 2 Complete')
     for name in world._extreme_diving_rupees:
-        world.set_rule(world.get_location(name), rule)
+        if name.startswith('Diving Game: Stage 1 '):
+            requirement = rule
+        elif name.startswith('Diving Game: Stage 2 ') or name == 'Diving Game: Stage 2 Complete':
+            requirement = second_round
+        elif name.startswith('Diving Game: Stage 3 ') or name == 'Diving Game: Stage 3 Complete':
+            requirement = third_round
+        else:
+            raise OptionError('Unknown diving-game stage: ' + name)
+        world.set_rule(world.get_location(name), requirement)

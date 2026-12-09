@@ -1,5 +1,4 @@
 #pragma once
-
 #include "align_asset_macro.h"
 #include "randomizerEnums.h"
 #include "soh_assets.h"
@@ -7,111 +6,89 @@
 #include "SoulEmblemAssets.h"
 #include "SoulPortraitHQ.h"
 
-// Resource-name tokens, not decoded pixel pointers. Fast3D needs the resource
-// metadata when these 32x32 RGBA32 portraits are PNG-backed or replaced by mods.
-// Preserve these public names for existing item-table/tracker users.
-static const ALIGN_ASSET(2) char gExtremeSoul_STALFOS[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_STALFOS";
-static const ALIGN_ASSET(2) char gExtremeSoul_OCTOROK[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_OCTOROK";
-static const ALIGN_ASSET(2) char gExtremeSoul_WALLMASTER[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_WALLMASTER";
-static const ALIGN_ASSET(2) char gExtremeSoul_DODONGO[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_DODONGO";
-static const ALIGN_ASSET(2) char gExtremeSoul_KEESE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_KEESE";
-static const ALIGN_ASSET(2) char gExtremeSoul_TEKTITE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_TEKTITE";
-static const ALIGN_ASSET(2) char gExtremeSoul_PEAHAT[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_PEAHAT";
-static const ALIGN_ASSET(2) char gExtremeSoul_LIZALFOS_DINOLFOS[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_LIZALFOS_DINOLFOS";
-static const ALIGN_ASSET(2) char gExtremeSoul_GOHMA_LARVA[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_GOHMA_LARVA";
-static const ALIGN_ASSET(2) char gExtremeSoul_SHABOM[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_SHABOM";
-static const ALIGN_ASSET(2) char gExtremeSoul_BABY_DODONGO[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_BABY_DODONGO";
-static const ALIGN_ASSET(2) char gExtremeSoul_BIRI_BARI[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_BIRI_BARI";
-static const ALIGN_ASSET(2) char gExtremeSoul_TAILPASARAN[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_TAILPASARAN";
-static const ALIGN_ASSET(2) char gExtremeSoul_TORCH_SLUG[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_TORCH_SLUG";
-static const ALIGN_ASSET(2) char gExtremeSoul_MOBLIN[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_MOBLIN";
-static const ALIGN_ASSET(2) char gExtremeSoul_ARMOS[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_ARMOS";
-static const ALIGN_ASSET(2) char gExtremeSoul_DEKU_BABA[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_DEKU_BABA";
-static const ALIGN_ASSET(2) char gExtremeSoul_DEKU_SCRUB[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_DEKU_SCRUB";
-static const ALIGN_ASSET(2) char gExtremeSoul_BUBBLE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_BUBBLE";
-static const ALIGN_ASSET(2) char gExtremeSoul_BEAMOS[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_BEAMOS";
-static const ALIGN_ASSET(2) char gExtremeSoul_FLOORMASTER[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_FLOORMASTER";
-static const ALIGN_ASSET(2) char gExtremeSoul_REDEAD_GIBDO[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_REDEAD_GIBDO";
-static const ALIGN_ASSET(2) char gExtremeSoul_FLARE_DANCER[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_FLARE_DANCER";
-static const ALIGN_ASSET(2) char gExtremeSoul_DEAD_HAND[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_DEAD_HAND";
-static const ALIGN_ASSET(2) char gExtremeSoul_SHELL_BLADE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_SHELL_BLADE";
-static const ALIGN_ASSET(2) char gExtremeSoul_LIKE_LIKE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_LIKE_LIKE";
-static const ALIGN_ASSET(2) char gExtremeSoul_SPIKE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_SPIKE";
-static const ALIGN_ASSET(2) char gExtremeSoul_ANUBIS[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_ANUBIS";
-static const ALIGN_ASSET(2) char gExtremeSoul_IRON_KNUCKLE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_IRON_KNUCKLE";
-static const ALIGN_ASSET(2) char gExtremeSoul_SKULL_KID[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_SKULL_KID";
-static const ALIGN_ASSET(2) char gExtremeSoul_FLYING_POT[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_FLYING_POT";
-static const ALIGN_ASSET(2) char gExtremeSoul_FREEZARD[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_FREEZARD";
-static const ALIGN_ASSET(2) char gExtremeSoul_STINGER[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_STINGER";
-static const ALIGN_ASSET(2) char gExtremeSoul_WOLFOS[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_WOLFOS";
-static const ALIGN_ASSET(2) char gExtremeSoul_GUAY[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_GUAY";
-static const ALIGN_ASSET(2) char gExtremeSoul_JABU_TENTACLE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_JABU_TENTACLE";
-static const ALIGN_ASSET(2) char gExtremeSoul_DARK_LINK[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_DARK_LINK";
-static const ALIGN_ASSET(2) char gExtremeSoul_DOOR_TRAP[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_DOOR_TRAP";
-static const ALIGN_ASSET(2) char gExtremeSoul_FLYING_FLOOR_TILE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_FLYING_FLOOR_TILE";
-static const ALIGN_ASSET(2) char gExtremeSoul_GERUDO_THIEF[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_GERUDO_THIEF";
-static const ALIGN_ASSET(2) char gExtremeSoul_POE_SISTER[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_POE_SISTER";
-static const ALIGN_ASSET(2) char gExtremeSoul_POE[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_POE";
-static const ALIGN_ASSET(2) char gExtremeSoul_LEEVER[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_LEEVER";
-static const ALIGN_ASSET(2) char gExtremeSoul_STALCHILD[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_STALCHILD";
-static const ALIGN_ASSET(2) char gExtremeSoul_BIG_OCTO[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_BIG_OCTO";
-static const ALIGN_ASSET(2) char gExtremeSoul_SKULLTULA[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_SKULLTULA";
-static const ALIGN_ASSET(2) char gExtremeSoul_BUSINESS_SCRUB[] =
-    "__OTR__textures/parameter_static/gExtremeSoul_BUSINESS_SCRUB";
-
+// Existing SoH enemy / category Soul resources are preserved.
+// All tokens are archive resource names, not decoded pixel pointers.
+static const ALIGN_ASSET(2) char gExtremeSoul_STALFOS[] = "__OTR__textures/parameter_static/gExtremeSoul_STALFOS";
+static const ALIGN_ASSET(2) char gExtremeSoul_OCTOROK[] = "__OTR__textures/parameter_static/gExtremeSoul_OCTOROK";
+static const ALIGN_ASSET(2) char gExtremeSoul_WALLMASTER[] = "__OTR__textures/parameter_static/gExtremeSoul_WALLMASTER";
+static const ALIGN_ASSET(2) char gExtremeSoul_DODONGO[] = "__OTR__textures/parameter_static/gExtremeSoul_DODONGO";
+static const ALIGN_ASSET(2) char gExtremeSoul_KEESE[] = "__OTR__textures/parameter_static/gExtremeSoul_KEESE";
+static const ALIGN_ASSET(2) char gExtremeSoul_TEKTITE[] = "__OTR__textures/parameter_static/gExtremeSoul_TEKTITE";
+static const ALIGN_ASSET(2) char gExtremeSoul_PEAHAT[] = "__OTR__textures/parameter_static/gExtremeSoul_PEAHAT";
+static const ALIGN_ASSET(2) char gExtremeSoul_LIZALFOS_DINOLFOS[] = "__OTR__textures/parameter_static/gExtremeSoul_LIZALFOS_DINOLFOS";
+static const ALIGN_ASSET(2) char gExtremeSoul_GOHMA_LARVA[] = "__OTR__textures/parameter_static/gExtremeSoul_GOHMA_LARVA";
+static const ALIGN_ASSET(2) char gExtremeSoul_SHABOM[] = "__OTR__textures/parameter_static/gExtremeSoul_SHABOM";
+static const ALIGN_ASSET(2) char gExtremeSoul_BABY_DODONGO[] = "__OTR__textures/parameter_static/gExtremeSoul_BABY_DODONGO";
+static const ALIGN_ASSET(2) char gExtremeSoul_BIRI_BARI[] = "__OTR__textures/parameter_static/gExtremeSoul_BIRI_BARI";
+static const ALIGN_ASSET(2) char gExtremeSoul_TAILPASARAN[] = "__OTR__textures/parameter_static/gExtremeSoul_TAILPASARAN";
+static const ALIGN_ASSET(2) char gExtremeSoul_TORCH_SLUG[] = "__OTR__textures/parameter_static/gExtremeSoul_TORCH_SLUG";
+static const ALIGN_ASSET(2) char gExtremeSoul_MOBLIN[] = "__OTR__textures/parameter_static/gExtremeSoul_MOBLIN";
+static const ALIGN_ASSET(2) char gExtremeSoul_ARMOS[] = "__OTR__textures/parameter_static/gExtremeSoul_ARMOS";
+static const ALIGN_ASSET(2) char gExtremeSoul_DEKU_BABA[] = "__OTR__textures/parameter_static/gExtremeSoul_DEKU_BABA";
+static const ALIGN_ASSET(2) char gExtremeSoul_DEKU_SCRUB[] = "__OTR__textures/parameter_static/gExtremeSoul_DEKU_SCRUB";
+static const ALIGN_ASSET(2) char gExtremeSoul_BUBBLE[] = "__OTR__textures/parameter_static/gExtremeSoul_BUBBLE";
+static const ALIGN_ASSET(2) char gExtremeSoul_BEAMOS[] = "__OTR__textures/parameter_static/gExtremeSoul_BEAMOS";
+static const ALIGN_ASSET(2) char gExtremeSoul_FLOORMASTER[] = "__OTR__textures/parameter_static/gExtremeSoul_FLOORMASTER";
+static const ALIGN_ASSET(2) char gExtremeSoul_REDEAD_GIBDO[] = "__OTR__textures/parameter_static/gExtremeSoul_REDEAD_GIBDO";
+static const ALIGN_ASSET(2) char gExtremeSoul_FLARE_DANCER[] = "__OTR__textures/parameter_static/gExtremeSoul_FLARE_DANCER";
+static const ALIGN_ASSET(2) char gExtremeSoul_DEAD_HAND[] = "__OTR__textures/parameter_static/gExtremeSoul_DEAD_HAND";
+static const ALIGN_ASSET(2) char gExtremeSoul_SHELL_BLADE[] = "__OTR__textures/parameter_static/gExtremeSoul_SHELL_BLADE";
+static const ALIGN_ASSET(2) char gExtremeSoul_LIKE_LIKE[] = "__OTR__textures/parameter_static/gExtremeSoul_LIKE_LIKE";
+static const ALIGN_ASSET(2) char gExtremeSoul_SPIKE[] = "__OTR__textures/parameter_static/gExtremeSoul_SPIKE";
+static const ALIGN_ASSET(2) char gExtremeSoul_ANUBIS[] = "__OTR__textures/parameter_static/gExtremeSoul_ANUBIS";
+static const ALIGN_ASSET(2) char gExtremeSoul_IRON_KNUCKLE[] = "__OTR__textures/parameter_static/gExtremeSoul_IRON_KNUCKLE";
+static const ALIGN_ASSET(2) char gExtremeSoul_SKULL_KID[] = "__OTR__textures/parameter_static/gExtremeSoul_SKULL_KID";
+static const ALIGN_ASSET(2) char gExtremeSoul_FLYING_POT[] = "__OTR__textures/parameter_static/gExtremeSoul_FLYING_POT";
+static const ALIGN_ASSET(2) char gExtremeSoul_FREEZARD[] = "__OTR__textures/parameter_static/gExtremeSoul_FREEZARD";
+static const ALIGN_ASSET(2) char gExtremeSoul_STINGER[] = "__OTR__textures/parameter_static/gExtremeSoul_STINGER";
+static const ALIGN_ASSET(2) char gExtremeSoul_WOLFOS[] = "__OTR__textures/parameter_static/gExtremeSoul_WOLFOS";
+static const ALIGN_ASSET(2) char gExtremeSoul_GUAY[] = "__OTR__textures/parameter_static/gExtremeSoul_GUAY";
+static const ALIGN_ASSET(2) char gExtremeSoul_JABU_TENTACLE[] = "__OTR__textures/parameter_static/gExtremeSoul_JABU_TENTACLE";
+static const ALIGN_ASSET(2) char gExtremeSoul_DARK_LINK[] = "__OTR__textures/parameter_static/gExtremeSoul_DARK_LINK";
+static const ALIGN_ASSET(2) char gExtremeSoul_DOOR_TRAP[] = "__OTR__textures/parameter_static/gExtremeSoul_DOOR_TRAP";
+static const ALIGN_ASSET(2) char gExtremeSoul_FLYING_FLOOR_TILE[] = "__OTR__textures/parameter_static/gExtremeSoul_FLYING_FLOOR_TILE";
+static const ALIGN_ASSET(2) char gExtremeSoul_GERUDO_THIEF[] = "__OTR__textures/parameter_static/gExtremeSoul_GERUDO_THIEF";
+static const ALIGN_ASSET(2) char gExtremeSoul_POE_SISTER[] = "__OTR__textures/parameter_static/gExtremeSoul_POE_SISTER";
+static const ALIGN_ASSET(2) char gExtremeSoul_POE[] = "__OTR__textures/parameter_static/gExtremeSoul_POE";
+static const ALIGN_ASSET(2) char gExtremeSoul_LEEVER[] = "__OTR__textures/parameter_static/gExtremeSoul_LEEVER";
+static const ALIGN_ASSET(2) char gExtremeSoul_STALCHILD[] = "__OTR__textures/parameter_static/gExtremeSoul_STALCHILD";
+static const ALIGN_ASSET(2) char gExtremeSoul_BIG_OCTO[] = "__OTR__textures/parameter_static/gExtremeSoul_BIG_OCTO";
+static const ALIGN_ASSET(2) char gExtremeSoul_SKULLTULA[] = "__OTR__textures/parameter_static/gExtremeSoul_SKULLTULA";
+static const ALIGN_ASSET(2) char gExtremeSoul_BUSINESS_SCRUB[] = "__OTR__textures/parameter_static/gExtremeSoul_BUSINESS_SCRUB";
 static const ALIGN_ASSET(2) char gBoulderSoulNormalTex[] = "__OTR__textures/parameter_static/gBoulderSoulNormal";
 static const ALIGN_ASSET(2) char gBoulderSoulSilverTex[] = "__OTR__textures/parameter_static/gBoulderSoulSilver";
 static const ALIGN_ASSET(2) char gBoulderSoulGoldenTex[] = "__OTR__textures/parameter_static/gBoulderSoulGolden";
 
-// Every soul in the current RandomizerGet enum is explicitly listed below.
-// Do not infer membership from numeric ranges: the last eight enemy souls were
-// appended AFTER unrelated items, and the bean/boss groups live elsewhere.
+// Dedicated note icons for the 13 AP-only song-note rewards.
+static const ALIGN_ASSET(2) char gExtremeNote_GENERIC[] = "__OTR__textures/parameter_static/gExtremeNote_GENERIC";
+static const ALIGN_ASSET(2) char gExtremeNote_GENERIC_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_GENERIC_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_ZELDA[] = "__OTR__textures/parameter_static/gExtremeNote_ZELDA";
+static const ALIGN_ASSET(2) char gExtremeNote_ZELDA_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_ZELDA_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_EPONA[] = "__OTR__textures/parameter_static/gExtremeNote_EPONA";
+static const ALIGN_ASSET(2) char gExtremeNote_EPONA_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_EPONA_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_SARIA[] = "__OTR__textures/parameter_static/gExtremeNote_SARIA";
+static const ALIGN_ASSET(2) char gExtremeNote_SARIA_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_SARIA_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_SUN[] = "__OTR__textures/parameter_static/gExtremeNote_SUN";
+static const ALIGN_ASSET(2) char gExtremeNote_SUN_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_SUN_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_TIME[] = "__OTR__textures/parameter_static/gExtremeNote_TIME";
+static const ALIGN_ASSET(2) char gExtremeNote_TIME_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_TIME_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_STORMS[] = "__OTR__textures/parameter_static/gExtremeNote_STORMS";
+static const ALIGN_ASSET(2) char gExtremeNote_STORMS_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_STORMS_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_MINUET[] = "__OTR__textures/parameter_static/gExtremeNote_MINUET";
+static const ALIGN_ASSET(2) char gExtremeNote_MINUET_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_MINUET_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_BOLERO[] = "__OTR__textures/parameter_static/gExtremeNote_BOLERO";
+static const ALIGN_ASSET(2) char gExtremeNote_BOLERO_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_BOLERO_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_SERENADE[] = "__OTR__textures/parameter_static/gExtremeNote_SERENADE";
+static const ALIGN_ASSET(2) char gExtremeNote_SERENADE_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_SERENADE_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_REQUIEM[] = "__OTR__textures/parameter_static/gExtremeNote_REQUIEM";
+static const ALIGN_ASSET(2) char gExtremeNote_REQUIEM_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_REQUIEM_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_NOCTURNE[] = "__OTR__textures/parameter_static/gExtremeNote_NOCTURNE";
+static const ALIGN_ASSET(2) char gExtremeNote_NOCTURNE_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_NOCTURNE_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_PRELUDE[] = "__OTR__textures/parameter_static/gExtremeNote_PRELUDE";
+static const ALIGN_ASSET(2) char gExtremeNote_PRELUDE_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_PRELUDE_GUI";
+static const ALIGN_ASSET(2) char gExtremeNote_FLOW_OF_TIME[] = "__OTR__textures/parameter_static/gExtremeNote_FLOW_OF_TIME";
+static const ALIGN_ASSET(2) char gExtremeNote_FLOW_OF_TIME_GUI[] = "__OTR__textures/parameter_static/gExtremeNote_FLOW_OF_TIME_GUI";
+
 typedef enum SohExtremeSoulVisualKind {
     SOH_SOUL_SKULL,
     SOH_SOUL_PORTRAIT,
@@ -182,7 +159,7 @@ static const SohExtremeSoulVisual sSohExtremeSoulVisuals[] = {
     { RG_POT_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 240, 150, 100 },
     { RG_CRATE_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 210, 165, 95 },
     { RG_GRASS_SOUL, gBossSoulTex, SOH_SOUL_SKULL, 105, 230, 110 },
-    { RG_NORMAL_BOULDER_SOUL, gBoulderSoulNormalTex, SOH_SOUL_PORTRAIT,  55, 210, 175 },
+    { RG_NORMAL_BOULDER_SOUL, gBoulderSoulNormalTex, SOH_SOUL_PORTRAIT, 55, 210, 175 },
     { RG_SILVER_BOULDER_SOUL, gBoulderSoulSilverTex, SOH_SOUL_PORTRAIT, 65, 185, 245 },
     { RG_GOLDEN_BOULDER_SOUL, gBoulderSoulGoldenTex, SOH_SOUL_PORTRAIT, 245, 190, 55 },
     { RG_RED_BOULDER_SOUL, gBoulderSoulNormalTex, SOH_SOUL_PORTRAIT, 240, 80, 55 },
@@ -217,14 +194,26 @@ static const SohExtremeSoulVisual sSohExtremeSoulVisuals[] = {
     { RG_BONGO_BONGO_SOUL, gBossSoulTex, SOH_SOUL_BOSS, 126, 16, 177 },
     { RG_TWINROVA_SOUL, gBossSoulTex, SOH_SOUL_BOSS, 222, 158, 47 },
     { RG_GANON_SOUL, gBossSoulTex, SOH_SOUL_BOSS, 150, 150, 150 },
+    { RG_AP_SONG_NOTE, gExtremeNote_GENERIC, SOH_SOUL_PORTRAIT, 190, 145, 255 },
+    { RG_AP_NOTE_ZELDA, gExtremeNote_ZELDA, SOH_SOUL_PORTRAIT, 255, 216, 86 },
+    { RG_AP_NOTE_EPONA, gExtremeNote_EPONA, SOH_SOUL_PORTRAIT, 240, 169, 87 },
+    { RG_AP_NOTE_SARIA, gExtremeNote_SARIA, SOH_SOUL_PORTRAIT, 95, 235, 117 },
+    { RG_AP_NOTE_SUN, gExtremeNote_SUN, SOH_SOUL_PORTRAIT, 255, 216, 86 },
+    { RG_AP_NOTE_TIME, gExtremeNote_TIME, SOH_SOUL_PORTRAIT, 90, 180, 255 },
+    { RG_AP_NOTE_STORMS, gExtremeNote_STORMS, SOH_SOUL_PORTRAIT, 130, 180, 255 },
+    { RG_AP_NOTE_MINUET, gExtremeNote_MINUET, SOH_SOUL_PORTRAIT, 94, 245, 132 },
+    { RG_AP_NOTE_BOLERO, gExtremeNote_BOLERO, SOH_SOUL_PORTRAIT, 255, 108, 69 },
+    { RG_AP_NOTE_SERENADE, gExtremeNote_SERENADE, SOH_SOUL_PORTRAIT, 70, 215, 245 },
+    { RG_AP_NOTE_REQUIEM, gExtremeNote_REQUIEM, SOH_SOUL_PORTRAIT, 239, 171, 72 },
+    { RG_AP_NOTE_NOCTURNE, gExtremeNote_NOCTURNE, SOH_SOUL_PORTRAIT, 177, 105, 248 },
+    { RG_AP_NOTE_PRELUDE, gExtremeNote_PRELUDE, SOH_SOUL_PORTRAIT, 228, 218, 255 },
+    { RG_FLOW_OF_TIME, gExtremeNote_FLOW_OF_TIME, SOH_SOUL_PORTRAIT, 90, 190, 245 },
 };
 
 enum {
     SOH_EXTREME_SOUL_VISUAL_COUNT = sizeof(sSohExtremeSoulVisuals) / sizeof(sSohExtremeSoulVisuals[0])
 };
 
-// Accept an int so an invalid/foreign get-item ID can be rejected without first
-// converting it to a RandomizerGet enum or indexing an unrelated boss palette.
 static inline const SohExtremeSoulVisual* SohExtreme_GetSoulVisual(int item) {
     for (unsigned int i = 0; i < SOH_EXTREME_SOUL_VISUAL_COUNT; ++i) {
         if ((int)sSohExtremeSoulVisuals[i].item == item) {
@@ -234,12 +223,8 @@ static inline const SohExtremeSoulVisual* SohExtreme_GetSoulVisual(int item) {
     return 0;
 }
 
-// Compatibility entry point. StaticData::InitItemTable already calls this for
-// EVERY item and installs Randomizer_DrawEnemySoul for each non-null result.
-// Returning all soul icons here extends that existing registration to category,
-// animal, bean and boss souls, without altering any Item/GetItemEntry identity,
-// progression flag, get-item animation, Archipelago ID, or ownership rule.
-// Enemy portraits are unchanged; beans and bosses retain their existing UI icons.
+// Called for EVERY item during StaticData::InitItemTable. Native get-item
+// plumbing, AP identity and randomizer flags are not modified.
 static inline const char* SohExtreme_GetEnemySoulIcon(RandomizerGet item) {
     const auto* emblem = SohExtreme_GetSoulEmblem((int)item);
     if (emblem != nullptr) return emblem->icon;
@@ -247,11 +232,27 @@ static inline const char* SohExtreme_GetEnemySoulIcon(RandomizerGet item) {
     return visual != 0 ? visual->icon : 0;
 }
 
-// ImGui accepts full-resolution resources. Do not use these 128px tokens in a
-// native 32px texture upload (messages, pause menu or get-item display lists).
+// High-resolution GUI visuals are never sent to a 32x32 native TLUT upload.
 static inline const char* SohExtreme_GetSoulGuiIcon(int item) {
     const auto* emblem = SohExtreme_GetSoulEmblem(item);
     if (emblem != nullptr) return emblem->gui;
+    switch (static_cast<RandomizerGet>(item)) {
+        case RG_AP_SONG_NOTE: return gExtremeNote_GENERIC_GUI;
+        case RG_AP_NOTE_ZELDA: return gExtremeNote_ZELDA_GUI;
+        case RG_AP_NOTE_EPONA: return gExtremeNote_EPONA_GUI;
+        case RG_AP_NOTE_SARIA: return gExtremeNote_SARIA_GUI;
+        case RG_AP_NOTE_SUN: return gExtremeNote_SUN_GUI;
+        case RG_AP_NOTE_TIME: return gExtremeNote_TIME_GUI;
+        case RG_AP_NOTE_STORMS: return gExtremeNote_STORMS_GUI;
+        case RG_AP_NOTE_MINUET: return gExtremeNote_MINUET_GUI;
+        case RG_AP_NOTE_BOLERO: return gExtremeNote_BOLERO_GUI;
+        case RG_AP_NOTE_SERENADE: return gExtremeNote_SERENADE_GUI;
+        case RG_AP_NOTE_REQUIEM: return gExtremeNote_REQUIEM_GUI;
+        case RG_AP_NOTE_NOCTURNE: return gExtremeNote_NOCTURNE_GUI;
+        case RG_AP_NOTE_PRELUDE: return gExtremeNote_PRELUDE_GUI;
+        case RG_FLOW_OF_TIME: return gExtremeNote_FLOW_OF_TIME_GUI;
+        default: break;
+    }
     if (SohExtreme_GetSoulVisual(item) == nullptr) return nullptr;
     return SohExtreme_GetHqSoulPortrait(static_cast<RandomizerGet>(item));
 }

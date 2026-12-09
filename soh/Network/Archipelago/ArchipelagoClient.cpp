@@ -157,13 +157,10 @@ static void ApplyApInteractionEffect(const Actor* actor) {
         (row->fountainSlot != 0 || row->scene == SCENE_WATER_TEMPLE)) return;
     if (row->flag >= 0 && row->flag < 63)
         Flags_SetSwitch(gPlayState, row->flag);
-    // A collected switch-effect item activates the real switch automatically.
-    // Its independent activation check must not become impossible just because
-    // the flag was already set before Link physically stepped on the switch.
-    if (row->songType < 0 && InteractionOptionOn("SwitchSendsCheck")) {
-        auto& ap = ArchipelagoClient::GetInstance();
-        if (ap.IsLocationActive(row->checkId)) ap.SendLocation(row->checkId, true);
-    }
+    // SOH-EXTREME: obtaining the switch-effect item activates only the
+    // underlying persistent switch flag.  The separate AP On check remains
+    // a physical interaction, reported by ObjSwitch_Update/ObjSwitch_SetOn.
+    // Never grant a location merely because its unlock item was received.
     if (row->songType == 1) Flags_SetEventChkInf(EVENTCHKINF_OPENED_ZORAS_DOMAIN);
     if (row->songType == 2) Flags_SetEventChkInf(EVENTCHKINF_DRAINED_WELL_IN_KAKARIKO);
     if (row->songType == 4) Flags_SetEventChkInf(EVENTCHKINF_OPENED_THE_DOOR_OF_TIME);

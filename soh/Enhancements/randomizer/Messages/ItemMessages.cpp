@@ -14,6 +14,7 @@
 #include "soh/Enhancements/custom-message/CustomMessageTypes.h"
 #include "soh/Enhancements/randomizer/Traps.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/ArchipelagoAssets.h"
 #include "soh/Enhancements/randomizer/item.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
 #include "soh/ShipInit.hpp"
@@ -167,6 +168,7 @@ void BuildCustomItemMessage(Player* player, CustomMessage& msg) {
         switch (rgid) {
             case RG_GRASS_SOUL: requiredPrefix = "%gGrass Soul "; break;
             case RG_POT_SOUL: requiredPrefix = "%gPot Soul - "; break;
+            case RG_ROCK_SOUL: requiredPrefix = "%gRock Soul - "; break;
             case RG_NORMAL_BOULDER_SOUL: requiredPrefix = "%gNormal Boulder Soul - "; break;
             case RG_SILVER_BOULDER_SOUL: requiredPrefix = "%gSilver Boulder Soul - "; break;
             case RG_GOLDEN_BOULDER_SOUL: requiredPrefix = "%gGolden Boulder Soul - "; break;
@@ -250,6 +252,23 @@ void LoadCustomItemIcon(bool displayAsEnglish) {
         rgid = RG_TRIFORCE_PIECE;
         customIcon = Rando::StaticData::RetrieveItem(RG_TRIFORCE_PIECE).GetCustomIcon();
         iconSize = Rando::StaticData::RetrieveItem(RG_TRIFORCE_PIECE).GetCustomIconSize();
+    }
+    // Location-specific switch and song-effect items share the harmless
+    // RG_AP_REMOTE_IMPORTANT presentation. Select their own icon for the
+    // CURRENT receipt without changing the native get-item ID, AP identity,
+    // randomizer flags, or any cross-game item presentation.
+    if (rgid == RG_AP_REMOTE_IMPORTANT) {
+        const char* effectName = Archipelago_GetRemotePickupDescription();
+        if (effectName != nullptr) {
+            if (std::strncmp(effectName, "Unlocked Switch: ", sizeof("Unlocked Switch: ")-1) == 0 ||
+                std::strncmp(effectName, "Switch Effect: ", sizeof("Switch Effect: ")-1) == 0) {
+                customIcon = gExtremeSwitchEffectTex;
+                iconSize = ICON_SIZE_32;
+            } else if (std::strncmp(effectName, "Song Effect: ", sizeof("Song Effect: ")-1) == 0) {
+                customIcon = gExtremeSongLocationEffectTex;
+                iconSize = ICON_SIZE_32;
+            }
+        }
     }
     if (customIcon != nullptr) {
         static int16_t sIconItem32XOffsets[] = { 74, 74, 74, 54 };
