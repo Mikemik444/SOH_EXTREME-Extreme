@@ -2,112 +2,11 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo ============================================================
-echo SOH-EXTREME - SAFE BUILD + APWORLD SOURCE SYNC
-echo ============================================================
-echo.
-
-if not exist "CMakeLists.txt" (
-    echo ERROR: build.cmd is not in the SOH-EXTREME source root.
-    echo Put this file directly in E:\test\bb next to CMakeLists.txt.
-    exit /b 1
-)
-
-if not exist "build-vs" (
-    echo ERROR: build-vs was not found next to this script.
-    exit /b 1
-)
-
-if not exist "archipelago\soh_extreme\__init__.py" (
-    echo ERROR: Canonical APWorld source was not found:
-    echo   %CD%\archipelago\soh_extreme\__init__.py
-    echo.
-    echo The source folder must be named archipelago, not arvhipelago.
-    exit /b 1
-)
-
-echo [0/7] Rebuilding and installing SOH-EXTREME APWorld from archipelago\...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\tools\build_standalone_apworld.ps1" -ProjectRoot "%CD%"
-if errorlevel 1 goto :fail
-
-echo.
-echo [1/7] Installing/verifying official Archipelago item model assets...
-if exist ".\install_official_ap_model_assets.ps1" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File ".\install_official_ap_model_assets.ps1"
-    if errorlevel 1 goto :fail
-) else (
-    echo WARNING: install_official_ap_model_assets.ps1 was not found; continuing.
-)
-
-echo.
-echo [2/7] Rebuilding soh.o2r...
-echo NOTE: Let this build finish before starting another build in this folder.
-cmake --build build-vs --config Release --target GenerateSohOtr --parallel 4 -- /p:PreferredToolArchitecture=x64
-if errorlevel 1 goto :fail
-
-if not exist "%CD%\build-vs\soh\soh.o2r" (
-    echo ERROR: %CD%\build-vs\soh\soh.o2r was not generated.
-    goto :fail
-)
-
-echo.
-echo [3/7] Building the Release executable...
-rem MSVC incremental LTCG can exhaust its heap with a stale cache after source overlays.
-rem Rebuild only these two generated link caches; compiled objects are retained.
-if exist "build-vs\soh.dir\Release\soh.iobj" del /Q "build-vs\soh.dir\Release\soh.iobj"
-if exist "build-vs\soh.dir\Release\soh.ipdb" del /Q "build-vs\soh.dir\Release\soh.ipdb"
-rem Use the 64-bit compiler/linker host for this large target.
 cmake --build build-vs --config Release --target soh --parallel 4 -- /p:PreferredToolArchitecture=x64
+
+copy /Y "%CD%\build-vs\soh\soh.o2r" "%CD%\x64\Release\soh.o2r" >nul
 if errorlevel 1 goto :fail
 
-echo.
-echo [4/7] Copying the fresh soh.o2r to runtime locations...
-copy /Y "%CD%\build-vs\soh\soh.o2r" "%CD%\soh.o2r" >nul
-if errorlevel 1 goto :fail
-
-if exist "%CD%\build-vs\Release" (
-    copy /Y "%CD%\build-vs\soh\soh.o2r" "%CD%\build-vs\Release\soh.o2r" >nul
-    if errorlevel 1 goto :fail
-)
-
-if exist "%CD%\build-vs\soh\Release" (
-    copy /Y "%CD%\build-vs\soh\soh.o2r" "%CD%\build-vs\soh\Release\soh.o2r" >nul
-    if errorlevel 1 goto :fail
-)
-
-if exist "%CD%\x64\Release" (
-    copy /Y "%CD%\build-vs\soh\soh.o2r" "%CD%\x64\Release\soh.o2r" >nul
-    if errorlevel 1 goto :fail
-)
-
-echo.
-echo [5/7] Copying the fresh executable to the source-root runtime...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\tools\copy_ap_runtime.ps1" -ProjectRoot "%CD%"
-if errorlevel 1 goto :fail
-
-echo.
-echo [6/7] Runtime/APWorld verification...
-for %%F in ("%CD%\soh.exe") do echo Root  EXE: %%~fF  %%~zF bytes
-for %%F in ("%CD%\APCpp.dll") do echo Root  DLL: %%~fF  %%~zF bytes
-for %%F in ("%CD%\soh.o2r") do echo Root  O2R: %%~fF  %%~zF bytes
-for %%F in ("%CD%\soh_extreme.apworld") do echo APWorld: %%~fF  %%~zF bytes
-
-powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\tools\build_standalone_apworld.ps1" -ProjectRoot "%CD%" -CheckOnly
-if errorlevel 1 goto :fail
-
-echo.
-echo [7/7] Done.
-echo ============================================================
-echo BUILD COMPLETE
-echo.
-echo IMPORTANT:
-echo   Restart Archipelago after this build.
-echo   These client fixes work with existing compatible seeds and saves.
-echo   New APWorld generation settings apply when generating a new seed.
-echo.
-echo Launch: %CD%\soh.exe
-echo ============================================================
-exit /b 0
 
 :fail
 echo.

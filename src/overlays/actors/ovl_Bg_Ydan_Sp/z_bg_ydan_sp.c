@@ -406,12 +406,17 @@ void BgYdanSp_WallWebIdle(BgYdanSp* this, PlayState* play) {
 
     player = GET_PLAYER(play);
     if (Flags_GetSwitch(play, this->burnSwitchFlag) || (this->trisCollider.base.acFlags & 2)) {
+        // Preserve the actor's authored coordinates for the AP check lookup.
+        // The burn effect changes home.pos afterward; reporting then is too late.
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
         this->dyna.actor.home.pos.y = this->dyna.actor.world.pos.y + 80.0f;
         BgYdanSp_BurnWeb(this, play);
     } else if (player->heldItemAction == PLAYER_IA_DEKU_STICK && player->unk_860 != 0) {
         Actor_WorldToActorCoords(&this->dyna.actor, &sp30, &player->meleeWeaponInfo[0].tip);
         if (fabsf(sp30.x) < 100.0f && sp30.z < 1.0f && sp30.y < 200.0f) {
             OnePointCutscene_Init(play, 3020, 40, &this->dyna.actor, CAM_ID_MAIN);
+            // The torch tip is only the animation origin, not this web's ID.
+            Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
             Math_Vec3f_Copy(&this->dyna.actor.home.pos, &player->meleeWeaponInfo[0].tip);
             BgYdanSp_BurnWeb(this, play);
         }
