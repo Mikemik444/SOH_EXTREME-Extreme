@@ -51,6 +51,21 @@ def create_locations(world, actual_regions):
         world._extreme_gossip_read_checks[c['name']] = c
 
 
+def gerudo_valley_stone_access(bundle):
+    """Reach the lower Gerudo Valley stone using one physical, valid route.
+
+    A three-heart fall, Swim, or a Child Cucco glide (Cucco Soul + Grab
+    when those abilities are shuffled) reaches the stone. Merely reaching
+    the Gerudo Valley scene as Child is not sufficient. Keep this check-level
+    rule even if a randomized entrance marks its parent region reachable.
+    """
+    return (
+        H.hearts_at_least(bundle, 3)
+        | H.can_swim(bundle)
+        | (H.is_child(bundle) & H.has_animal_soul(bundle, "Cucco") & H.can_grab(bundle))
+    )
+
+
 def install_rules(world):
     for name, c in getattr(world, '_extreme_gossip_read_checks', {}).items():
         location = world.get_location(name)
@@ -66,6 +81,8 @@ def install_rules(world):
             rule = H.can_reach_zr_raised_ledge(b)
         elif fairy == 'DODONGOS_CAVERN_GOSSIP_STONE_FAIRY':
             rule = H.can_break_mud_walls(b) | H.has_item(Items.GORONS_BRACELET,b)
+        elif fairy == 'GV_GOSSIP_STONE_FAIRY':
+            rule = gerudo_valley_stone_access(b)
         elif fairy == 'KF_GOSSIP_STONE_FAIRY':
             # The stone overlooking Kokiri Forest is on the Lost Woods ledge.
             # Reach it by climbing from Kokiri Forest OR arriving by a real

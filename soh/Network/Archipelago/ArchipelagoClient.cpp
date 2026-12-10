@@ -4458,6 +4458,21 @@ void ArchipelagoClient::Update() {
         SPDLOG_DEBUG("[Archipelago] Active AP location set refreshed; Check Finder resync scheduled");
     }
 
+    // Reconcile a Dodongo's Cavern entrance rock already destroyed in this AP
+    // save before the 9820029 physical-collision report was installed. The
+    // permanent EVENTCHKINF flag is set only by the actual destruction handler.
+    // Delay until the active seed is loaded/authenticated, and do not resubmit
+    // a confirmed or pending location. Never infer completion from merely
+    // reaching Death Mountain Trail or receiving the Boulder Soul.
+    constexpr int64_t kDodongoEntranceBoulderLocation = 9820029LL;
+    if (IsAuthenticated() && activeLocationsLoaded &&
+        gPlayState->sceneNum == SCENE_DEATH_MOUNTAIN_TRAIL &&
+        Flags_GetEventChkInf(EVENTCHKINF_BOMBED_DODONGOS_CAVERN_ENTRANCE) &&
+        IsLocationActive(kDodongoEntranceBoulderLocation) &&
+        !IsLocationSubmitted(kDodongoEntranceBoulderLocation)) {
+        SendLocation(kDodongoEntranceBoulderLocation, false);
+    }
+
     // Keep AP authoritative without scanning every randomizer option every frame.
     // A local menu edit is repaired within roughly one second.
     if (IsAuthenticated() && slotSettingsLoaded) {

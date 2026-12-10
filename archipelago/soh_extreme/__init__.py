@@ -2855,33 +2855,11 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 if target is not None and target.name == dmc_pots_entry_name:
                     add_resolved_rule(entrance, dmc_pots_gate, register_indirects=True)
 
-        # Dodongo's Cavern lower Lizalfos heart approach:
-        # adult can cross directly; child needs Grab / Power Bracelet.
-        for source_region in actual_regions.values():
-            if "DODONGOS CAVERN SE CORRIDOR" not in source_region.name.upper():
-                continue
-            # LogicHelpers age rules require the canonical Regions enum value,
-            # not the runtime SohRegion instance.
-            source_region_enum = next(
-                (region_enum for region_enum in Regions if str(region_enum) == source_region.name),
-                None,
-            )
-            if source_region_enum is None:
-                raise OptionError(
-                    "SOH-EXTREME logic audit failed: could not resolve region enum for "
-                    f"{source_region.name!r}"
-                )
-            bundle = (source_region_enum, self)
-            for entrance in source_region.exits:
-                target = getattr(entrance, "connected_region", None)
-                if target is None:
-                    continue
-                if "DODONGOS CAVERN NEAR LOWER LIZALFOS" in target.name.upper():
-                    self.set_rule(
-                        entrance,
-                        is_adult(bundle) |
-                        (Has("Grab / Power Bracelet") if o.shuffle_grab.value else True_()),
-                    )
+        # Do not override Dodongo's Cavern Lower Lizalfos switch shutter here.
+        # The original connect_regions() edge preserves Grab/Power Bracelet AND
+        # the physically cataloged Room 1 Flag 54 switch item when switch effects are enabled.
+        # Adult access via the Dodongo Room remains a separate valid entrance.
+        # Overwriting that edge with an age-only predicate would bypass the gate.
 
         # Fork checks that physically exist in more than one native source region
         # use the exact OR of those live regions. Their parent is the neutral
@@ -4386,48 +4364,84 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                     source.tags is not None and source.tags & LocTag.Scrub):
                 require(location, "Scrub Soul")
 
-        # Physical grotto blockers. Native SOURCE-side crossings carry these
-        # gates when their own entrance pool is randomized (see
-        # BoulderEntrances.ENDPOINT_SOUL_KINDS). When that pool is unshuffled,
-        # require the matching physical category on the fixed inbound edge.
-        # Never attach the gate to an arbitrary randomized *arrival* at the
-        # destination grotto: that would incorrectly require another area's
-        # Soul and can cause invalid/unsatisfiable tracker routes.
+        # Physical grotto blockers must be read from the SAME source-endpoint
+        # catalog as shuffled grotto entrances.  In particular LW entrances
+        # 1817/1818 are Normal Boulder Soul obstacles, NOT small Rock Soul
+        # obstructions.  No regional Rock Soul - Lost Woods exists in the item
+        # pool, so using a Rock Soul gate makes every check in those two grottos
+        # permanently unreachable even with the complete inventory.
+        #
+        # With grotto shuffle disabled, apply each gate ONLY to its actual
+        # physical source -> grotto edge.  Never require a source obstacle on
+        # an unrelated route into the same destination, or on the return path.
         if not o.shuffle_grotto_entrances.value:
-            # Physical obstruction classes must match native entrance rules.
-            # Small carryable rocks use Rock Soul; bomb-triggered holes with no
-            # covering rock do not gain a fictitious Boulder Soul requirement.
-            # The DMC Scrub grotto is a genuine red-boulder/Hammer entrance.
-            fixed_grotto_blockers = {
-                'RR_COLOSSUS_GROTTO': 'Rock Soul',
-                'RR_DMC_SCRUB_GROTTO': 'Red Boulder Soul',
-                'RR_DMC_UPPER_GROTTO': 'Rock Soul',
-                'RR_DMT_COW_GROTTO': 'Rock Soul',
-                'RR_GV_OCTOROK_GROTTO': 'Rock Soul',
-                'RR_HF_FAIRY_GROTTO': 'Rock Soul',
-                'RR_HF_NEAR_MARKET_GROTTO': 'Rock Soul',
-                'RR_HF_SOUTHEAST_GROTTO': 'Rock Soul',
-                'RR_LW_NEAR_SHORTCUTS_GROTTO': 'Rock Soul',
-                'RR_LW_SCRUBS_GROTTO': 'Rock Soul',
-                'RR_ZR_FAIRY_GROTTO': 'Rock Soul',
-            }
-            gated_grotto_regions = {
-                resolved: (kind, object_soul_area_from_region(rr))
-                for rr, kind in fixed_grotto_blockers.items()
-                if (resolved := rr_direct_region_name(rr)) is not None
-            }
+            from .BoulderEntrances import ENDPOINT_SOUL_KINDS
+            from importlib.resources import files as package_files
+
+            physical_entrances = json.loads(
+                package_files(__package__).joinpath('EntranceCatalog.json').read_text(encoding='utf-8')
+            )
+            fixed_grotto_gates = {}
+            for endpoint in physical_entrances:
+                if endpoint.get('category') != 'grottos':
+                    continue
+                soul_kind = ENDPOINT_SOUL_KINDS.get(endpoint['id'])
+                if soul_kind is None:
+                    continue  # Uncovered holes require the usual shovel/explosives rules.
+
+                source_region = rr_direct_region_name(endpoint['source'])
+                target_region = rr_direct_region_name(endpoint['target'])
+                if source_region is None or target_region is None:
+                    raise OptionError(
+                        f"Missing physical grotto endpoint region for {endpoint['id']}: "
+                        f"{endpoint['source']} -> {endpoint['target']}"
+                    )
+                # Source area (never shuffled destination area) owns the Soul.
+                source_area = object_soul_area_from_region(endpoint['source'])
+                edge = (source_region, target_region)
+                required = (soul_kind, source_area)
+                existing = fixed_grotto_gates.setdefault(edge, required)
+                if existing != required:
+                    raise OptionError(f'Conflicting physical grotto obstacle for {edge}: {existing} / {required}')
+
+            allowed_soul_items = {}
+            applied_grotto_gates = set()
             for region in self.multiworld.regions:
                 if region.player != self.player:
                     continue
                 for entrance in region.exits:
                     connected = getattr(entrance, 'connected_region', None)
-                    info = gated_grotto_regions.get(connected.name) if connected else None
-                    if info:
-                        kind, area = info
-                        option = o.shuffle_rock_soul if kind == 'Rock Soul' else o.shuffle_boulder_soul
-                        if option.value:
-                            item_name = object_soul_for_area(kind, option.value, area)
-                            add_resolved_rule(entrance, Has(item_name), register_indirects=True)
+                    if connected is None:
+                        continue
+                    edge = (region.name, connected.name)
+                    info = fixed_grotto_gates.get(edge)
+                    if info is None:
+                        continue
+                    soul_kind, area = info
+                    option = (o.shuffle_rock_soul if soul_kind == 'Rock Soul'
+                              else o.shuffle_boulder_soul)
+                    if option.value:
+                        item_name = object_soul_for_area(soul_kind, option.value, area)
+                        soul_key = (soul_kind, option.value)
+                        if soul_key not in allowed_soul_items:
+                            allowed_soul_items[soul_key] = frozenset(
+                                active_object_souls(soul_kind, option.value))
+                        # A gate without its item in the seed pool is impossible.
+                        # Fail immediately and precisely rather than producing
+                        # an unsolvable Full-accessibility seed after item fill.
+                        if item_name not in allowed_soul_items[soul_key]:
+                            raise OptionError(
+                                f'Grotto entrance has no generated {soul_kind} for {area}: '
+                                f'{edge} (item {item_name!r})'
+                            )
+                        add_resolved_rule(entrance, Has(item_name), register_indirects=True)
+                    applied_grotto_gates.add(edge)
+            missing_gates = set(fixed_grotto_gates) - applied_grotto_gates
+            if missing_gates:
+                raise OptionError(
+                    'Missing actual physical grotto entrance(s): '
+                    + ', '.join(f'{a} -> {b}' for a, b in sorted(missing_gates))
+                )
 
         # SOH-EXTREME Shovel semantics: EVERY grotto is unavailable without
         # Shovel, including normally-open holes.  Gate both the physical AP

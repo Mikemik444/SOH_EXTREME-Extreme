@@ -450,8 +450,10 @@ void func_808B5950(BgSpot16Bombstone* this, PlayState* play) {
 
         Flags_SetSwitch(play, this->switchFlag);
         Flags_SetEventChkInf(EVENTCHKINF_BOMBED_DODONGOS_CAVERN_ENTRANCE);
-        // Report only after physically destroying the entrance obstruction.
-        Archipelago_OnDestructibleDestroyed(&this->actor);
+        // This unique authored obstacle is AP location 9820029.
+        // Its home coordinates can differ across scene builds, so do not
+        // require an exact actor-position lookup after physical destruction.
+        Archipelago_ReportLocation(9820029LL);
 
         func_808B5A78(this);
     } else {

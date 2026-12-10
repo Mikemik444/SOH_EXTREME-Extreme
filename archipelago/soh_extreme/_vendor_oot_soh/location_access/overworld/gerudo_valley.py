@@ -17,6 +17,18 @@ class LocalEvents(StrEnum):
     GV_BEAN_PLANTED = "GV Bean Planted"
 
 
+def gv_stone_ledge_access(bundle):
+    """Normal upper-stream access: three hearts, Swim or Child Cucco + Grab.
+
+    Checking the age alone is not enough to reach the stone beneath the bridge.
+    In individual-soul mode the Cucco route needs Cucco Soul; in combined mode
+    it needs Animal Soul. With animal shuffle disabled it needs no animal soul.
+    """
+    return (hearts_at_least(bundle, 3)
+            | can_swim(bundle)
+            | (is_child(bundle) & has_animal_soul(bundle, "Cucco") & can_grab(bundle)))
+
+
 def set_region_rules(world: "SohWorld") -> None:
     # Gerudo Valley
     # Events
@@ -36,8 +48,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connection
     connect_regions(Regions.GERUDO_VALLEY, world, [
         (Regions.HYRULE_FIELD, lambda bundle: True_()),
-        (Regions.GV_UPPER_STREAM,
-         lambda bundle: is_child(bundle) | has_item(Items.BRONZE_SCALE, bundle) | survive_fall(bundle, damage_hearts=1)),
+        (Regions.GV_UPPER_STREAM, gv_stone_ledge_access),
         (Regions.GV_CRATE_LEDGE, lambda bundle:
          (is_child(bundle) & can_grab(bundle) & has_animal_soul(bundle, "Cucco"))
          | can_use(Items.LONGSHOT, bundle)),
@@ -120,7 +131,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.GV_UPPER_STREAM,
          lambda bundle: can_do_trick(Tricks.DAMAGE_BOOST_SIMPLE, bundle) & has_explosives(bundle)),
         (Regions.GV_LOWER_STREAM,
-         lambda bundle: can_use(Items.BRONZE_SCALE, bundle) | can_use(Items.IRON_BOOTS, bundle)),
+         lambda bundle: has_item(Items.BRONZE_SCALE, bundle) | can_use(Items.IRON_BOOTS, bundle)),
     ])
 
     # GV Fortress Side
@@ -146,10 +157,11 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.GV_FORTRESS_SIDE, world, [
         (Regions.GERUDO_FORTRESS_OUTSKIRTS, lambda bundle: True_()),
-        (Regions.GV_UPPER_STREAM, lambda bundle: True_()),
+        # Coming from the fortress side does not make the damaging drop free.
+        (Regions.GV_UPPER_STREAM, gv_stone_ledge_access),
         (Regions.GERUDO_VALLEY,
          lambda bundle: is_child(bundle) | can_use(Items.EPONA, bundle) | can_use(Items.LONGSHOT,
-                    bundle) | OptionFilter(FortressCarpenters, FortressCarpenters.option_free) | has_item(
+                     bundle) | OptionFilter(FortressCarpenters, FortressCarpenters.option_free) | has_item(
              Events.RESCUED_ALL_CARPENTERS, bundle)),
         (Regions.GV_CARPENTER_TENT, lambda bundle: is_adult(bundle)),
         (Regions.GV_STORMS_GROTTO, lambda bundle: is_adult(

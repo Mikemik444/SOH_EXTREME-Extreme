@@ -29,11 +29,50 @@ fi
 [[ -f "$dest/CMakeLists.txt" ]] || die "Cloned repository is missing CMakeLists.txt."
 [[ -f "$dest/build-linux.sh" ]] || die "Cloned repository is missing build-linux.sh."
 
-# Critical: the fork's origin/main does not currently contain the libultraship
-# debug module. The Windows checkout contains the four complete replacement files
-# in this archive. Copy them AFTER the git reset and BEFORE CMake configure.
-# This avoids requiring a push to GitHub just to build locally, and makes missing
-# files fail immediately rather than after hundreds of compilation jobs.
+# The Linux source checkout is reset above. Copy platform fixes from the
+# user's Windows working tree AFTER the reset, otherwise every run silently
+# discards them and reintroduces CVAR_PREFIX_CHEAT errors during compilation.
+# These are full replacement source files, never generated diffs or patches.
+say "Copying cross-platform CVAR source fixes from Windows into the Linux checkout"
+required_overrides=(
+    "soh/cvar_prefixes.h"
+    "Cmake/GlobalSettingsInclude.cmake"
+)
+for relative_path in "${required_overrides[@]}"; do
+    source_file="$src/$relative_path"
+    target_file="$dest/$relative_path"
+    [[ -s "$source_file" ]] || die "Missing $source_file. Extract the complete replacement ZIP into the Windows repository root ($src), preserving directories."
+    mkdir -p -- "$(dirname -- "$target_file")"
+    cp -f -- "$source_file" "$target_file"
+    cmp -s -- "$source_file" "$target_file" || die "Could not verify copied source: $relative_path"
+done
+# Fail early and clearly rather than compiling hundreds of objects with an
+# old header. The fallback names must be present in the *actual* Linux copy.
+grep -Fq '#define CVAR_PREFIX_CHEAT "gCheats"' "$dest/soh/cvar_prefixes.h" ||
+    die "Linux copy of soh/cvar_prefixes.h does not contain CVAR_PREFIX_CHEAT fallback."
+grep -Fq '#define CVAR_PREFIX_ENHANCEMENT "gEnhancements"' "$dest/soh/cvar_prefixes.h" ||
+    die "Linux copy of soh/cvar_prefixes.h does not contain CVAR_PREFIX_ENHANCEMENT fallback."
+grep -Fq 'CVAR_PREFIX_CHEAT=' "$dest/Cmake/GlobalSettingsInclude.cmake" ||
+    die "Linux CMake CVAR settings file is incomplete."
+say "CVAR fixes copied and verified in $dest."
+
+# Preserve recently replaced native Gerudo Valley access logic and its APWorld
+# counterparts. Source files remain optional because some development checkouts
+# do not contain a separate unpacked APWorld directory.
+local_logic_overrides=(
+    "soh/Enhancements/randomizer/location_access/overworld/gerudo_valley.cpp"
+    "archipelago/soh_extreme/GossipRead.py"
+    "archipelago/soh_extreme/_vendor_oot_soh/location_access/overworld/gerudo_valley.py"
+)
+for relative_path in "${local_logic_overrides[@]}"; do
+    if [[ -f "$src/$relative_path" ]]; then
+        mkdir -p -- "$(dirname -- "$dest/$relative_path")"
+        cp -f -- "$src/$relative_path" "$dest/$relative_path"
+    fi
+done
+
+# The fork's origin/main may omit a libultraship debug module that exists in
+# the Windows working tree. Restore those four complete replacement files.
 debug_sources=(
     "libultraship/include/ship/debug/Console.h"
     "libultraship/include/ship/debug/CrashHandler.h"
@@ -57,9 +96,9 @@ for relative_path in "${debug_sources[@]}"; do
 done
 say "All four libultraship debug module files are present in the Linux build checkout."
 
-# The Windows source has the corrected full Cmake/Utils.cmake. Main currently
-# contains an accidentally overwritten compatibility wrapper, so restore the
-# full original after resetting Linux's Git checkout.
+# The Windows source has the corrected complete Cmake/Utils.cmake. Restore the
+# full original after resetting Linux's Git checkout. Windows' case-insensitive
+# Cmake/CMake name must map to the actual Cmake directory on Linux.
 utils="$src/Cmake/Utils.cmake"
 [[ -f "$utils" ]] || die "Missing replacement Cmake/Utils.cmake in $src."
 if ! grep -Fq 'macro(prepare_commands)' "$utils" ||
@@ -94,6 +133,11 @@ if [[ -f "$src/Cmake/SohExtremeCrashStack.cmake" ]]; then
     cp -f -- "$src/Cmake/SohExtremeCrashStack.cmake" "$dest/Cmake/SohExtremeCrashStack.cmake"
 fi
 say "Restored the original CMake utilities and corrected the case-sensitive Linux include."
+
+# Confirm CMake can resolve the CVAR settings via the case-sensitive CMake/
+# include in the top-level CMakeLists.txt, not just through the source header.
+[[ -f "$dest/CMake/GlobalSettingsInclude.cmake" ]] ||
+    die "CMake/GlobalSettingsInclude.cmake is not visible to the Linux CMake build."
 
 # Invalidate only a stale Linux build cache, leaving Windows build files alone.
 build_dir="$dest/build-linux"
