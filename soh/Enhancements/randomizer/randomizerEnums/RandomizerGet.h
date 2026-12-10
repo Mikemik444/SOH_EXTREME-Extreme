@@ -448,6 +448,10 @@ RANDO_ENUM_ITEM(RG_SILVER_BOULDER_SOUL)
 RANDO_ENUM_ITEM(RG_GOLDEN_BOULDER_SOUL)
 RANDO_ENUM_ITEM(RG_RED_BOULDER_SOUL)
 
+// Presentation-only SOH-EXTREME item, never the cross-game Archipelago logo.
+// Append-only before RG_MAX: no existing RandomizerGet value changes.
+RANDO_ENUM_ITEM(RG_AP_LOCAL_IMPORTANT)
+
 RANDO_ENUM_ITEM(RG_MAX)
 RANDO_ENUM_END(RandomizerGet)
 

@@ -28,6 +28,10 @@ extern "C" {
 extern PlayState* gPlayState;
 }
 
+// Message decoding and graphics drawing share one active item message. This
+// static pointer names an asset defined for the application's entire life.
+static const char* sActiveNetworkPickupIcon = nullptr;
+
 void BuildTriforcePieceMessage(CustomMessage& msg) {
     auto rando = OTRGlobals::Instance->gRandomizer;
     uint8_t current = gSaveContext.ship.quest.data.randomizer.triforcePiecesCollected + 1;
@@ -196,6 +200,24 @@ void BuildCustomItemMessage(Player* player, CustomMessage& msg) {
         msg.AutoFormat();
         return;
     }
+    // Locally generated SOH-EXTREME effects are real game items, not
+    // cross-world placeholders. Embed a stock in-game icon in the message
+    // instead of ITEM_CUSTOM, which loads a generated resource-name token
+    // through Message_DrawItemIcon every frame. The custom token path caused
+    // DX11 access violations when receiving scene/song/switch effects.
+    // Native ITEM_HAMMER and ITEM_OCARINA_TIME are visual-only here: the AP
+    // receipt, item identity, and persistent effect are unaffected.
+    if (rgid == RG_AP_LOCAL_IMPORTANT) {
+        const char* description = Archipelago_GetRemotePickupDescription();
+        const std::string label = description != nullptr && description[0] != '\0'
+                                      ? description : "a SOH-EXTREME effect";
+        msg = CustomMessage("You found %g[[1]]%w!", TODO_TRANSLATE, TODO_TRANSLATE, TEXTBOX_TYPE_BLUE);
+        msg.InsertNames({ CustomMessage(label) });
+        const bool isSongEffect = label.rfind("Song Effect: ", 0) == 0;
+        msg.AutoFormat(isSongEffect ? ITEM_OCARINA_TIME : ITEM_HAMMER);
+        return;
+    }
+    // Truly cross-game presentations still use Archipelago identity.
     if (rgid == RG_AP_REMOTE_IMPORTANT || rgid == RG_AP_REMOTE_NORMAL) {
         const char* description = Archipelago_GetRemotePickupDescription();
         msg = CustomMessage("You found %g[[1]]%w!", TODO_TRANSLATE, TODO_TRANSLATE, TEXTBOX_TYPE_BLUE);
@@ -253,23 +275,23 @@ void LoadCustomItemIcon(bool displayAsEnglish) {
         customIcon = Rando::StaticData::RetrieveItem(RG_TRIFORCE_PIECE).GetCustomIcon();
         iconSize = Rando::StaticData::RetrieveItem(RG_TRIFORCE_PIECE).GetCustomIconSize();
     }
-    // Location-specific switch and song-effect items share the harmless
-    // RG_AP_REMOTE_IMPORTANT presentation. Select their own icon for the
-    // CURRENT receipt without changing the native get-item ID, AP identity,
-    // randomizer flags, or any cross-game item presentation.
-    if (rgid == RG_AP_REMOTE_IMPORTANT) {
-        const char* effectName = Archipelago_GetRemotePickupDescription();
-        if (effectName != nullptr) {
-            if (std::strncmp(effectName, "Unlocked Switch: ", sizeof("Unlocked Switch: ")-1) == 0 ||
-                std::strncmp(effectName, "Switch Effect: ", sizeof("Switch Effect: ")-1) == 0) {
-                customIcon = gExtremeSwitchEffectTex;
-                iconSize = ICON_SIZE_32;
-            } else if (std::strncmp(effectName, "Song Effect: ", sizeof("Song Effect: ")-1) == 0) {
-                customIcon = gExtremeSongLocationEffectTex;
-                iconSize = ICON_SIZE_32;
-            }
-        }
+    // Defensive fallback for any older message that still emits ITEM_CUSTOM
+    // while a local AP effect is active. Resolve the icon to a stock game
+    // texture, never a dynamically generated switch/song texture token.
+    if (rgid == RG_AP_LOCAL_IMPORTANT) {
+        const char* name = Archipelago_GetRemotePickupDescription();
+        const bool isSongEffect = name != nullptr &&
+                                  std::strncmp(name, "Song Effect: ", sizeof("Song Effect: ") - 1) == 0;
+        customIcon = static_cast<const char*>(gItemIcons[isSongEffect ? ITEM_OCARINA_TIME : ITEM_HAMMER]);
+        iconSize = ICON_SIZE_32;
     }
+    // Item-message decoding runs inside a game callback. Never request assets
+    // from the GUI/resource manager here: that used to crash in GetGui(), and
+    // the caller already has a working renderer-native __OTR__ token path.
+    // Save the permanently-owned token to prevent textbox-buffer lifetime bugs.
+    sActiveNetworkPickupIcon =
+        (rgid == RG_AP_LOCAL_IMPORTANT || rgid == RG_AP_REMOTE_IMPORTANT ||
+         rgid == RG_AP_REMOTE_NORMAL) ? customIcon : nullptr;
     if (customIcon != nullptr) {
         static int16_t sIconItem32XOffsets[] = { 74, 74, 74, 54 };
         static int16_t sIconItem24XOffsets[] = { 72, 72, 72, 50 };
@@ -286,25 +308,10 @@ void LoadCustomItemIcon(bool displayAsEnglish) {
         }
 
         char* iconDest = (char*)((uintptr_t)msgCtx->textboxSegment + MESSAGE_STATIC_TEX_SIZE);
-        if (rgid == RG_AP_REMOTE_IMPORTANT || rgid == RG_AP_REMOTE_NORMAL) {
-            // Cross-world AP icons are custom resources. Resolve them NOW and copy
-            // stable raw RGBA32 bytes into textboxSegment instead of storing an
-            // __OTR__ token there. This prevents Fast3D from later dereferencing a
-            // stale/overwritten resource-name pointer when the pause/menu state
-            // changes while the item textbox exists.
-            char* pixels = ResourceMgr_LoadTexOrDListByName(customIcon);
-            const size_t side = iconSize == ICON_SIZE_24 ? 24u : 32u;
-            const size_t byteCount = side * side * 4u;
-            if (pixels != nullptr) {
-                std::memcpy(iconDest, pixels, byteCount);
-            } else {
-                // Fail safe: no icon is safer than emitting a bad texture address.
-                std::memset(iconDest, 0, byteCount);
-            }
-        } else {
-            // Preserve Ship's resource-token behavior for existing native custom icons.
-            std::strcpy(iconDest, customIcon);
-        }
+        // The resource-name token is never a pixel array. The Fast3D backend
+        // resolves it while rendering; the network placeholders also use a
+        // permanent token pointer in DrawCustomItemIcon below.
+        std::strcpy(iconDest, customIcon);
         msgCtx->msgBufPos++;
         msgCtx->choiceNum = 1;
     }
@@ -319,12 +326,15 @@ void DrawCustomItemIcon(Gfx** p) {
         RandomizerGet rgid = static_cast<RandomizerGet>(player->getItemEntry.getItemId);
         iconSize = Rando::StaticData::RetrieveItem(rgid).GetCustomIconSize();
     }
+    const uintptr_t iconToken = sActiveNetworkPickupIcon != nullptr
+        ? reinterpret_cast<uintptr_t>(sActiveNetworkPickupIcon)
+        : reinterpret_cast<uintptr_t>(msgCtx->textboxSegment) + MESSAGE_STATIC_TEX_SIZE;
     if (iconSize == ICON_SIZE_24) {
-        gDPLoadTextureBlock(gfx++, (uintptr_t)msgCtx->textboxSegment + MESSAGE_STATIC_TEX_SIZE, G_IM_FMT_RGBA,
+        gDPLoadTextureBlock(gfx++, iconToken, G_IM_FMT_RGBA,
                             G_IM_SIZ_32b, 24, 24, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
                             G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
     } else {
-        gDPLoadTextureBlock(gfx++, (uintptr_t)msgCtx->textboxSegment + MESSAGE_STATIC_TEX_SIZE, G_IM_FMT_RGBA,
+        gDPLoadTextureBlock(gfx++, iconToken, G_IM_FMT_RGBA,
                             G_IM_SIZ_32b, 32, 32, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
                             G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
     }

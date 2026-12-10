@@ -30,15 +30,53 @@ fi
 [[ -f "$dest/CMakeLists.txt" ]] || die "Cloned repository is missing CMakeLists.txt."
 [[ -f "$dest/build-linux.sh" ]] || die "Cloned repository is missing build-linux.sh."
 
-# WSL builds from an independent GitHub checkout, so repository-local
-# replacement CMake files must be copied AFTER git reset. This does not
-# modify the Windows build or reapply source patches.
-for rel in CMake/Utils.cmake Cmake/SohExtremeCrashStack.cmake; do
-    [[ -f "$src/$rel" ]] || die "Missing source replacement file: $src/$rel. Extract the source ZIP to the Windows repository root first."
-    mkdir -p -- "$(dirname -- "$dest/$rel")"
-    cp -f -- "$src/$rel" "$dest/$rel"
-done
-say "Installed complete Linux CMake compatibility files into the dedicated checkout."
+# A previous Windows update accidentally overwrote the real Cmake/Utils.cmake
+# (8+ KB of CMake utility functions) with a compatibility wrapper that included
+# itself. GitHub main also contains that broken wrapper. Restore the complete
+# original utility after EVERY git reset, before the real CMake configure.
+# On a case-insensitive Windows disk, CMake and Cmake are the same directory.
+# On Linux, the main CMakeLists.txt still asks for CMake/Utils.cmake, so provide
+# that capitalization as an alias to the restored original.
+utils="$src/Cmake/Utils.cmake"
+[[ -f "$utils" ]] || die "Missing replacement Cmake/Utils.cmake in $src; extract the ZIP into the Windows checkout first."
+if ! grep -Fq 'macro(prepare_commands)' "$utils" ||
+   ! grep -Fq 'function(add_custom_command_if)' "$utils" ||
+   ! grep -Fq 'macro(use_props' "$utils"; then
+    die "Cmake/Utils.cmake is still the broken wrapper. Overwrite it with the complete original from the new ZIP."
+fi
+mkdir -p -- "$dest/Cmake"
+cp -f -- "$utils" "$dest/Cmake/Utils.cmake"
+if [[ -L "$dest/CMake" ]]; then
+    [[ "$(readlink -- "$dest/CMake")" == 'Cmake' ]] || die "Unexpected CMake symlink target; will not overwrite it."
+elif [[ -e "$dest/CMake" ]]; then
+    [[ -d "$dest/CMake" ]] || die "CMake path exists but is not a directory: $dest/CMake"
+    # The previous launcher left a separate uppercase folder holding ONLY
+    # the broken Utils wrapper. If that is still its entire contents, replace
+    # that generated folder with a symlink to the real lowercase one.
+    if [[ -f "$dest/CMake/Utils.cmake" ]] &&
+       [[ "$(find "$dest/CMake" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]]; then
+        rm -- "$dest/CMake/Utils.cmake"
+        rmdir -- "$dest/CMake"
+        ln -s Cmake "$dest/CMake"
+    else
+        # Preserve unexpected user files. Mirror only missing CMake helpers
+        # through links so DEFAULT_CXX_PROPS resolves to the genuine file.
+        cp -f -- "$utils" "$dest/CMake/Utils.cmake"
+        for helper in "$dest/Cmake/"*.cmake; do
+            [[ -f "$helper" ]] || continue
+            name="$(basename -- "$helper")"
+            [[ -e "$dest/CMake/$name" ]] || ln -s "../Cmake/$name" "$dest/CMake/$name"
+        done
+    fi
+else
+    ln -s Cmake "$dest/CMake"
+fi
+
+# Windows-only crash stack modifications must not run during Linux configure.
+if [[ -f "$src/Cmake/SohExtremeCrashStack.cmake" ]]; then
+    cp -f -- "$src/Cmake/SohExtremeCrashStack.cmake" "$dest/Cmake/SohExtremeCrashStack.cmake"
+fi
+say "Restored the original CMake utilities and corrected the case-sensitive Linux include."
 
 
 # A previous build-linux cache may have been copied from E:\test\bb or a

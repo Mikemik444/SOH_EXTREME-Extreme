@@ -62,7 +62,7 @@ def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
         if i in seen or i not in active or i in checked:
             raise ValueError("Duplicate, inactive, or checked tracker row")
         seen.add(i);u64(i)
-        out.append(_integer(row['state'],1,3))
+        out.append(_integer(row['state'],1,4))
         text(row['name']);text(row['region'])
     # Append only for a client that requested this extension. Older clients
     # continue receiving the original wire layout, independent of release labels.
@@ -202,6 +202,13 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
     # The manifest is authoritative for membership; UT is authoritative for
     # accessibility. All other active, unchecked locations are explicitly
     # UNVERIFIED (state 3), never guessed reachable.
+    # Universal Tracker intentionally reports accessible/glitched checks, not
+    # every inaccessible check.  The game needs the COMPLETE logic state for
+    # every active seed location. Evaluate those missing from UT's report
+    # against the *generated* APWorld's real access rules on copies of UT's
+    # CollectionState. This respects the slot's age, dungeon, soul, switch,
+    # entrance, and item requirements; it does not approximate access from a
+    # location's name or region.  No item/check is granted by this process.
     missing = active.difference(checked, seen)
     if missing:
         by_id = {}
@@ -210,14 +217,35 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
                      if type(loc.address) is int}
         except Exception:
             logging.getLogger('Client').exception(
-                'SOH-EXTREME: unable to enumerate UT locations for fallback display')
-        # UT may omit a location which *is* present in the generated server
-        # manifest. Global AP names remain useful for display, not for logic.
+                'SOH-EXTREME: unable to enumerate generated APWorld locations')
+
         by_name = {}
         for name, loc_id in getattr(world, 'location_name_to_id', {}).items():
             if type(loc_id) is int and loc_id in missing and loc_id not in by_name:
                 by_name[loc_id] = str(name)
         child_chests = {base.address for base, _ in getattr(world, '_age_chest_records', ())}
+
+        def make_rule_state(source):
+            if source is None:
+                return None
+            state = source.copy()
+            player = world.player
+            # The complete, shuffled entrance map may have been installed
+            # AFTER CollectionState was first constructed. Do not reuse a
+            # pre-shuffle cached frontier when evaluating these checks.
+            if hasattr(state, '_soh_extreme_invalidate'):
+                state._soh_extreme_invalidate(player)
+            if hasattr(state, 'reachable_regions'):
+                state.reachable_regions[player] = set()
+            if hasattr(state, 'blocked_connections'):
+                state.blocked_connections[player] = set()
+            if hasattr(state, 'stale'):
+                state.stale[player] = True
+            return state
+
+        rule_state = make_rule_state(getattr(tracker_state, 'state', None))
+        glitch_state = (make_rule_state(getattr(tracker_state, 'glitches_state', None))
+                        if core.enable_glitched_logic else None)
         for check_id in sorted(missing):
             loc = by_id.get(check_id)
             if loc is not None:
@@ -225,15 +253,45 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
                 try:
                     region = display_region(loc)
                 except Exception:
-                    region = 'Unverified region'
+                    region = 'Unassigned region'
+                try:
+                    if rule_state is None:
+                        state = 3  # no inventory snapshot, cannot evaluate
+                    elif loc.can_reach(rule_state):
+                        state = 1  # accessible with the complete APWorld rule
+                    elif glitch_state is not None and loc.can_reach(glitch_state):
+                        state = 2
+                    else:
+                        state = 4  # complete rule evaluated; currently blocked
+                except Exception:
+                    logging.getLogger('Client').exception(
+                        'SOH-EXTREME: unable to evaluate AP location %s', check_id)
+                    state = 3  # never mislabel a failed rule as inaccessible
+                if state in (1, 2) and hasattr(loc, 'can_reach_as_age') and not hasattr(loc, 'transition_age'):
+                    # Use the generated access rule again for age annotations,
+                    # rather than guessing from an entrance destination.
+                    try:
+                        from ._vendor_oot_soh.Enums import Ages
+                        age_probe = rule_state if state == 1 else glitch_state
+                        child = loc.can_reach_as_age(age_probe, Ages.CHILD)
+                        adult = loc.can_reach_as_age(age_probe, Ages.ADULT)
+                        if not str(label).endswith((' [Child]', ' [Adult]', ' [Any age]')):
+                            if child and adult: label += ' [Any age]'
+                            elif child: label += ' [Child]'
+                            elif adult: label += ' [Adult]'
+                    except Exception:
+                        logging.getLogger('Client').warning(
+                            'Unable to annotate the age of AP location %s', check_id)
             else:
+                # The server knows this ID, but this installed APWorld cannot
+                # supply its generated location/access rule. Fail closed.
                 label = by_name.get(check_id, f'AP location {check_id}')
                 region = 'Unverified region'
+                state = 3
             # The base ID is the Child variant when this seed splits a chest.
-            # Never let the current-age display present it to Adult Link.
             if check_id in child_chests and not str(label).endswith(' [Child]'):
                 label += ' [Child]'
-            rows.append({'id': check_id, 'state': 3,
+            rows.append({'id': check_id, 'state': state,
                          'name': str(label), 'region': region})
     rows.sort(key=lambda r:(r['state'],r['region'],r['name'],r['id']))
     return rows

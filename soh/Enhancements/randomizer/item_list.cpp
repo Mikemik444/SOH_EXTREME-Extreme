@@ -516,6 +516,16 @@ void Rando::StaticData::InitItemTable() {
     itemTable[RG_AP_REMOTE_NORMAL] =                    Item(RG_AP_REMOTE_NORMAL,                 Text{ "Archipelago Item" }, ITEMTYPE_ITEM, 0xDF, false, LOGIC_NONE, RHT_NONE, RG_AP_REMOTE_NORMAL, OBJECT_GI_BOMB_2, GID_TRIFORCE_PIECE, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80, CHEST_ANIM_SHORT, ITEM_CATEGORY_JUNK, MOD_RANDOMIZER).CustomIcon(gArchipelagoItemNormalTex);
     itemTable[RG_AP_REMOTE_IMPORTANT].SetCustomDrawFunc(Randomizer_DrawArchipelagoItem);
     itemTable[RG_AP_REMOTE_NORMAL].SetCustomDrawFunc(Randomizer_DrawArchipelagoItem);
+    // Native-only cosmetic placeholder for SOH-EXTREME effects and same-game
+    // outgoing pickups. Never use a cross-game Archipelago logo for these.
+    // OBJECT_GI_SUTARU/GID_SKULL_TOKEN are existing SoH resources: no new O2R
+    // assets and no additional randomizer inventory effects are required.
+    itemTable[RG_AP_LOCAL_IMPORTANT] = Item(RG_AP_LOCAL_IMPORTANT, Text{ "SOH-EXTREME Item" },
+        ITEMTYPE_ITEM, 0xDF, false, LOGIC_NONE, RHT_NONE, RG_AP_LOCAL_IMPORTANT,
+        OBJECT_GI_SUTARU, GID_SKULL_TOKEN, TEXT_RANDOMIZER_CUSTOM_ITEM,
+        0x80, CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER)
+        .CustomIcon(gExtremeSwitchEffectTex);
+    itemTable[RG_AP_LOCAL_IMPORTANT].SetCustomDrawFunc(Randomizer_DrawMysteryItem);
 
     // Mega Randomizer progression items. Reuse the bean icon so they work without adding new asset files.
     itemTable[RG_AP_SONG_NOTE] = Item(RG_AP_SONG_NOTE, Text{ "Song Note" }, ITEMTYPE_ITEM,

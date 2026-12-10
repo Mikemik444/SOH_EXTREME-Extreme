@@ -31,16 +31,35 @@ void BuildMerchantMessage(CustomMessage& msg, RandomizerCheck rc, bool mysteriou
     Archipelago_RefreshPlacementForCheck(static_cast<int32_t>(rc));
     auto location = RAND_GET_ITEM(rc);
     RandomizerGet rgid = location->GetPlacedRandomizerGet();
+    // Match the physical model's existing GetFinalGIEntry fallback for
+    // unshuffled shelves. Otherwise the correct native shop icon is shown
+    // while the dialogue incorrectly reads the RG_NONE entry ("No Item").
+    const auto* catalogLocation = Rando::StaticData::GetLocation(rc);
+    const bool inShop = catalogLocation != nullptr && catalogLocation->IsShop();
+    const bool apOwned = inShop && Archipelago_ShouldHandleCheck(static_cast<int32_t>(rc));
+    if (inShop && !apOwned && rgid == RG_NONE) {
+        rgid = catalogLocation->GetVanillaItem();
+    }
     CustomMessage itemName;
-    std::string color = Rando::StaticData::RetrieveItem(static_cast<RandomizerGet>(rgid)).GetColor();
-    // Shop lists want a bare name, everyone else speaks in sentences and wants an article
-    bool inShop = Rando::StaticData::GetLocation(rc)->IsShop();
+    std::string color = Rando::StaticData::RetrieveItem(rgid).GetColor();
+    // Shop lists want a bare name, everyone else speaks in sentences and wants an article.
     bool showsItem = !mysterious;
     if (mysterious) {
         itemName = Rando::StaticData::hintTextTable[RHT_MYSTERIOUS_ITEM_CAPITAL].GetHintMessage();
         if (!inShop) {
             itemName = CustomMessage("a ", "einen ", "un ") + itemName;
         }
+        color = "%g";
+    } else if (inShop && apOwned && rgid == RG_NONE) {
+        // The AP slot is real, but its item scout has not been mirrored into
+        // the native placement yet. Show the actual scouted AP item name when
+        // available; never misrepresent a purchasable AP check as "No Item".
+        // The shop's AP CanBuy path still uses the authoritative location,
+        // so it must not require a local item-obtainability check.
+        const std::string description =
+            ArchipelagoClient::GetInstance().GetHintItemDescription(static_cast<int32_t>(rc));
+        showsItem = !description.empty();
+        itemName = CustomMessage(showsItem ? description : "Item not yet scouted");
         color = "%g";
     } else if (rgid == RG_ICE_TRAP) {
         rgid = RAND_GET_OVERRIDE(rc).LooksLike();
@@ -50,12 +69,12 @@ void BuildMerchantMessage(CustomMessage& msg, RandomizerCheck rc, bool mysteriou
         }
         itemName = CustomMessage(trickName);
         color = "%g";
-    } else if (rgid == RG_AP_REMOTE_IMPORTANT || rgid == RG_AP_REMOTE_NORMAL) {
+    } else if (rgid == RG_AP_LOCAL_IMPORTANT || rgid == RG_AP_REMOTE_IMPORTANT || rgid == RG_AP_REMOTE_NORMAL) {
         const char* description = Archipelago_GetRemoteItemDescription(static_cast<int32_t>(rc));
         showsItem = description != nullptr && description[0] != '\0';
         itemName = CustomMessage(description != nullptr && description[0] != '\0'
                                      ? description : "an Archipelago item");
-        color = rgid == RG_AP_REMOTE_IMPORTANT ? "%g" : "%w";
+        color = rgid == RG_AP_REMOTE_IMPORTANT || rgid == RG_AP_LOCAL_IMPORTANT ? "%g" : "%w";
     } else if (inShop) {
         itemName = CustomMessage(Rando::StaticData::RetrieveItem(rgid).GetName());
     } else {

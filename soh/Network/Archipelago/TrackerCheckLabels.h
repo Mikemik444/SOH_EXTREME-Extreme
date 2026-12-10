@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cctype>
 #include <map>
 #include <string>
 #include <utility>
@@ -20,10 +21,8 @@ inline constexpr CheckDescription kCheckDescriptions[] = {
 #include "CheckDescriptions.inc"
 };
 
-// Native checks keep their original shared IDs. In Age Dependent mode the
-// APWorld adds independent Child (+20M) and Adult (+40M) check IDs. Only the
-// display catalogue is normalized: check submission/collection keeps the
-// distinct actual IDs, and shuffled destinations never change source identity.
+// Resolve child/adult copies of scene-transition checks to the same physical
+// source description. IDs remain distinct in AP/network/save data.
 inline int64_t SharedSceneTransitionLocationId(int64_t location) {
     if (location >= 31'000'000LL && location < 32'000'000LL) return location - 20'000'000LL;
     if (location >= 51'000'000LL && location < 52'000'000LL) return location - 40'000'000LL;
@@ -137,6 +136,12 @@ inline std::string TrackerCheckLabel(int64_t location, std::string inputName, bo
         }
     }
 
+    // Age-split checks may arrive with a normalized seed-manifest label that
+    // has no spaces or age suffix. Derive the age from the immutable ID, not
+    // from that opaque label or from the current player age.
+    if (location >= 31'000'000LL && location < 32'000'000LL) age = " [Child]";
+    else if (location >= 51'000'000LL && location < 52'000'000LL) age = " [Adult]";
+
     std::string suffix;
     const std::string canonical(description->name);
     const std::string legacy(description->legacyName);
@@ -144,6 +149,11 @@ inline std::string TrackerCheckLabel(int64_t location, std::string inputName, bo
         suffix = inputName.substr(canonical.size());
     } else if (inputName.compare(0, legacy.size(), legacy) == 0) {
         suffix = inputName.substr(legacy.size());
+    } else if (inputName.find(' ') == std::string::npos && inputName.size() >= 18) {
+        // Some manifest fallbacks supply e.g.
+        // "scenetransitionlinkshousekflinkshouseentryadult".  We know its
+        // exact description by AP ID; never expose the normalized lookup key.
+        // Labels with no matching catalog are handled unchanged above.
     } else if (inputName.compare(0, 10, "Shuffled: ") == 0) {
         // Older APWorld snapshots only named the source region and shuffled
         // destination. Retain that arrival while restoring the physical door

@@ -10,6 +10,8 @@
 
 namespace SohExtreme {
 
+// Reserve this only for checks with no resolvable physical source.  An
+// inaccessible or unevaluated check still belongs to its real source scene.
 inline constexpr int kOutOfLogicScene = -200001;
 inline constexpr int kOutOfLogicArea = -200001;
 
@@ -58,10 +60,11 @@ inline int TrackerSceneRoutePriority(const TrackerScene& route, const TrackerSce
            (route.Matches(current) ? 1 : 0);
 }
 
-// Group rows by their physical scene. The "Unverified" state is not proof
-// of physical reachability, so keep those rows in one last, clearly marked
-// group without falsely reporting them as reachable or checked.
-// Hash grouping reduces tree allocation/lookup overhead on large AP seeds.
+// Physical location and logical accessibility are independent axes.  Keep
+// *every* active check in its physical scene, whether it is reachable (1),
+// glitched (2), unevaluated (3) or currently inaccessible (4). The old code
+// forcibly moved state 3 to Out of Logic, hiding 4,000+ active seed checks
+// including scene transitions inside an otherwise empty pseudo-region.
 template <typename SceneResolver, typename Filter>
 std::vector<TrackerSceneGroup> GroupTrackerRowsByScene(const TrackerSnapshot& snapshot,
     const TrackerScene& current, bool currentFirst, bool onlyCurrent,
@@ -69,46 +72,41 @@ std::vector<TrackerSceneGroup> GroupTrackerRowsByScene(const TrackerSnapshot& sn
 
     std::vector<TrackerSceneGroup> result;
     std::unordered_map<uint64_t, size_t> index;
-    index.reserve(std::min<size_t>(snapshot.rows.size(), 256));
+    index.reserve(std::min<size_t>(snapshot.rows.size(), 512));
 
     for (const auto& row : snapshot.rows) {
-        const TrackerScene physical = sceneForId(row.id);
+        TrackerScene physical = sceneForId(row.id);
         const bool physicallyHere = physical.Matches(current);
         if (onlyCurrent && !physicallyHere) continue;
-
-        // State 3 is the existing "Unverified" category in the client.
-        // Keep the row visible under search and keep the filter callback
-        // using its real scene, so search names/areas still work.
         if (!filter(row, physical)) continue;
 
-        TrackerScene displayed = physical;
-        if (row.state == 3) {
-            displayed.scene = kOutOfLogicScene;
-            displayed.instance = 0;
-            displayed.area = kOutOfLogicArea;
-            displayed.name = "Out of Logic";
+        // Only truly unmapped locations belong under Unknown source.  Never
+        // confuse an unverified *rule* with an unknown *physical location*.
+        if (physical.scene < 0) {
+            physical.scene = kOutOfLogicScene;
+            physical.instance = 0;
+            physical.area = kOutOfLogicArea;
+            physical.name = "Unknown physical source";
         }
-        const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(displayed.scene)) << 32) |
-                             static_cast<uint32_t>(displayed.instance);
-        auto iterator = index.find(key);
+        const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(physical.scene)) << 32) |
+                             static_cast<uint32_t>(physical.instance);
+        auto found = index.find(key);
         size_t groupIndex;
-        if (iterator == index.end()) {
+        if (found == index.end()) {
             groupIndex = result.size();
             index.emplace(key, groupIndex);
             TrackerSceneGroup group;
-            group.scene = displayed;
+            group.scene = physical;
             result.push_back(std::move(group));
         } else {
-            groupIndex = iterator->second;
+            groupIndex = found->second;
         }
 
         auto& group = result[groupIndex];
-        if (row.state != 3) {
-            if (group.scene.area < 0 && physical.area >= 0) group.scene = physical;
-            group.currentScene = group.currentScene || physicallyHere;
-            group.currentRegion = group.scene.area >= 0 &&
-                                  group.scene.area == current.area;
-        }
+        if (group.scene.area < 0 && physical.area >= 0) group.scene = physical;
+        group.currentScene = group.currentScene || physicallyHere;
+        group.currentRegion = group.currentRegion ||
+            (physical.area >= 0 && physical.area == current.area);
         group.rows.push_back(&row);
         if (row.state == 1) ++group.normal;
         else if (row.state == 2) ++group.glitched;
@@ -123,19 +121,13 @@ std::vector<TrackerSceneGroup> GroupTrackerRowsByScene(const TrackerSnapshot& sn
             return a->id < b->id;
         });
     }
-
     std::sort(result.begin(), result.end(), [currentFirst](
-              const TrackerSceneGroup& a, const TrackerSceneGroup& b) {
-        // Unverified checks must always come after every real scene.
-        if ((a.scene.scene == kOutOfLogicScene) !=
-            (b.scene.scene == kOutOfLogicScene))
+        const TrackerSceneGroup& a, const TrackerSceneGroup& b) {
+        if ((a.scene.scene == kOutOfLogicScene) != (b.scene.scene == kOutOfLogicScene))
             return b.scene.scene == kOutOfLogicScene;
-        if (currentFirst && a.currentScene != b.currentScene)
-            return a.currentScene;
-        if (currentFirst && a.currentRegion != b.currentRegion)
-            return a.currentRegion;
-        if ((a.scene.scene < 0) != (b.scene.scene < 0))
-            return a.scene.scene >= 0;
+        if (currentFirst && a.currentScene != b.currentScene) return a.currentScene;
+        if (currentFirst && a.currentRegion != b.currentRegion) return a.currentRegion;
+        if ((a.scene.scene < 0) != (b.scene.scene < 0)) return a.scene.scene >= 0;
         if (a.scene.name != b.scene.name) return a.scene.name < b.scene.name;
         return a.scene.Key() < b.scene.Key();
     });
@@ -163,11 +155,10 @@ std::vector<TrackerMapRegionGroup> GroupTrackerScenesByRegion(
         auto& region = grouped[scene.scene.area];
         region.area = scene.scene.area;
         region.name = region.area == kOutOfLogicArea
-            ? "Out of Logic"
+            ? "Unknown source (not a logic verdict)"
             : (region.area >= 0 ? nameForArea(region.area) : "Other regions");
         region.currentRegion = region.area >= 0 && region.area == current.area;
-        region.containsCurrentScene = region.containsCurrentScene ||
-                                      scene.currentScene;
+        region.containsCurrentScene = region.containsCurrentScene || scene.currentScene;
         region.scenes.push_back(&scene);
         region.normal += scene.normal;
         region.glitched += scene.glitched;
@@ -181,15 +172,13 @@ std::vector<TrackerMapRegionGroup> GroupTrackerScenesByRegion(
                   [currentFirst](const auto* a, const auto* b) {
             if (currentFirst && a->currentScene != b->currentScene)
                 return a->currentScene;
-            if (a->scene.name != b->scene.name)
-                return a->scene.name < b->scene.name;
+            if (a->scene.name != b->scene.name) return a->scene.name < b->scene.name;
             return a->scene.Key() < b->scene.Key();
         });
         result.push_back(std::move(region));
     }
-
     std::sort(result.begin(), result.end(), [currentFirst](
-              const auto& a, const auto& b) {
+        const auto& a, const auto& b) {
         if ((a.area == kOutOfLogicArea) != (b.area == kOutOfLogicArea))
             return b.area == kOutOfLogicArea;
         if (currentFirst && a.containsCurrentScene != b.containsCurrentScene)

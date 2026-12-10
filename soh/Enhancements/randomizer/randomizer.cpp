@@ -852,10 +852,26 @@ ShopItemIdentity Randomizer::IdentifyShopItem(s32 sceneNum, u8 slotIndex) {
         // An active AP shelf must keep the one-time check callbacks even if
         // scouts are pending and its temporary native placement is shop stock.
         // Otherwise a shield slot can retain CanBuy_Shield after its model changes.
-        if (Archipelago_ShouldHandleCheck(static_cast<int32_t>(shopItemIdentity.identity.randomizerCheck))) {
+        const bool apOwned = Archipelago_ShouldHandleCheck(
+            static_cast<int32_t>(shopItemIdentity.identity.randomizerCheck));
+        if (apOwned) {
+            // An active AP shelf is a one-time location check even if its
+            // placement scout is not yet available (RG_NONE).
             shopItemIdentity.enGirlAShopItem = SI_RANDOMIZED_ITEM;
-        } else if (randomizerGetToEnGirlShopItem.find(randoGet) != randomizerGetToEnGirlShopItem.end()) {
-            shopItemIdentity.enGirlAShopItem = randomizerGetToEnGirlShopItem[randoGet];
+        } else {
+            // Unshuffled stock may legitimately have RG_NONE in the native
+            // ItemLocation table. GetFinalGIEntry already renders the real
+            // vanilla item in that case, so use exactly the same fallback to
+            // select the actual shop actor, text and native purchase callback.
+            // Leaving the default SI_RANDOMIZED_ITEM causes "No Item" text
+            // and an erroneous CANT_OBTAIN_MISC rejection.
+            if (randoGet == RG_NONE && Archipelago_IsCurrentSaveFile()) {
+                randoGet = location->GetVanillaItem();
+            }
+            const auto stock = randomizerGetToEnGirlShopItem.find(randoGet);
+            if (stock != randomizerGetToEnGirlShopItem.end()) {
+                shopItemIdentity.enGirlAShopItem = stock->second;
+            }
         }
 
         shopItemIdentity.itemPrice =
@@ -1520,6 +1536,7 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry) {
         case RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT:
         case RG_AP_REMOTE_IMPORTANT:
         case RG_AP_REMOTE_NORMAL:
+        case RG_AP_LOCAL_IMPORTANT:
         case RG_AP_SONG_NOTE:
         case RG_AP_NOTE_ZELDA:
         case RG_AP_NOTE_EPONA:

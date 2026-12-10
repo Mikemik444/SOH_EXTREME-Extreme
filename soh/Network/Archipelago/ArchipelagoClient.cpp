@@ -476,7 +476,7 @@ static RandomizerGet MapApItemNameToRandomizerGet(const std::string& itemName) {
     if (itemName.rfind("Unlocked Switch: ", 0) == 0 ||
         itemName.rfind("Switch Effect: ", 0) == 0 ||
         itemName.rfind("Song Effect: ", 0) == 0) {
-        return RG_AP_REMOTE_IMPORTANT;
+        return RG_AP_LOCAL_IMPORTANT;
     }
 
     // Regional object Souls have distinct AP item IDs/names but deliberately
@@ -1568,9 +1568,13 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
     } else if (!result && !finderMirrorError.empty()) {
         status += " " + finderMirrorError;
     }
-    // A stale UT display is not current reachability proof. Use the native
-    // fallback and retain every AP-only check as UNVERIFIED instead.
-    if (display != nullptr && result != nullptr) return display;
+    // A new item, check, age or time phase invalidates Current() until the
+    // worker evaluates the new state. Display() independently returns the
+    // same-session, read-only last-known view with locally completed checks
+    // removed, and labels that view STALE. Do not throw it away and replace
+    // thousands of checks with UNKNOWN during that short recalculation.
+    // Ammo refill/gameplay permission continues to use strict Current() above.
+    if (display != nullptr) return display;
 
     // Last-resort display even when UT could not start or reconstruct its
     // MultiWorld. The AP server's active manifest is authoritative for which
@@ -2310,7 +2314,7 @@ int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
 
     // Permanent switch and song effects use the colored important-item model,
     // both as scouted placements and when held above Link's head.
-    if (IsInteractionEffect(itemId)) return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
+    if (IsInteractionEffect(itemId)) return static_cast<int32_t>(RG_AP_LOCAL_IMPORTANT);
 
     // Grass Region/Section souls use the established textured Grass Soul model.
     // Their AP identities remain unique; only their *visual* RandomizerGet is shared.
@@ -2330,12 +2334,12 @@ int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
     if (itemId == AP_ITEM_GOLDEN_BOULDER_SOUL) return static_cast<int32_t>(RG_GOLDEN_BOULDER_SOUL);
     if (itemId == AP_ITEM_RED_BOULDER_SOUL) return static_cast<int32_t>(RG_RED_BOULDER_SOUL);
     if (IsNewCategorizedSoulReceipt(itemId))
-        return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
+        return static_cast<int32_t>(RG_AP_LOCAL_IMPORTANT);
     switch (itemId) {
         case AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS:
         case AP_ITEM_ADULT_CAN_USE_CHILD_ITEMS:
         case AP_ITEM_ADULT_CRAWL:
-            return static_cast<int32_t>(RG_AP_REMOTE_IMPORTANT);
+            return static_cast<int32_t>(RG_AP_LOCAL_IMPORTANT);
         case AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT:
             return static_cast<int32_t>(RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT);
         case AP_ITEM_ROLL: randoGet = RG_ROLL; break;
@@ -3471,7 +3475,9 @@ bool ArchipelagoClient::ProcessRemotePresentation() {
     remotePresentationReceived = false;
     remotePresentationFrames = 0;
     remotePresentationActive = true;
-    auto entry = Rando::StaticData::RetrieveItem(RG_AP_REMOTE_IMPORTANT).GetGIEntry_Copy();
+    const auto appearance = item.itemGame == "SOH-EXTREME"
+        ? RG_AP_LOCAL_IMPORTANT : RG_AP_REMOTE_IMPORTANT;
+    auto entry = Rando::StaticData::RetrieveItem(appearance).GetGIEntry_Copy();
     gRemotePresentationEntry = entry;
     if (!GiveItemEntryWithoutActor(gPlayState, entry)) {
         remotePresentationActive = false;
@@ -3588,13 +3594,14 @@ int32_t ArchipelagoClient::GetLocationDisplayItem(int64_t locationId) const {
     const auto& info = scout->second;
     // Names and numeric IDs overlap between games. Only the recipient's game
     // (or our own slot) can authorize interpreting them as SOH-EXTREME items.
-    if (info.playerId != AP_GetPlayerID() && info.itemGame != "SOH-EXTREME") {
-        return GetRemoteArchipelagoDisplay(info.flags);
+    if (info.playerId != AP_GetPlayerID()) {
+        return info.itemGame == "SOH-EXTREME" ? RG_AP_LOCAL_IMPORTANT
+                                              : GetRemoteArchipelagoDisplay(info.flags);
     }
     RandomizerGet display = MapApItemNameToRandomizerGet(info.itemName);
     if (display == RG_NONE) display = static_cast<RandomizerGet>(MapApItemToRandomizerGet(info.itemId));
     if (display == RG_ICE_TRAP || info.itemName == "Ice Trap") display = GetIceTrapDisguise(locationId);
-    return display != RG_NONE ? display : GetRemoteArchipelagoDisplay(info.flags);
+    return display != RG_NONE ? display : RG_AP_LOCAL_IMPORTANT;
 }
 
 void ArchipelagoClient::RefreshPlacementForCheck(int32_t randomizerCheck) {
@@ -3643,11 +3650,12 @@ void ArchipelagoClient::RefreshPlacementForCheck(int32_t randomizerCheck) {
             display = GetIceTrapDisguise(apLocation);
         }
     } else {
-        display = GetRemoteArchipelagoDisplay(info.flags);
+        display = info.itemGame == "SOH-EXTREME" ? RG_AP_LOCAL_IMPORTANT
+                                                   : GetRemoteArchipelagoDisplay(info.flags);
     }
 
     if (display == RG_NONE) {
-        display = GetRemoteArchipelagoDisplay(info.flags);
+        display = RG_AP_LOCAL_IMPORTANT;  // Unknown own-slot item is still an SOH item.
     }
 
     if (loc->GetPlacedRandomizerGet() != display) {
@@ -3728,15 +3736,15 @@ void ArchipelagoClient::ApplyScoutedPlacements() {
                 display = GetIceTrapDisguise(apLocation);
             }
         } else {
-            // A location containing another player's item cannot use that game's native model.
-            // Show the Archipelago logo instead. Progression/useful AP items are colored;
-            // filler/junk/trap-only items use the grayscale Archipelago logo.
-            display = GetRemoteArchipelagoDisplay(info.flags);
+            // Another SOH-EXTREME player's reward must remain purely cosmetic
+            // in this game. Show a local SoH placeholder instead of AP branding;
+            // an actual native get-item model here could grant us their reward.
+            display = info.itemGame == "SOH-EXTREME" ? RG_AP_LOCAL_IMPORTANT
+                                                      : GetRemoteArchipelagoDisplay(info.flags);
         }
 
         if (display == RG_NONE) {
-            // Unknown same-slot/custom items should also avoid the unrelated Triforce model.
-            display = GetRemoteArchipelagoDisplay(info.flags);
+            display = RG_AP_LOCAL_IMPORTANT; // This slot owns the item.
         }
 
         if (loc->GetPlacedRandomizerGet() != display) {
@@ -3806,7 +3814,7 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
 
     // Every regional Soul keeps its own flag and item display name while using
     // its matching native soul model for the get-item presentation.
-    RandomizerGet randoGet = interactionEffect ? RG_AP_REMOTE_IMPORTANT :
+    RandomizerGet randoGet = interactionEffect ? RG_AP_LOCAL_IMPORTANT :
                              (categorizedGrassSoul
                                  ? static_cast<RandomizerGet>(MapApItemToRandomizerGet(itemId))
                                  : RG_NONE);
@@ -3829,7 +3837,7 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
             case AP_ITEM_GRAB: randoGet = RG_POWER_BRACELET; break;
             case AP_ITEM_CLIMB: randoGet = RG_CLIMB; break;
             case AP_ITEM_CRAWL: randoGet = RG_CRAWL; break;
-            case AP_ITEM_ADULT_CRAWL: randoGet = RG_AP_REMOTE_IMPORTANT; break;
+            case AP_ITEM_ADULT_CRAWL: randoGet = RG_AP_LOCAL_IMPORTANT; break;
             case AP_ITEM_SPEAK:
                 // Important AP progression item.  Do NOT set the ability here: starting
                 // the get-item animation is not a committed receive.  The consolidated
@@ -4181,7 +4189,7 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
     } else if (categorizedGrassSoul) {
         songNotePickupDescription = "%g" + GetApItemDisplayName(itemId) + "%w";
     } else if (interactionEffect) {
-        // RG_AP_REMOTE_IMPORTANT's textbox reads this display name. Keep it
+        // RG_AP_LOCAL_IMPORTANT's textbox reads this display name. Keep it
         // until the get-item message is built, including if the offer is retried.
         remotePickupDescription = GetApItemDisplayName(itemId);
     }
@@ -4676,11 +4684,15 @@ void ArchipelagoClient::Update() {
                 ResetFinderMirror();
             }
             std::vector<std::string> linkTags;
+            // Preserve the tracker subscription alongside DeathLink/TrapLink.
+            // Without it the server delivers our tracker requests to the worker,
+            // but the game cannot receive the tagged snapshot responses.
+            linkTags.emplace_back("SOHExtremeUT");
             if (deathLinkEnabled) linkTags.emplace_back("DeathLink");
             if (trapLinkEnabled) linkTags.emplace_back("TrapLink");
             AP_UpdateTags(linkTags);
             linkTagsSynchronized = true;
-            SPDLOG_INFO("[Archipelago] Link tags: DeathLink={}, TrapLink={}", deathLinkEnabled, trapLinkEnabled);
+            SPDLOG_INFO("[Archipelago] Link tags: SOHExtremeUT=true, DeathLink={}, TrapLink={}", deathLinkEnabled, trapLinkEnabled);
             SPDLOG_INFO("[Archipelago] Authenticated; synchronizing collected locations");
             // Do not clear server-confirmed checks here. QueueCheckedLocation()
             // may already have populated speech/fallback locations during the
@@ -5535,7 +5547,8 @@ void ArchipelagoClient::RegisterHooks() {
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnItemReceive>([](GetItemEntry itemEntry) {
         auto& client = ArchipelagoClient::GetInstance();
         if (client.remotePresentationActive && itemEntry.modIndex == MOD_RANDOMIZER &&
-            itemEntry.getItemId == RG_AP_REMOTE_IMPORTANT) {
+            (itemEntry.getItemId == RG_AP_REMOTE_IMPORTANT ||
+             itemEntry.getItemId == RG_AP_LOCAL_IMPORTANT)) {
             client.remotePresentationReceived = true;
             return;
         }

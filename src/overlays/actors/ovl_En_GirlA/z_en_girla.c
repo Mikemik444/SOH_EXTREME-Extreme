@@ -21,6 +21,7 @@ void EnGirlA_Update(Actor* thisx, PlayState* play);
 void EnGirlA_SetItemOutOfStock(PlayState* play, EnGirlA* this);
 void EnGirlA_UpdateStockedItem(PlayState* play, EnGirlA* this);
 void EnGirlA_WaitForObject(EnGirlA* this, PlayState* play);
+void EnGirlA_WaitForRandoSlot(EnGirlA* this, PlayState* play);
 void EnGirlA_Update2(EnGirlA* this, PlayState* play);
 void func_80A3C498(Actor* thisx, PlayState* play, s32 flags);
 void EnGirlA_Draw(Actor* thisx, PlayState* play);
@@ -516,7 +517,23 @@ void EnGirlA_InitItem(EnGirlA* this, PlayState* play) {
     this->actionFunc2 = EnGirlA_WaitForObject;
 }
 
+// Actor_Spawn invokes EnGirlA_Init before EnOssan_SpawnItemsOnShelves
+// assigns randoSlotIndex. Wait one update for the authoritative 1..8 slot;
+// resolving slot 0 creates an unknown check, RG_NONE placement and an invalid
+// randomized shop dialogue. This is particularly visible on the last shelf.
+void EnGirlA_WaitForRandoSlot(EnGirlA* this, PlayState* play) {
+    if (this->randoSlotIndex == 0) return;
+    EnGirlA_TryChangeShopItemShip(this, play);
+    EnGirlA_InitItem(this, play);
+}
+
 void EnGirlA_Init(Actor* thisx, PlayState* play) {
+    EnGirlA* shopActor = (EnGirlA*)thisx;
+    if (IS_RANDO && shopActor->actor.params == SI_RANDOMIZED_ITEM &&
+        shopActor->randoSlotIndex == 0) {
+        shopActor->actionFunc2 = EnGirlA_WaitForRandoSlot;
+        return;
+    }
     // #region [Randomizer] [Enhancment]
     if (IS_RANDO || CVarGetInteger(CVAR_ENHANCEMENT("BetterBombchuShopping"), 0)) {
         EnGirlA* this = (EnGirlA*)thisx;
@@ -1418,6 +1435,26 @@ void EnGirlA_WaitForObject(EnGirlA* this, PlayState* play) {
 }
 
 void EnGirlA_Update2(EnGirlA* this, PlayState* play) {
+    // A native/vanilla shelf can be temporarily classified as a randomized
+    // shelf before the AP active-location manifest arrives. In particular,
+    // shelves whose native placement is RG_NONE would otherwise continue to
+    // show "No Item" and use a randomized CanBuy callback indefinitely.
+    // Correct the actor only after the manifest resolves it to genuine stock.
+    // Never reinitialize an item while the player is selecting/purchasing it.
+    if (IS_RANDO && Archipelago_IsCurrentSaveFile() &&
+        this->actor.params == SI_RANDOMIZED_ITEM &&
+        this->randoSlotIndex >= 1 && this->randoSlotIndex <= 8 &&
+        !this->isSelected) {
+        ShopItemIdentity shop = Randomizer_IdentifyShopItem(play->sceneNum, this->randoSlotIndex);
+        if (shop.identity.randomizerCheck != RC_UNKNOWN_CHECK &&
+            shop.enGirlAShopItem >= 0 && shop.enGirlAShopItem < SI_MAX &&
+            shop.enGirlAShopItem != SI_RANDOMIZED_ITEM &&
+            shop.enGirlAShopItem != SI_SOLD_OUT) {
+            this->actor.params = shop.enGirlAShopItem;
+            EnGirlA_InitItem(this, play);
+            return;
+        }
+    }
     Actor_SetScale(&this->actor, 0.25f);
     this->actor.shape.yOffset = 24.0f;
     this->actor.shape.shadowScale = 4.0f;

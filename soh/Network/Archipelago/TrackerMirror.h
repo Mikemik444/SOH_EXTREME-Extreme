@@ -22,7 +22,9 @@ constexpr const char* kTrackerProtocol = "SOHExtremeFinder1";
 constexpr const char* kTrackerVersion = SOH_EXTREME_VERSION;
 struct TrackerRow {
     int64_t id = 0;
-    uint8_t state = 0; // 1 reachable; 2 glitched; 3 not evaluated (never gameplay proof)
+    uint8_t state = 0; // 1 reachable; 2 glitched; 3 not evaluated; 4 confirmed inaccessible
+    // An inaccessible check is *not* unverified: the generated APWorld's
+    // actual access rule was evaluated with the current received inventory.
     std::string name;
     std::string region;
 };
@@ -122,7 +124,7 @@ inline TrackerSnapshot DecodeTrackerSnapshot(const std::string& encoded) {
         if (!id || id > uint64_t(std::numeric_limits<int64_t>::max())) throw std::invalid_argument("Invalid row ID");
         row.id = static_cast<int64_t>(id); row.state = static_cast<uint8_t>(integer(1));
         row.name = text(); row.region = text();
-        if ((row.state != 1 && row.state != 2 && row.state != 3) || !result.active.count(row.id) || result.checked.count(row.id) ||
+        if ((row.state != 1 && row.state != 2 && row.state != 3 && row.state != 4) || !result.active.count(row.id) || result.checked.count(row.id) ||
             !seen.insert(row.id).second || row.name.empty()) throw std::invalid_argument("Invalid tracker row");
         result.rows.push_back(std::move(row));
     }
@@ -204,6 +206,14 @@ class TrackerMirrorState {
             (candidate.request < snapshot_.request || candidate.revision <= snapshot_.revision)) {
             error = "Out-of-order tracker snapshot."; return false;
         }
+        // Unknown AP-only checks may coexist with perfectly valid evaluated
+        // rows. Keep their display, but never let an incomplete inventory
+        // evaluation authorize gameplay ammunition refills.
+        if (candidate.version.find("manifest-only") != std::string::npos ||
+            std::any_of(candidate.rows.begin(), candidate.rows.end(),
+                        [](const TrackerRow& row) { return row.state == 3; })) {
+            candidate.ammoRefills = 0;
+        }
         producer_ = candidate.producer; snapshot_ = std::move(candidate);
         hasSnapshot_ = true; displayDirty_ = true; lastReceive_ = now; error.clear(); return true;
     }
@@ -215,12 +225,15 @@ class TrackerMirrorState {
         if (!hasSnapshot_) { status = "Starting the automatic AP tracker..."; return nullptr; }
         if (now - lastReceive_ > 10.0) { status = "Tracker snapshot expired; waiting for a live update."; return nullptr; }
         if (snapshot_.slot != slot || snapshot_.active != active) { status = "Tracker location manifest differs from this slot."; return nullptr; }
-        if (snapshot_.version.find("manifest-only") != std::string::npos ||
-            std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
-                        [](const TrackerRow& row) { return row.state == 3; })) {
-            status = "Tracker evaluation incomplete; showing unverified seed checks (not confirmed in logic).";
-            return nullptr; // Never authorize ammo from an unverified result.
+        if (snapshot_.version.find("manifest-only") != std::string::npos) {
+            status = "The AP tracker has only the seed manifest; access rules could not be evaluated.";
+            return nullptr;
         }
+        // Rows marked unverified must not invalidate OTHER checks proven by
+        // Universal Tracker.  Accept() has already revoked ammo permissions
+        // from this snapshot, preserving the stricter gameplay safety rule.
+        const bool partiallyVerified = std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
+            [](const TrackerRow& row) { return row.state == 3; });
         if (snapshot_.received != received || snapshot_.checked != checked) {
             status = "Synchronizing AP items and checked locations with Universal Tracker..."; return nullptr;
         }
@@ -239,7 +252,9 @@ class TrackerMirrorState {
             (snapshot_.liveAmmo != liveAmmo || snapshot_.liveAmmoState != liveAmmoState)) {
             status = "Synchronizing Link's carried ammunition with the AP tracker..."; return nullptr;
         }
-        status = "Automatic AP tracker - Universal Tracker rules, using Link's owned shields.";
+        status = partiallyVerified
+            ? "Universal Tracker is running: verified checks are usable; entries marked [Unverified] have no proven access rule."
+            : "Automatic AP tracker - all active checks evaluated with Universal Tracker rules.";
         return &snapshot_;
     }
     // Rendering only: keep the last complete result during a same-session
