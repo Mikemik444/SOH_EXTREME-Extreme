@@ -37,7 +37,7 @@ inline bool LogicHasRockSoul(RandomizerCheckArea area) {
     const int mode = ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL).Get();
     if (mode == 0) return true;
     if (mode == 1) return logic->CheckRandoInf(RAND_INF_ROCK_SOUL);
-    // Only these 15 map areas have physical small-rock checks or a rock-covered
+    // Only these 13 map areas have physical small-rock checks or a rock-covered
     // route. Do not create an impossible dependency on an absent Rock Soul.
     switch (area) {
         case RCAREA_DEATH_MOUNTAIN_CRATER: break;
@@ -51,8 +51,6 @@ inline bool LogicHasRockSoul(RandomizerCheckArea area) {
         case RCAREA_KAKARIKO_VILLAGE: break;
         case RCAREA_KOKIRI_FOREST: break;
         case RCAREA_LAKE_HYLIA: break;
-        case RCAREA_LOST_WOODS: break;
-        case RCAREA_SACRED_FOREST_MEADOW: break;
         case RCAREA_ZORAS_DOMAIN: break;
         case RCAREA_ZORAS_RIVER: break;
         default: return true;

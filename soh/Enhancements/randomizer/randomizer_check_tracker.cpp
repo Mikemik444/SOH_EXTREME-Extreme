@@ -515,6 +515,15 @@ bool showLogicTooltip = false;
 bool enableAvailableChecks = false;
 bool onlyShowAvailable = false;
 
+// The original SoH-only preference is not the gate for the complete NORMAL
+// Archipelago check tracker. Normal mode needs active reachability even if the
+// separate Universal Tracker presentation is unchecked.
+static bool NativeCheckLogicRequested() {
+    return CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0) != 0 ||
+        (Archipelago_IsCurrentSaveActive() &&
+         CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) == 0);
+}
+
 SceneID DungeonSceneLookupByArea(RandomizerCheckArea area) {
     switch (area) {
         case RCAREA_DEKU_TREE:
@@ -1301,7 +1310,7 @@ void CheckTrackerLoadGame(int32_t fileNum) {
 
     Rando::Context::GetInstance()->GetEntranceShuffler()->ApplyEntranceOverrides();
 
-    recalculateAvailable = CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0) != 0;
+    recalculateAvailable = NativeCheckLogicRequested();
     trackerLoadInProgress = false;
 
     if (Archipelago_IsCurrentSaveActive()) {
@@ -1345,7 +1354,7 @@ void CheckTrackerTransition(uint32_t sceneNum) {
     // In both normal-randomizer and AP-native-fallback modes, a scene change
     // is an explicit reachability invalidation event. This replaces expensive
     // scanning of every save flag and option during player movement.
-    if (IS_RANDO && CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
+    if (IS_RANDO && NativeCheckLogicRequested()) {
         RecalculateAvailableChecks();
     }
 
@@ -1379,7 +1388,7 @@ void CheckTrackerItemReceive(GetItemEntry giEntry) {
     // as advancement.  RecalculateAvailableChecks() only schedules/debounces the
     // expensive graph pass, so it is safe to request it for every received item.
     if (IS_RANDO) {
-        if (CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
+        if (NativeCheckLogicRequested()) {
             RecalculateAvailableChecks();
         }
         return;
@@ -2306,8 +2315,10 @@ static void SetUniversalTrackerMode(bool enabled) {
     // the classic tracker disabled EnableAvailableChecks and lost the native
     // tracker state; switching back triggered extra searches and stale views.
     CVarSetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), enabled ? 1 : 0);
-    if (enabled && Archipelago_IsCurrentSaveActive())
-        ArchipelagoClient::GetInstance().RefreshFinderMirror();
+    if (Archipelago_IsCurrentSaveActive()) {
+        if (enabled) ArchipelagoClient::GetInstance().RefreshFinderMirror();
+        else RecalculateAvailableChecks(); // The normal AP tracker also needs live proof.
+    }
     Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
 }
 
@@ -2319,14 +2330,15 @@ static void SetUniversalTrackerMode(bool enabled) {
 static std::set<int64_t> nativeFinderProven;
 static uint64_t nativeFinderProofRevision = 0;
 
-static void DrawNativeFinderFallback(bool showDiagnostics) {
+static void DrawNativeFinderFallback(bool showDiagnostics,
+                                     const SohExtreme::TrackerSnapshot* evaluated = nullptr) {
     if (!Archipelago_IsCurrentSaveActive() || !GameInteractor::IsSaveLoaded(true)) return;
     auto& client = ArchipelagoClient::GetInstance();
     const bool mappingReady = client.PrepareCheckFinderMappings();
-    // Do not silently change the user's normal tracker setting when they
-    // switch modes. Only perform native reachability if Available Checks is
-    // already enabled. All AP seed checks remain browsable without it.
-    if (!CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
+    // Native availability is automatically active for the NORMAL AP tracker,
+    // even when the old SoH-only Enable Available Checks preference is off.
+    // AP-only rules still come from the seed's verified check snapshot.
+    if (!NativeCheckLogicRequested()) {
         if (!nativeFinderProven.empty()) {
             nativeFinderProven.clear();
             ++nativeFinderProofRevision;
@@ -2353,8 +2365,41 @@ static void DrawNativeFinderFallback(bool showDiagnostics) {
     static bool cached = false;
     static int cachedFile = -1;
     static size_t cachedActive = 0;
+    static uint64_t cachedApplied = ~uint64_t{0};
+    static uint64_t cachedLogicFingerprint = ~uint64_t{0};
+    static uint64_t observedSnapshotRevision = ~uint64_t{0};
+    static uint64_t observedLogicFingerprint = 0;
+    static std::string observedNonce;
+    static size_t cachedCheckedCount = static_cast<size_t>(-1);
+    static uint32_t cachedAge = ~uint32_t{0};
     const size_t activeCount = client.GetActiveLocationCount();
-    if (!cached || cachedFile != gSaveContext.fileNum || cachedActive != activeCount)
+    const uint64_t appliedCount = client.GetAppliedItemCount();
+    std::string nativeStatus;
+    const auto* apSnapshot = evaluated != nullptr ? evaluated : client.GetFinderSnapshot(nativeStatus);
+    // Worker heartbeat revisions can change without changing a single access
+    // rule. Hash only the reachable identities, once per reply, so the full
+    // native reachability search does not run every few seconds during play.
+    const uint64_t apRevision = apSnapshot ? apSnapshot->revision : 0;
+    const std::string apNonce = apSnapshot ? apSnapshot->nonce : std::string();
+    if (apRevision != observedSnapshotRevision || apNonce != observedNonce) {
+        uint64_t fingerprint = 14695981039346656037ULL;
+        if (apSnapshot != nullptr && apSnapshot->version.find("manifest-only") == std::string::npos) {
+            for (const auto& row : apSnapshot->rows) {
+                if (row.state == 1) {
+                    fingerprint ^= static_cast<uint64_t>(row.id);
+                    fingerprint *= 1099511628211ULL;
+                }
+            }
+        }
+        observedLogicFingerprint = fingerprint;
+        observedSnapshotRevision = apRevision;
+        observedNonce = apNonce;
+    }
+    const size_t checkedCount = apSnapshot ? apSnapshot->checked.size() : 0;
+    const uint32_t age = LINK_IS_ADULT ? 1u : 0u;
+    if (!cached || cachedFile != gSaveContext.fileNum || cachedActive != activeCount ||
+        cachedApplied != appliedCount || cachedLogicFingerprint != observedLogicFingerprint ||
+        cachedCheckedCount != checkedCount || cachedAge != age)
         RecalculateAvailableChecks();
     const bool changed = recalculateAvailable;
     if (recalculateAvailable) {
@@ -2404,6 +2449,10 @@ static void DrawNativeFinderFallback(bool showDiagnostics) {
         cached = true;
         cachedFile = gSaveContext.fileNum;
         cachedActive = activeCount;
+        cachedApplied = appliedCount;
+        cachedLogicFingerprint = observedLogicFingerprint;
+        cachedCheckedCount = checkedCount;
+        cachedAge = age;
     }
     if (!showDiagnostics) return;
     ImGui::Text("Native-reachable checks: %u", static_cast<unsigned>([&] {
@@ -2435,7 +2484,7 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
         if (!ImGui::CollapsingHeader("Extended AP checks (all regions and scenes)###SOHExtremeClassicAPBrowser"))
             return;
-        ImGui::TextDisabled("AP-only checks, room transitions and newer seed locations");
+        ImGui::TextDisabled("AP-only checks, scene transitions, and all active locations");
     }
     auto& client = ArchipelagoClient::GetInstance();
     std::string status;
@@ -2477,10 +2526,10 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
     // fallback is appropriate only when no evaluated AP snapshot exists.
     const bool nativeFallback = snapshot == nullptr || snapshot->producer.empty() ||
         snapshot->version.find("manifest-only") != std::string::npos;
-    if (nativeFallback) {
+    if (nativeFallback || CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) == 0) {
         // A missing AP evaluator should not turn the entire window into error
         // text. Keep native proof conservative, with details folded away.
-        DrawNativeFinderFallback(false);
+        DrawNativeFinderFallback(false, snapshot);
     }
     // Rendering-only supplement: a failed worker must not erase the real
     // physical layout or the native rules we *can* prove. Copy only after an
@@ -2984,7 +3033,7 @@ void CheckTrackerWindow::DrawElement() {
     showHidden = CVarGetInteger(CVAR_TRACKER_CHECK("ShowHidden"), 0);
     mystery = CVarGetInteger(CVAR_RANDOMIZER_ENHANCEMENT("MysteriousShuffle"), 0);
     showLogicTooltip = CVarGetInteger(CVAR_TRACKER_CHECK("ShowLogic"), 0);
-    enableAvailableChecks = CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0);
+    enableAvailableChecks = NativeCheckLogicRequested();
     onlyShowAvailable = CVarGetInteger(CVAR_TRACKER_CHECK("OnlyShowAvailable"), 0);
 
     hideShopUnshuffledChecks = CVarGetInteger(CVAR_TRACKER_CHECK("HideUnshuffledShopChecks"), 0);
@@ -3066,6 +3115,10 @@ void CheckTrackerWindow::DrawElement() {
                 return;
             }
             DrawUniversalFinderMirror(true);
+            // The original SoH-only table uses ItemLocation::IsAvailable.
+            // Update that cache before drawing its rows, including after the
+            // worker has evaluated newly received items or a changed scene.
+            DrawNativeFinderFallback(false);
             ImGui::Separator();
         }
 
@@ -4361,7 +4414,7 @@ void ImGuiDrawTwoColorPickerSection(const char* text, const char* cvarMainName, 
 }
 
 void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAgeTime startingAgeTime) {
-    if (!enableAvailableChecks || !GameInteractor::IsSaveLoaded() || gPlayState == nullptr) {
+    if (!NativeCheckLogicRequested() || !GameInteractor::IsSaveLoaded() || gPlayState == nullptr) {
         return;
     }
 
@@ -4571,7 +4624,7 @@ void RecalculateAvailableChecks(RandomizerRegion startingRegion /* = RR_ROOT */,
     // Available Checks is an explicit tracker feature, not mandatory gameplay
     // work. Keep it completely dormant unless enabled; when enabled, merely
     // schedule one deferred pass so repeated item/check callbacks coalesce.
-    if (!CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0)) {
+    if (!NativeCheckLogicRequested()) {
         recalculateAvailable = false;
         return;
     }
@@ -4931,8 +4984,9 @@ void RegisterCheckTrackerWidgets() {
         .Options(CheckboxOptions()
                      .Color(THEME_COLOR)
                      .DefaultValue(true)
-                     .Tooltip("Enabled: show evaluated Archipelago checks in the game's own tracker. "
-                              "Disabled: show the original SoH check tracker instead."))
+                     .Tooltip("Enabled: show the Universal Tracker layout. "
+                              "Disabled: show the normal AP check tracker with native reachability "
+                              "and the full AP seed; the original SoH-only table is optional."))
         .Callback([&](WidgetInfo& info) {
             SetUniversalTrackerMode(CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) != 0);
         });
@@ -4946,7 +5000,7 @@ void RegisterCheckTrackerWidgets() {
                      .Tooltip("If enabled, will show the checks that are available to be collected "
                               "with your current progress."))
         .Callback([&](WidgetInfo& info) {
-            enableAvailableChecks = CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0);
+            enableAvailableChecks = NativeCheckLogicRequested();
             if (!enableAvailableChecks) {
                 CVarSetInteger(CVAR_TRACKER_CHECK("OnlyShowAvailable"), 0);
                 onlyShowAvailable = false;

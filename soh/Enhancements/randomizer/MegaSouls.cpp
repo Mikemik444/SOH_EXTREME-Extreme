@@ -103,8 +103,6 @@ static bool MegaRockSoulHasPhysicalArea(RandomizerCheckArea area) {
         case RCAREA_KAKARIKO_VILLAGE: return true;
         case RCAREA_KOKIRI_FOREST: return true;
         case RCAREA_LAKE_HYLIA: return true;
-        case RCAREA_LOST_WOODS: return true;
-        case RCAREA_SACRED_FOREST_MEADOW: return true;
         case RCAREA_ZORAS_DOMAIN: return true;
         case RCAREA_ZORAS_RIVER: return true;
         default: return false;

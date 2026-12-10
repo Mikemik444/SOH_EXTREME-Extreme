@@ -372,7 +372,7 @@ def install_rules(world):
     # HC fountain -> crawlspace also needs the HC Normal Boulder Soul: arriving
     # inside the fountain is not proof that the crawlspace boulder was cleared.
     # Other reverse grotto/fountain exits remain unrestricted by this overlay.
-    from .RegionalObjectSouls import soul_for_area, area_from_region
+    from .RegionalObjectSouls import soul_for_area, rock_soul_for_area, area_from_region
     from rule_builder.rules import Has
     for entry in world._scene_transition_entries:
         base_id = entry.get('base_id', entry['id'])
@@ -383,8 +383,12 @@ def install_rules(world):
         mode = int(getattr(world.options, option_name).value)
         if mode == 0:
             continue
-        item = kind if kind == 'Rock Soul' else soul_for_area(
-            kind, mode, area_from_region(region_name(entry['source'])))
+        area = area_from_region(region_name(entry['source']))
+        item = (rock_soul_for_area(mode, area) if kind == 'Rock Soul'
+                else soul_for_area(kind, mode, area))
+        if item is None:
+            # A scene without this physical obstacle cannot require its Soul.
+            continue
         rule = Has(item).resolve(world)
         world.register_rule_dependencies(rule)
         add_rule(world.get_location(entry['name']), rule)

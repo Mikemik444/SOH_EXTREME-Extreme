@@ -135,11 +135,16 @@ def rock_soul_areas():
             if tag is not None and tags & tag:
                 areas.add(area)
                 break
-    # Bomb-covered grottos/rock barriers are physical blockers irrespective
-    # of whether their rocks are randomized into separate checks.
-    areas.update(("Hyrule Field", "Kakariko Village", "Sacred Forest Meadow",
-                  "Lost Woods", "Death Mountain Trail", "Death Mountain Crater",
-                  "Gerudo Valley"))
+    # Small-rock-blocked entrances also count even when their sanity checks
+    # are disabled.  Do not count boulder-covered entrances here: Lost Woods
+    # entrances 1817/1818 use Normal Boulder Soul, NOT small Rock Soul.
+    from .BoulderEntrances import ENDPOINT_SOUL_KINDS
+    from importlib.resources import files
+    import json
+    catalog = json.loads(files(__package__).joinpath('EntranceCatalog.json').read_text(encoding='utf-8'))
+    for entry in catalog:
+        if ENDPOINT_SOUL_KINDS.get(entry['id']) == "Rock Soul":
+            areas.add(area_from_region(entry['source']))
     if not areas <= set(AREA_NAMES):
         raise ValueError(f"Unrecognized physical Rock Soul area(s): {areas-set(AREA_NAMES)!r}")
     return frozenset(areas)
