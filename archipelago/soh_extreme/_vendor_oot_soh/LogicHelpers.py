@@ -142,7 +142,7 @@ def extreme_requirement(bundle, option_name: str, item_name: str) -> Rule:
     mode = int(option.value) if option is not None else 0
     if mode == 0:
         return True_()
-    if mode == 2 and option_name in ("shuffle_pot_soul", "shuffle_boulder_soul", "shuffle_rock_soul"):
+    if mode in (2, 3) and option_name in ("shuffle_pot_soul", "shuffle_boulder_soul", "shuffle_rock_soul", "shuffle_npc_soul"):
         # The original SoH rules also gate events, refills and connections.
         # Those use this helper instead of the AP location-specific Soul
         # overlay. Regional seeds contain area-named Souls, never the global

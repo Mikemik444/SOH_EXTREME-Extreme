@@ -8,7 +8,7 @@ const u16 gBuildVersionMinor = 2;
 const u16 gBuildVersionPatch = 3;
 
 const char gGitBranch[] = "main";
-const char gGitCommitHash[] = "f6353dec983d (modified)";
+const char gGitCommitHash[] = "3c9e3b8bed2b (modified)";
 const char gGitCommitTag[] = "";
 
 const char gBuildTeam[] = "";

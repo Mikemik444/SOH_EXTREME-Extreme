@@ -311,6 +311,7 @@ constexpr int64_t AP_ITEM_SILVER_BOULDER_REGION_BASE = 9503200;
 constexpr int64_t AP_ITEM_GOLDEN_BOULDER_REGION_BASE = 9503300;
 constexpr int64_t AP_ITEM_RED_BOULDER_REGION_BASE = 9503400;
 constexpr int64_t AP_ITEM_ROCK_REGION_BASE = 9503500;
+constexpr int64_t AP_ITEM_NPC_REGION_BASE = 9503600;
 constexpr int64_t AP_ITEM_OBJECT_REGION_COUNT = 32;
 
 static bool IsRegionalObjectSoul(int64_t item) {
@@ -319,7 +320,8 @@ static bool IsRegionalObjectSoul(int64_t item) {
            (item >= AP_ITEM_SILVER_BOULDER_REGION_BASE && item < AP_ITEM_SILVER_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
            (item >= AP_ITEM_GOLDEN_BOULDER_REGION_BASE && item < AP_ITEM_GOLDEN_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
            (item >= AP_ITEM_RED_BOULDER_REGION_BASE && item < AP_ITEM_RED_BOULDER_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
-           (item >= AP_ITEM_ROCK_REGION_BASE && item < AP_ITEM_ROCK_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT);
+           (item >= AP_ITEM_ROCK_REGION_BASE && item < AP_ITEM_ROCK_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT) ||
+           (item >= AP_ITEM_NPC_REGION_BASE && item < AP_ITEM_NPC_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT);
 }
 constexpr int64_t AP_ITEM_TREE_SOUL = 9500013;
 constexpr int64_t AP_ITEM_BEEHIVE_SOUL = 9500014;
@@ -711,7 +713,8 @@ static std::string GetApItemDisplayName(int64_t itemId) {
                              {AP_ITEM_SILVER_BOULDER_REGION_BASE, "Silver Boulder Soul"},
                              {AP_ITEM_GOLDEN_BOULDER_REGION_BASE, "Golden Boulder Soul"},
                              {AP_ITEM_RED_BOULDER_REGION_BASE, "Red Boulder Soul"},
-                             {AP_ITEM_ROCK_REGION_BASE, "Rock Soul"}}) {
+                             {AP_ITEM_ROCK_REGION_BASE, "Rock Soul"},
+                             {AP_ITEM_NPC_REGION_BASE, "NPC Soul"}}) {
         if (itemId >= kind.first && itemId < kind.first + AP_ITEM_OBJECT_REGION_COUNT)
             return std::string(kind.second) + " - " + kObjectRegionNames[itemId - kind.first];
     }
@@ -2011,7 +2014,8 @@ static bool ApplyExtremePersistentApItem(int64_t apItemId) {
                              {AP_ITEM_SILVER_BOULDER_REGION_BASE, RAND_INF_SILVER_BOULDER_SOUL_REGION_0},
                              {AP_ITEM_GOLDEN_BOULDER_REGION_BASE, RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0},
                              {AP_ITEM_RED_BOULDER_REGION_BASE, RAND_INF_RED_BOULDER_SOUL_REGION_0},
-                             {AP_ITEM_ROCK_REGION_BASE, RAND_INF_ROCK_SOUL_REGION_0}}) {
+                             {AP_ITEM_ROCK_REGION_BASE, RAND_INF_ROCK_SOUL_REGION_0},
+                             {AP_ITEM_NPC_REGION_BASE, RAND_INF_NPC_SOUL_REGION_0}}) {
         if (apItemId >= kind.first && apItemId < kind.first + AP_ITEM_OBJECT_REGION_COUNT) {
             Flags_SetRandomizerInf(static_cast<RandomizerInf>(kind.second + apItemId - kind.first));
             return true;
@@ -2322,6 +2326,7 @@ int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
         (itemId >= AP_ITEM_GRASS_SECTION_BASE && itemId < AP_ITEM_GRASS_SECTION_BASE + 344))
         return static_cast<int32_t>(RG_GRASS_SOUL);
     if (IsRegionalObjectSoul(itemId)) {
+        if (itemId >= AP_ITEM_NPC_REGION_BASE) return static_cast<int32_t>(RG_NPC_SOUL);
         if (itemId < AP_ITEM_NORMAL_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_POT_SOUL);
         if (itemId < AP_ITEM_SILVER_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_NORMAL_BOULDER_SOUL);
         if (itemId < AP_ITEM_GOLDEN_BOULDER_REGION_BASE) return static_cast<int32_t>(RG_SILVER_BOULDER_SOUL);
@@ -5242,8 +5247,7 @@ bool ArchipelagoClient::ShouldHighlightNpcSpeech(const Actor* actor) const {
         actor->init != nullptr || actor->draw == nullptr || actor->update == nullptr ||
         !RAND_GET_OPTION(RSK_NPC_SPEECH_SANITY) ||
         !CVarGetInteger(CVAR_RANDOMIZER_SETTING("NpcSpeechSanity"), 0)) return false;
-    if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && !Flags_GetRandomizerInf(RAND_INF_NPC_SOUL) &&
-        !MegaSoul_IsPathBlockingNpc(actor)) return false;
+    if (MegaSoul_IsNpcSoulLocked(actor) && !MegaSoul_IsPathBlockingNpc(actor)) return false;
 
     // No glow while the current NPC's language is unavailable. Unknown legacy
     // identities fail closed when Speak is shuffled; never advertise a check
@@ -5620,8 +5624,7 @@ void ArchipelagoClient::RegisterHooks() {
             !CVarGetInteger(CVAR_RANDOMIZER_SETTING("NpcSpeechSanity"), 0)) return;
         // C-Up enemy information is Navi's dialogue, not an NPC conversation.
         if (actor->naviEnemyId != 0xFF && actor->textId == actor->naviEnemyId + 0x600) return;
-        if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && !Flags_GetRandomizerInf(RAND_INF_NPC_SOUL) &&
-            !MegaSoul_IsPathBlockingNpc(actor)) return;
+        if (MegaSoul_IsNpcSoulLocked(actor) && !MegaSoul_IsPathBlockingNpc(actor)) return;
         const auto* identity = SohExtreme::ResolveNpcSpeechIdentity(
             actor->id, gPlayState->sceneNum, actor->params, actor->room, LINK_IS_ADULT,
             static_cast<int>(actor->home.pos.x), static_cast<int>(actor->home.pos.y),

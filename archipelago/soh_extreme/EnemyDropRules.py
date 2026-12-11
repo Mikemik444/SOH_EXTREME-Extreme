@@ -8,7 +8,7 @@ from rule_builder.rules import Has, And, Or, True_, False_
 from Options import OptionError
 from ._vendor_oot_soh.Enums import Regions, Items, Tricks
 from ._vendor_oot_soh.LogicHelpers import (
-    can_use, has_item, has_explosives, is_child, is_adult,
+    can_use, has_item, has_explosives, is_child, is_adult, extreme_requirement,
     has_fire_source_with_torch, can_play_song, can_do_trick, can_talk_hint_scrub, at_day, at_night,
 )
 from .EnemyRoomLogic import resolve_enemy_region, event_item, ENEMY_ROOM_MAP
@@ -145,7 +145,7 @@ def enemy_drop_rule(world, entry):
         if o.shuffle_sign_soul.value:
             gates.append(Has("Sign Soul"))
         if o.shuffle_npc_soul.value:
-            gates.append(Has("NPC Soul"))
+            gates.append(extreme_requirement(b, "shuffle_npc_soul", "NPC Soul"))
         if o.shuffle_speak.value:
             gates.append(Has("Speak" if o.shuffle_speak.value == 1 else "Speak Hylian"))
     elif gate == "grave":
@@ -186,7 +186,7 @@ def enemy_drop_rule(world, entry):
     if entry.soul_item == "Big Octo Soul":
         gates.append(grab())
         if o.shuffle_npc_soul.value:
-            gates.append(Has("NPC Soul"))
+            gates.append(extreme_requirement(b, "shuffle_npc_soul", "NPC Soul"))
         if o.shuffle_speak.value:
             gates.append(Has("Speak" if o.shuffle_speak.value == 1 else "Speak Zora"))
     return And(*gates)

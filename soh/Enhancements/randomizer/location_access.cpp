@@ -206,6 +206,17 @@ static bool MegaHasSpeakForLocation(const Rando::Location* loc) {
     return logic->HasItem(MegaSpeakItemForLocation(loc));
 }
 
+static bool MegaHasNpcSoulForLocation(const Rando::Location* loc) {
+    const int mode = Rando::Context::GetInstance()->GetOption(RSK_SHUFFLE_NPC_SOUL).Get();
+    if (!mode) return true;
+    if ((mode == 1 || mode == 3) && logic->HasItem(RG_NPC_SOUL)) return true;
+    if (mode == 1) return false;
+    const auto area = loc->GetArea();
+    if (area < RCAREA_KOKIRI_FOREST || area >= RCAREA_INVALID) return true;
+    return Flags_GetRandomizerInf(static_cast<RandomizerInf>(
+        RAND_INF_NPC_SOUL_REGION_0 + area - RCAREA_KOKIRI_FOREST));
+}
+
 static bool MegaSoulAllowsLocation(RandomizerCheck rc) {
     auto ctx = Rando::Context::GetInstance();
     const auto* loc = Rando::StaticData::GetLocation(rc);
@@ -223,7 +234,7 @@ static bool MegaSoulAllowsLocation(RandomizerCheck rc) {
     // Every NPC check needs the actor's soul. The invisible Kokiri exit boy
     // retains collision solely to block the path and cannot be interacted with.
     if (ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) && MegaIsNpcLocationActor(loc->GetActorID()) &&
-        !logic->HasItem(RG_NPC_SOUL)) {
+        !MegaHasNpcSoulForLocation(loc)) {
         return false;
     }
 
@@ -259,10 +270,10 @@ static bool MegaSoulAllowsLocation(RandomizerCheck rc) {
             // Buying/claiming a shop or merchant check is an NPC interaction.
             // Speak and NPC Soul are therefore physical requirements, not hints.
             if (!MegaHasSpeakForLocation(loc)) return false;
-            if (ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) && !logic->HasItem(RG_NPC_SOUL)) return false;
+            if (ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) && !MegaHasNpcSoulForLocation(loc)) return false;
             return true;
         case RCTYPE_SCRUB:
-            if (ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) && !logic->HasItem(RG_NPC_SOUL)) return false;
+            if (ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) && !MegaHasNpcSoulForLocation(loc)) return false;
             if (ctx->GetOption(RSK_SHUFFLE_BUSINESS_SCRUB_SOUL) && !logic->HasItem(RG_BUSINESS_SCRUB_SOUL)) return false;
             if (!MegaHasSpeakForLocation(loc)) return false;
             return true;

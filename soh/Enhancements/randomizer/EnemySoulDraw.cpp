@@ -1,4 +1,5 @@
 #include "draw.h"
+#include <cmath>
 #include "EnemySoulIcons.h"
 #include "SoulPortraitTiles.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -211,8 +212,8 @@ static bool DrawSoulPortrait(PlayState* play, const SohExtremeSoulVisual& visual
     Matrix_ReplaceRotation(&play->billboardMtxF);
     // Gentle rocking keeps the front readable and shows the modeled bevel.
     const float phase = (play->state.frames & 0x7FFFu) * 0.035f;
-    Matrix_Translate(0.0f, 1.5f * sinf(phase), 0.0f, MTXMODE_APPLY);
-    Matrix_RotateY(0.16f * sinf(phase * 0.7f), MTXMODE_APPLY);
+    Matrix_Translate(0.0f, 1.5f * std::sin(phase), 0.0f, MTXMODE_APPLY);
+    Matrix_RotateY(0.16f * std::sin(phase * 0.7f), MTXMODE_APPLY);
     DrawSoulRim(play, visual);
     Matrix_Translate(0.0f, 0.0f, 5.0f, MTXMODE_APPLY);
     Matrix_Scale(0.72f, 0.72f, 0.72f, MTXMODE_APPLY);

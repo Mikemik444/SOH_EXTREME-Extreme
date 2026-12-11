@@ -101,7 +101,7 @@ def conversation_rule(world, entry, scrub_region=None):
         # Native identity carries the exact grotto/dungeon parent. No money,
         # wallet, shop stock, or reward-specific requirements for a conversation.
         if o.shuffle_npc_soul.value:
-            rules.append(Has("NPC Soul"))
+            rules.append(H.extreme_requirement((Regions(scrub_region), world), "shuffle_npc_soul", "NPC Soul"))
         region = Regions(scrub_region)
         b = (region, world)
         rules.append(H.can_stun_deku(b))
@@ -141,7 +141,7 @@ def conversation_rule(world, entry, scrub_region=None):
                  H.is_child(b) if route["age"] == "child" else H.is_adult(b)
                  if route["age"] == "adult" else (H.is_child(b) | H.is_adult(b))]
         if o.shuffle_npc_soul.value:
-            gates.append(Has("NPC Soul"))
+            gates.append(H.extreme_requirement(b, "shuffle_npc_soul", "NPC Soul"))
         if route["time"] != "either":
             gates.append(H.at_day(b) if route["time"] == "day" else H.at_night(b))
         if entry['id'] == 10000012 and route['region'] == 'THE_GRAVEYARD':

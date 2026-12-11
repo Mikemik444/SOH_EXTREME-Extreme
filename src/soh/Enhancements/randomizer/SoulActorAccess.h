@@ -16,6 +16,13 @@ bool MegaSoul_IsPathBlockingNpcPlacement(int16_t actorId, int16_t params, int16_
 bool MegaSoul_IsPathBlockingNpc(const struct Actor* actor);
 
 bool MegaSoul_IsNpcSoulLocked(const struct Actor* actor);
+
+// SOH-EXTREME Regional NPC Souls. The no-actor query is for native logic and
+// area-level interactions; the actor query uses its physical spawn area.
+// Both are provided by MegaSouls.cpp and use the seed's ShuffleNpcSoul mode.
+bool MegaSoul_CanUseNpc(void);
+bool MegaSoul_CanUseNpcForActor(const struct Actor* actor);
+
 bool MegaSoul_CanInteractWithActor(const struct Actor* actor);
 bool MegaSoul_ShouldDisableActorCollision(const struct Actor* actor);
 
@@ -34,4 +41,11 @@ bool MegaSoul_CanUseCrate(void);
 
 #ifdef __cplusplus
 }
+
+// C++ translation units, including location_access.cpp, may not include
+// functions.h themselves. Keep the declaration identical to functions.h and
+// to the C implementation in src/code/z_actor.c. All current C++ users of
+// SoulActorAccess.h include SOH's randomizer types before this header.
+// C actor sources do not need this duplicate declaration.
+extern "C" s32 Flags_GetRandomizerInf(RandomizerInf flag);
 #endif

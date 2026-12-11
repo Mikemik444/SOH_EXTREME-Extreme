@@ -35,7 +35,7 @@ def set_region_rules(world: "SohWorld") -> None:
     climb = Has("Climb") if options.shuffle_climb.value else True_()
     grab = Has("Grab / Power Bracelet") if options.shuffle_grab.value else True_()
     crawl = Has("Crawl") if options.shuffle_crawl.value else True_()
-    npc = Has("NPC Soul") if options.shuffle_npc_soul.value else True_()
+    npc = extreme_requirement((Regions.HYRULE_CASTLE_GROUNDS, world), "shuffle_npc_soul", "NPC Soul")
     speak = (Has("Speak Hylian") if options.shuffle_speak.value == 2 else
              Has("Speak") if options.shuffle_speak.value == 1 else True_())
     butterfly = (Has("Butterfly Soul") if options.shuffle_animal_soul.value == 2 else

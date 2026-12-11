@@ -51,7 +51,7 @@ def install_rules(world):
     if world.options.shuffle_swim.value:
         rule &= H.can_swim(bundle)
     if world.options.shuffle_npc_soul.value:
-        rule &= Has('NPC Soul')
+        rule &= H.extreme_requirement(bundle, 'shuffle_npc_soul', 'NPC Soul')
     if world.options.shuffle_speak.value:
         rule &= Has('Speak' if world.options.shuffle_speak.value == 1 else 'Speak Zora')
     # Round 2 is unavailable until the first-round prize can be earned;

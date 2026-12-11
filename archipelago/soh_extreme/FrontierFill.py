@@ -151,6 +151,21 @@ def frontier_fill(world, progitempool: List[Item], fill_locations: List[Location
     state.sweep_for_advancements()
 
     own_locations = _own_fill_locations(world, fill_locations)
+
+    # Archipelago's advertised `Locations` figure contains mutually exclusive
+    # scene/door variants (shared versus Child/Adult) and dormant settings.
+    # Count the instantiated addresses AFTER pre-fill's structural retirement.
+    live = list(world.multiworld.get_locations(world.player))
+    active_checks = sum(loc.address is not None for loc in live)
+    open_checks = sum(loc.address is not None and loc.item is None for loc in live)
+    reserved_checks = active_checks - open_checks
+    logger.info(
+        "SOH-EXTREME actual seed checks: %d instantiated physical check(s) "
+        "(%d for normal fill, %d already filled/reserved); "
+        "%d registered location names include inactive option/age alternatives",
+        active_checks, open_checks, reserved_checks,
+        max(0, len(world.location_name_to_id) - active_checks),
+    )
     if not own_locations:
         return
 
@@ -173,62 +188,212 @@ def frontier_fill(world, progitempool: List[Item], fill_locations: List[Location
         f"Location examples: {sample}", multiworld=world.multiworld
     )
 
-def validate_filled_world(world) -> None:
-    """Reject a stalled single-player fill without counting any pickup twice.
+def _filled_playthrough(world):
+    """Replay the actual filled slots and all event checks, exactly once each.
 
-    Event locations are included in the same traversal as ordinary locations.
-    Collection uses prevent_sweep=True, so automatic advancement sweeping cannot
-    grant a location that is still waiting in the manual remaining-location list.
-    This validates the AP rule graph; it is not a runtime playthrough guarantee.
+    A filled location only grants its item after its access rule is true.  This
+    is intentionally not a full-inventory simulation and does not bypass
+    shuffled abilities, age/entrance restrictions, or mandatory world events.
+    """
+    state = CollectionState(world.multiworld)
+    remaining = [loc for loc in world.multiworld.get_locations(world.player)
+                 if loc.item is not None]
+    reached = []
+    _sweep_filled_playthrough(state, remaining, reached)
+    return state, remaining, reached
+
+
+def _sweep_filled_playthrough(state: CollectionState,
+                              remaining: List[Location],
+                              reached: List[Location]) -> None:
+    """Incrementally visit newly accessible locations without double collection."""
+    state.sweep_for_advancements()
+    while remaining:
+        # sweep_for_advancements may have already acquired locked event items.
+        acquired = getattr(state, "advancements", set())
+        already = [loc for loc in remaining if loc in acquired]
+        if already:
+            reached.extend(already)
+            remaining[:] = [loc for loc in remaining if loc not in acquired]
+
+        sphere = [loc for loc in remaining if loc.can_reach(state)]
+        if not sphere:
+            return
+        reached.extend(sphere)
+        sphere_ids = {id(loc) for loc in sphere}
+        remaining[:] = [loc for loc in remaining if id(loc) not in sphere_ids]
+        for loc in sphere:
+            if loc not in getattr(state, "advancements", set()):
+                state.collect(loc.item, True, loc)
+        state.sweep_for_advancements()
+
+
+def _move_blocked_progression_into_frontier(world, state, remaining, reached,
+                                             swapped_reached):
+    """Promote one genuinely blocked progression item via a legal, reversible swap.
+
+    Do not touch locked, event, prefilled, plando or remote-player slots,
+    and do not replace an already-accessible progression/useful reward.
+    Both destinations must accept their new items.
+    Prefer an item that immediately opens a rule-checked location, but support
+    compound gates by allowing individual advancement items to accumulate.
+    """
+    candidates = [loc for loc in remaining
+                  if loc.address is not None and not loc.locked and
+                  loc.item is not None and loc.item.player == world.player and
+                  loc.item.advancement]
+    if not candidates:
+        return None
+
+    slots = [loc for loc in reached
+             if loc not in swapped_reached and loc.address is not None and
+             not loc.locked and loc.item is not None and
+             loc.item.player == world.player and
+             not loc.item.advancement and not loc.item.useful]
+    if not slots:
+        return None
+
+    world.random.shuffle(candidates)
+    world.random.shuffle(slots)
+    legal = []
+    for source in candidates:
+        for destination in slots:
+            if (destination.can_fill(state, source.item, False) and
+                    source.can_fill(state, destination.item, False)):
+                legal.append((source, destination))
+                break
+    if not legal:
+        return None
+
+    # Check *actual* unvisited AP location rules.  A sample is sufficient for
+    # prioritization, never for declaring the completed seed valid.
+    probe = list(remaining[:16])
+    if len(remaining) > 16:
+        step = max(1, len(remaining) // 16)
+        probe.extend(remaining[::step][:16])
+    chosen = legal[0]
+    for source, destination in legal[:12]:
+        trial = state.copy()
+        trial.collect(source.item, True)
+        trial.sweep_for_advancements()
+        if (world.multiworld.has_beaten_game(trial, world.player) or
+                any(loc.can_reach(trial) for loc in probe)):
+            chosen = (source, destination)
+            break
+
+    source, destination = chosen
+    progression = source.item
+    filler = destination.item
+    # Keep Item.location synchronized: AP output, hints, scout data and spoiler
+    # logs use these back-pointers, not just Location.item.
+    source.item, destination.item = filler, progression
+    filler.location = source
+    progression.location = destination
+    swapped_reached.add(destination)
+    state.collect(progression, True, destination)
+    logger.info("SOH-EXTREME repaired progression frontier: %s (%s) -> %s; "
+                "moved %s to %s", progression.name, source.name,
+                destination.name, filler.name, source.name)
+    return source, destination, progression, filler
+
+
+def _restore_frontier_swaps(swaps) -> None:
+    """A rejected seed must not leave half-repaired item placements behind."""
+    for source, destination, progression, filler in reversed(swaps):
+        source.item, destination.item = progression, filler
+        progression.location = source
+        filler.location = destination
+
+
+def validate_filled_world(world) -> None:
+    """Validate the actual progression and repair local restrictive-fill cycles.
+
+    The previous guard only verified that one starting check was reachable,
+    then rejected whatever AP restrictive fill produced. With thousands of
+    compound Soul/switch/ability gates, that is not sufficient: a dependency
+    cycle can be introduced without changing the underlying world rules.
+
+    This preserves all item counts and access rules. It promotes an inaccessible
+    progression item to an already-accessible filler slot only when BOTH slot
+    item rules allow the swap. Every promotion is followed by another real
+    playthrough traversal. The final seed is replayed afresh and must satisfy
+    the completion rule and Full accessibility, or generation still fails.
     """
     from Fill import FillError
 
     if len(world.multiworld.player_ids) != 1:
+        # Cross-player fills remain Archipelago core's responsibility.
         return
 
-    state = CollectionState(world.multiworld)
-    remaining = [
-        loc for loc in world.multiworld.get_locations(world.player)
-        if loc.item is not None
-    ]
-    while remaining:
-        # Respect locations already collected by CollectionState initialization
-        # or a world hook, without granting those items a second time.
-        collected = getattr(state, "advancements", set())
-        remaining = [loc for loc in remaining if loc not in collected]
-        sphere = [loc for loc in remaining if loc.can_reach(state)]
-        if not sphere:
-            break
-        for loc in sphere:
-            remaining.remove(loc)
-            if loc not in getattr(state, "advancements", set()):
-                state.collect(loc.item, True, loc)
+    state, remaining, reached = _filled_playthrough(world)
+    full = str(getattr(world.options.accessibility, "current_key", "full")).lower() == "full"
 
-    if not world.multiworld.has_beaten_game(state, world.player):
+    if world.multiworld.has_beaten_game(state, world.player) and (not full or not remaining):
+        return
+
+    # No placement permutation can cure an intrinsically impossible goal.
+    # Even the full inventory must satisfy the real world completion rule.
+    all_state = world.multiworld.get_all_state(False, allow_partial_entrances=True)
+    all_state.sweep_for_advancements()
+    if not world.multiworld.has_beaten_game(all_state, world.player):
         sample = ", ".join(loc.name for loc in remaining[:25])
         raise FillError(
-            "SOH-EXTREME post-fill validation stalled before the completion condition. "
-            f"Blocked examples: {sample}", multiworld=world.multiworld
-        )
+            "SOH-EXTREME cannot reach completion even with all items; "
+            "this is a rule/entrance/age logic error, not an item fill issue. "
+            f"Blocked examples: {sample}", multiworld=world.multiworld)
 
-    accessibility_key = getattr(world.options.accessibility, "current_key", "full")
-    if str(accessibility_key).lower() == "full" and remaining:
-        # Full inventory is for diagnostics only, never proof that the real
-        # progression sequence is valid.
-        all_state = world.multiworld.get_all_state(False)
-        all_state.sweep_for_advancements()
+    if full:
         structural = [loc for loc in remaining if not loc.can_reach(all_state)]
-        fill_locked = [loc for loc in remaining if loc.can_reach(all_state)]
-        ordered = sorted(structural, key=lambda loc: loc.name)
-        ordered += sorted(fill_locked, key=lambda loc: loc.name)
-        sample = ", ".join(loc.name for loc in ordered[:40])
+        if structural:
+            sample = ", ".join(loc.name for loc in structural[:30])
+            raise FillError(
+                "SOH-EXTREME still contains locations inaccessible with "
+                f"every item ({len(structural)} structural rule errors). "
+                "Cannot repair these by moving items. "
+                f"Examples: {sample}", multiworld=world.multiworld)
+
+    swaps = []
+    used_frontier = set()
+    # At most one promotion per real address; more would indicate a bug or an
+    # unsatisfiable restriction. New reachable filler slots can join the pool.
+    limit = len([loc for loc in remaining if loc.address is not None and
+                 loc.item is not None and loc.item.advancement])
+    try:
+        for _ in range(limit):
+            if (world.multiworld.has_beaten_game(state, world.player) and
+                    (not full or not remaining)):
+                break
+            move = _move_blocked_progression_into_frontier(
+                world, state, remaining, reached, used_frontier)
+            if move is None:
+                break
+            swaps.append(move)
+            _sweep_filled_playthrough(state, remaining, reached)
+
+        # Always replay from scratch: a temporary repair state is never proof.
+        result, blocked, _ = _filled_playthrough(world)
+        success = world.multiworld.has_beaten_game(result, world.player)
+        if success and (not full or not blocked):
+            if swaps:
+                logger.warning("SOH-EXTREME repaired %d progression placement "
+                               "cycle(s); final seed passed a fresh playthrough "
+                               "and %s accessibility validation",
+                               len(swaps), "Full" if full else "goal")
+            return
+
+        # Structural full-inventory check is diagnostic only; it does not make
+        # an unreachable placement acceptable or silently prune the check.
+        structural = [loc for loc in blocked if not loc.can_reach(all_state)]
+        detail = ", ".join(loc.name for loc in blocked[:25])
         raise FillError(
-            "SOH-EXTREME Full accessibility validation failed: "
-            f"{len(remaining)} filled location(s) never became reachable "
-            f"({len(structural)} structural rule mismatch(es), "
-            f"{len(fill_locked)} placement/frontier lock(s)). "
-            f"Blocked examples: {sample}", multiworld=world.multiworld
-        )
+            "SOH-EXTREME post-fill progression still stalled after "
+            f"{len(swaps)} legal frontier swap(s): "
+            f"goal reached={success}, remaining={len(blocked)}, "
+            f"structurally inaccessible={len(structural)}. "
+            f"Blocked examples: {detail}", multiworld=world.multiworld)
+    except BaseException:
+        _restore_frontier_swaps(swaps)
+        raise
 
 
 def retire_unreachable_physical_actor_checks(world) -> int:

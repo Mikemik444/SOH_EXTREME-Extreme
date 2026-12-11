@@ -239,7 +239,8 @@ EXTREME_ITEMS.update({f"Grass Soul Section {i + 1}": GRASS_SECTION_ID_BASE + i
 
 for _prefix, _base in (("Pot Soul", 9503000), ("Normal Boulder Soul", 9503100),
                        ("Silver Boulder Soul", 9503200), ("Golden Boulder Soul", 9503300),
-                       ("Red Boulder Soul", 9503400), ("Rock Soul", 9503500)):
+                       ("Red Boulder Soul", 9503400), ("Rock Soul", 9503500),
+                       ("NPC Soul", 9503600)):
     EXTREME_ITEMS.update({f"{_prefix} - {_area}": _base + _i
                           for _i, _area in enumerate(OBJECT_SOUL_AREAS)})
 
@@ -1937,6 +1938,23 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
         return False
 
+    def _combined_soul_aliases(self, item_name: str):
+        """Global Souls grant virtual regional event receipts only in combined mode."""
+        o = self.options
+        for kind, mode in (
+            ("NPC Soul", o.shuffle_npc_soul.value), ("Pot Soul", o.shuffle_pot_soul.value),
+            ("Rock Soul", o.shuffle_rock_soul.value),
+            ("Normal Boulder Soul", o.shuffle_boulder_soul.value),
+            ("Red Boulder Soul", o.shuffle_boulder_soul.value),
+            ("Silver Boulder Soul", o.shuffle_boulder_soul.value),
+            ("Golden Boulder Soul", o.shuffle_boulder_soul.value),
+        ):
+            if item_name == kind and mode == 3:
+                return active_object_souls(kind, 2)
+        if item_name == "Grass Soul" and o.shuffle_grass_soul.value == 4:
+            return active_soul_items(2, o.shuffle_section_count.value)
+        return ()
+
     def collect(self, state, item: Item) -> bool:
         # Stock SoH already expands Shuffle Swim to THREE Progressive Scale items:
         #   #1 = Bronze/basic surface swim, #2 = Silver, #3 = Golden.
@@ -1963,7 +1981,13 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 state._soh_extreme_stale[self.player] = True
                 return True
 
+        add_regional_aliases = (item.code is not None and
+                                bool(self._combined_soul_aliases(item.name)) and
+                                not state.has(item.name, self.player))
         changed = super().collect(state, item)
+        if add_regional_aliases:
+            for alias in self._combined_soul_aliases(item.name):
+                state.collect(self.create_item(alias, create_as_event=True), True)
         state._soh_extreme_stale[self.player] = True
         if item.name == str(Items.HEART_CONTAINER):
             state._soh_extreme_heart_count[self.player] += 1
@@ -2005,6 +2029,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         changed = super().remove(state, item)
         if not changed:
             return False
+        if item.code is not None and not state.has(item.name, self.player):
+            for alias in self._combined_soul_aliases(item.name):
+                state.remove(self.create_item(alias, create_as_event=True))
         # Clearing only _soh_extreme_stale left previously reachable child/adult
         # regions accessible after an ability, song, or button was removed.
         state._soh_extreme_invalidate(self.player)
@@ -2168,6 +2195,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             return alternatives[0] if len(alternatives) == 1 else Or(*alternatives)
 
         def require(location, item_name: str, count: int = 1):
+            if item_name == "NPC Soul" and o.shuffle_npc_soul.value in (2, 3):
+                item_name = object_soul_for_location("NPC Soul", o.shuffle_npc_soul.value, location)
             if EntranceRandomizer.enabled(self):
                 self._er_local_item_rules[location.name].append(Has(_soh_item_name(self, item_name) or item_name, count))
             # Fork-native checks do not have stock SoH resolved rules.  Accumulate
@@ -2415,7 +2444,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 "Open Chest": bool(o.shuffle_open_chest.value),
                 "Animal Soul": bool(o.shuffle_animal_soul.value),
                 "Enemy Soul": bool(o.shuffle_enemy_soul.value),
-                "NPC Soul": bool(o.shuffle_npc_soul.value),
+                "NPC Soul": o.shuffle_npc_soul.value == 1,
                 "Pot Soul": o.shuffle_pot_soul.value == 1,
                 "Crate Soul": bool(o.shuffle_crate_soul.value),
                 "Grass Soul": o.shuffle_grass_soul.value == 1,
@@ -2445,6 +2474,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             graph overlay therefore omits those wildcard requirements only while
             their individual topology is selected.
             """
+            if item_name == "NPC Soul" and o.shuffle_npc_soul.value in (2, 3):
+                return None  # Exact physical NPC checks apply the regional gate.
             if item_name == "Speak":
                 if not o.shuffle_speak.value:
                     return None
@@ -2845,7 +2876,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         if darunia_region is not None:
             dmc_pots_gate = grab_rule()
             if o.shuffle_npc_soul.value:
-                dmc_pots_gate = dmc_pots_gate & Has("NPC Soul")
+                dmc_pots_gate = dmc_pots_gate & Has(object_soul_for_area("NPC Soul", o.shuffle_npc_soul.value, "Goron City"))
             if o.shuffle_speak.value == 1:
                 dmc_pots_gate = dmc_pots_gate & Has("Speak")
             elif o.shuffle_speak.value == 2:
@@ -4629,7 +4660,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             )
             adult_route = is_adult(bundle) & adult_stopper
             if o.shuffle_npc_soul.value:
-                adult_route &= Has("NPC Soul")
+                adult_route &= Has(object_soul_for_area("NPC Soul", o.shuffle_npc_soul.value, "Goron City"))
             if o.shuffle_speak.value == 1:
                 adult_route &= Has("Speak")
             elif o.shuffle_speak.value == 2:
@@ -4981,7 +5012,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             (o.shuffle_climb, "Climb"),
             (o.shuffle_crawl, "Crawl"),
             (o.shuffle_adult_link_ability_to_crawl, "Adult Link Crawl"),
-            (o.shuffle_npc_soul, "NPC Soul"),
 
             (o.shuffle_crate_soul, "Crate Soul"),
             (o.shuffle_bush_soul, "Bush Soul"),
@@ -4995,6 +5025,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             (o.shuffle_flow_of_time, "Flow of Time"),
         ]
         extras.extend(name for enabled, name in toggles if enabled.value)
+        extras.extend(active_object_souls("NPC Soul", o.shuffle_npc_soul.value))
         extras.extend(active_object_souls("Pot Soul", o.shuffle_pot_soul.value))
         extras.extend(active_object_souls("Rock Soul", o.shuffle_rock_soul.value))
         for boulder_kind in ("Normal Boulder Soul", "Red Boulder Soul", "Silver Boulder Soul", "Golden Boulder Soul"):

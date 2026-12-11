@@ -40,7 +40,7 @@ def soul_for_grass_location(ap_id, mode, section_count):
     if ap_id not in GRASS_BY_AP_ID:
         return None
     index, area = GRASS_BY_AP_ID[ap_id]
-    if mode == 2:
+    if mode in (2, 4):
         return region_item(area)
     if mode == 3:
         return section_item(index, section_count)
@@ -52,4 +52,5 @@ def active_soul_items(mode, section_count):
     if mode == 1: return ("Grass Soul",)
     if mode == 2: return tuple(region_item(i) for i in range(len(GRASS_AREAS)))
     if mode == 3: return tuple(f"Grass Soul Section {i}" for i in range(1, (len(GRASS_RECEIPTS)+section_count-1)//section_count+1))
+    if mode == 4: return ("Grass Soul",) + tuple(region_item(i) for i in range(len(GRASS_AREAS)))
     raise ValueError(mode)

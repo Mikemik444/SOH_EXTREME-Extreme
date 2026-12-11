@@ -75,8 +75,14 @@ class EnemySoulBehavior(Choice):
     option_gone_until_found = 0
     option_invincible_until_found = 1
     default = 0
-class ShuffleNpcSoul(Toggle):
+class ShuffleNpcSoul(Choice):
+    """Off, global, regional, or regional/global alternative."""
     display_name = "Shuffle NPC Soul"
+    option_false = 0
+    option_true = 1
+    option_regions = 2
+    option_regions_and_global = 3
+    default = 0
 class ShuffleAnimalSoul(Choice):
     display_name = "Shuffle Animal Soul"
     option_off = 0
@@ -89,6 +95,7 @@ class ShufflePotSoul(Choice):
     option_false = 0
     option_true = 1
     option_regions = 2
+    option_regions_and_global = 3
     default = 0
 class ShuffleCrateSoul(Toggle):
     display_name = "Shuffle Crate Soul"
@@ -99,6 +106,7 @@ class ShuffleGrassSoul(Choice):
     option_true = 1
     option_regions = 2
     option_sections = 3
+    option_regions_and_global = 4
     default = 0
 
 class ShuffleSectionCount(Range):
@@ -136,6 +144,7 @@ class ShuffleRockSoul(Choice):
     option_false = 0
     option_true = 1
     option_regions = 2
+    option_regions_and_global = 3
     default = 0
 
 class ShuffleBoulderSoul(Choice):
@@ -147,6 +156,7 @@ class ShuffleBoulderSoul(Choice):
     option_false = 0
     option_true = 1
     option_regions = 2
+    option_regions_and_global = 3
     default = 0
 class ShuffleTreeSoul(Toggle):
     display_name = "Shuffle Tree Soul"

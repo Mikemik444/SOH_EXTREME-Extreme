@@ -45,7 +45,12 @@ static bool MegaHas(RandomizerInf inf) {
 }
 
 extern "C" bool MegaSoul_IsFishingOwnerPresent(void) {
-    return !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) || MegaHas(RAND_INF_NPC_SOUL);
+    if (!IS_RANDO) return true;
+    const int mode = RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL).Get();
+    if (mode == 0) return true;
+    if ((mode == 1 || mode == 3) && MegaHas(RAND_INF_NPC_SOUL)) return true;
+    return mode >= 2 && MegaHas(static_cast<RandomizerInf>(
+        RAND_INF_NPC_SOUL_REGION_0 + RCAREA_LAKE_HYLIA - RCAREA_KOKIRI_FOREST));
 }
 
 extern "C" bool MegaSoul_ArePondFishPresent(void) {
@@ -80,6 +85,8 @@ static bool MegaHasAreaSoul(int mode, RandomizerInf global, RandomizerInf firstR
                             const Actor* actor = nullptr) {
     if (!IS_RANDO || mode == 0) return true;
     if (mode == 1) return MegaHas(global);
+    if (mode == 3 && MegaHas(global)) return true;
+    if (mode != 2 && mode != 3) return false;
     const auto area = MegaSoulArea(actor);
     if (area < RCAREA_KOKIRI_FOREST || area >= RCAREA_INVALID) {
         // Shared grotto scenes without a native check identity cannot be mapped
@@ -88,6 +95,16 @@ static bool MegaHasAreaSoul(int mode, RandomizerInf global, RandomizerInf firstR
     }
     return MegaHas(static_cast<RandomizerInf>(firstRegional +
                    (static_cast<int>(area) - static_cast<int>(RCAREA_KOKIRI_FOREST))));
+}
+
+extern "C" bool MegaSoul_CanUseNpc(void) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL).Get(),
+                           RAND_INF_NPC_SOUL, RAND_INF_NPC_SOUL_REGION_0);
+}
+
+extern "C" bool MegaSoul_CanUseNpcForActor(const Actor* actor) {
+    return MegaHasAreaSoul(RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL).Get(),
+                           RAND_INF_NPC_SOUL, RAND_INF_NPC_SOUL_REGION_0, actor);
 }
 
 static bool MegaRockSoulHasPhysicalArea(RandomizerCheckArea area) {
@@ -111,13 +128,13 @@ static bool MegaRockSoulHasPhysicalArea(RandomizerCheckArea area) {
 
 extern "C" bool MegaSoul_CanUseRock(void) {
     const int mode = RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get();
-    if (mode == 2 && !MegaRockSoulHasPhysicalArea(MegaSoulArea())) return true;
+    if (mode >= 2 && !MegaRockSoulHasPhysicalArea(MegaSoulArea())) return true;
     return MegaHasAreaSoul(mode, RAND_INF_ROCK_SOUL, RAND_INF_ROCK_SOUL_REGION_0);
 }
 
 extern "C" bool MegaSoul_CanUseRockAtActor(const Actor* actor) {
     const int mode = RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get();
-    if (mode == 2 && !MegaRockSoulHasPhysicalArea(MegaSoulArea(actor))) return true;
+    if (mode >= 2 && !MegaRockSoulHasPhysicalArea(MegaSoulArea(actor))) return true;
     return MegaHasAreaSoul(mode, RAND_INF_ROCK_SOUL, RAND_INF_ROCK_SOUL_REGION_0, actor);
 }
 
@@ -188,7 +205,10 @@ extern "C" bool MegaSoul_CanUseGrassCheck(int rc) {
     const int size = std::max(1, static_cast<int>(RAND_GET_OPTION(RSK_GRASS_SOUL_SECTION_COUNT).Get()));
     for (int i = 0; i < kGrassSoulRowCount; ++i) {
         if (kGrassSoulRows[i].check != rc) continue;
-        if (mode == 2) return MegaHas(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_REGION_0 + kGrassSoulRows[i].area));
+        if (mode == 2 || mode == 4) {
+            return (mode == 4 && MegaHas(RAND_INF_GRASS_SOUL)) ||
+                   MegaHas(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_REGION_0 + kGrassSoulRows[i].area));
+        }
         return MegaHas(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_SECTION_0 + i / size));
     }
     // Uncatalogued transient grass has no AP placement identity and therefore
@@ -486,7 +506,7 @@ extern "C" bool MegaSoul_IsPathBlockingNpc(const Actor* actor) {
 
 extern "C" bool MegaSoul_IsNpcSoulLocked(const Actor* actor) {
     return IS_RANDO && actor != nullptr && RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) &&
-           !MegaHas(RAND_INF_NPC_SOUL) && IsMegaNpcSoulActor(actor);
+           !MegaSoul_CanUseNpcForActor(actor) && IsMegaNpcSoulActor(actor);
 }
 
 // All soul classes share one runtime lock, independent of collision and AP logic.
@@ -1419,7 +1439,7 @@ static void RegisterMegaSouls() {
             *should = false;
             return;
         }
-        if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && !MegaHas(RAND_INF_NPC_SOUL) &&
+        if (RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL) && !MegaSoul_CanUseNpcForActor(talkActor) &&
             IsMegaNpcSoulActor(talkActor)) {
             *should = false;
         }

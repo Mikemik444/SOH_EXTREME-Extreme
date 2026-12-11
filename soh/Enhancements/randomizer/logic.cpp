@@ -13,6 +13,7 @@
 #include "location_access.h"
 #include "LacsRequirements.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
 
 extern "C" {
 #include "macros.h"
@@ -33,7 +34,7 @@ bool Logic::CanSpeakToPathBlockingNpc(RandomizerGet language) {
         case RG_SPEAK_HYLIAN:
         case RG_SPEAK_KOKIRI:
         case RG_SPEAK_ZORA:
-            return (!ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) || CheckRandoInf(RAND_INF_NPC_SOUL)) &&
+            return (!ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) || MegaSoul_CanUseNpc()) &&
                    (!ctx->GetOption(RSK_SHUFFLE_SPEAK) ||
                     CheckRandoInf(StaticData::RandoGetToRandInf.at(language)));
         default:
@@ -210,9 +211,6 @@ bool Logic::HasItem(RandomizerGet itemName) {
         case RG_SPEAK_HYLIAN:
         case RG_SPEAK_KOKIRI:
         case RG_SPEAK_ZORA:
-            if (ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) && !CheckRandoInf(RAND_INF_NPC_SOUL)) {
-                return false;
-            }
             return CheckRandoInf(StaticData::RandoGetToRandInf.at(itemName));
             // Ocarina Buttons
         case RG_OCARINA_A_BUTTON:
@@ -788,7 +786,7 @@ bool Logic::CanUse(RandomizerGet itemName) {
             // The rod is used through the fishing owner's paid minigame, not
             // merely by entering the pond. Mirror the AP can_use(rod) rule.
             return HasItem(RG_CHILD_WALLET) &&
-                   (!ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) || HasItem(RG_NPC_SOUL)) &&
+                   (!ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) || MegaSoul_CanUseNpc()) &&
                    (!ctx->GetOption(RSK_SHUFFLE_SPEAK) || HasItem(RG_SPEAK_HYLIAN)) &&
                    HasAnimalSoul(RG_ANIMAL_SOUL_FISH);
         case RG_CRAWL:

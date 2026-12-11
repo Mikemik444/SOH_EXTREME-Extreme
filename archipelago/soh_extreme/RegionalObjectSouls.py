@@ -5,11 +5,13 @@ physical category in one named map area, regardless of whether sanity is on.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 from ._vendor_oot_soh.Locations import LocTag, location_data_table
 
 AREA_NAMES = ('Kokiri Forest', 'Lost Woods', 'Sacred Forest Meadow', 'Hyrule Field', 'Lake Hylia', 'Gerudo Valley', 'Gerudo Fortress', 'Haunted Wasteland', 'Desert Colossus', 'Hyrule Market', 'Hyrule Castle', 'Kakariko Village', 'Graveyard', 'Death Mountain Trail', 'Goron City', 'Death Mountain Crater', "Zora's River", "Zora's Domain", "Zora's Fountain", 'Lon Lon Ranch', 'Deku Tree', "Dodongo's Cavern", "Jabu Jabu's Belly", 'Forest Temple', 'Fire Temple', 'Water Temple', 'Spirit Temple', 'Shadow Temple', 'Bottom of the Well', 'Ice Cavern', 'Gerudo Training Ground', "Ganon's Castle")
 BASE_IDS = {"Pot Soul": 9503000, "Normal Boulder Soul": 9503100,
-            "Silver Boulder Soul": 9503200, "Golden Boulder Soul": 9503300, "Red Boulder Soul": 9503400, "Rock Soul": 9503500}
+            "Silver Boulder Soul": 9503200, "Golden Boulder Soul": 9503300, "Red Boulder Soul": 9503400, "Rock Soul": 9503500, "NPC Soul": 9503600}
 
 # These aliases are the actual official AP location-tag spelling.
 TAG_ALIASES = {"Deku Tree": "Great_Deku_Tree", "Hyrule Market": "Hyrule_Market",
@@ -28,11 +30,12 @@ def active_souls(kind, mode):
         return ()
     if mode == 1:
         return (kind,)
-    if mode == 2:
+    if mode in (2, 3):
         areas = (boulder_soul_areas(kind) if kind in BOULDER_SOUL_KINDS else
                  rock_soul_areas() if kind == "Rock Soul" else
                  pot_soul_areas() if kind == "Pot Soul" else AREA_NAMES)
-        return tuple(f"{kind} - {area}" for area in AREA_NAMES if area in areas)
+        regional = tuple(f"{kind} - {area}" for area in AREA_NAMES if area in areas)
+        return ((kind,) + regional) if mode == 3 else regional
     raise ValueError(f"Unknown {kind} mode: {mode}")
 
 
@@ -154,7 +157,7 @@ def rock_soul_for_area(mode, area):
     """Never require a regional item that the physical-object census omits."""
     if mode == 0: return None
     if mode == 1: return "Rock Soul"
-    if mode == 2:
+    if mode in (2, 3):
         if area not in rock_soul_areas(): return None
         return soul_for_area("Rock Soul", mode, area)
     raise ValueError(f"Invalid Rock Soul mode: {mode}")
@@ -163,11 +166,30 @@ def rock_soul_for_area(mode, area):
 def soul_for_area(kind, mode, area):
     if not mode: return None
     if mode == 1: return kind
+    if mode not in (2, 3): raise ValueError(f"Unknown {kind} mode: {mode}")
     if area not in AREA_NAMES:
         raise ValueError(f"Unknown regional {kind} area: {area!r}")
     return f"{kind} - {area}"
 
+@lru_cache(maxsize=1)
+def _fork_physical_source_regions():
+    # Avoid rescanning all 727 fork checks each time an NPC, rock or pot rule
+    # is installed.  These Regions are fixed source identities, independent
+    # of entrance randomization, AP parents and tracker display labels.
+    from .ForkLocations import FORK_LOCATIONS
+    return {entry.name: entry.region for entry in FORK_LOCATIONS}
+
+
 def area_for_location(location, fork_location=None):
+    # Explicit records and fork-native location IDs are authoritative. They
+    # correctly resolve "EXTREME Mk Beggar Blue Fire" to Hyrule Market even
+    # when the location name lacks a standard geographical abbreviation.
+    if fork_location is not None:
+        return area_from_region(fork_location.region)
+    if location.name.startswith("EXTREME "):
+        source_region = _fork_physical_source_regions().get(location.name)
+        if source_region is not None:
+            return area_from_region(source_region)
     data = location_data_table.get(location.name)
     if data is not None:
         tags = data.tags or LocTag(0)
@@ -201,7 +223,8 @@ def area_for_location(location, fork_location=None):
         if key in region or key.replace("_", " ") in normalized_region: return area
     # Shared scene aliases from the fork's typed location naming scheme.
     name = location.name.upper()
-    prefixes = {"KF": "Kokiri Forest", "LW": "Lost Woods", "SFM": "Sacred Forest Meadow",
+    prefixes = {"MK": "Hyrule Market", "MKT": "Hyrule Market",
+      "KF": "Kokiri Forest", "LW": "Lost Woods", "SFM": "Sacred Forest Meadow",
       "HF": "Hyrule Field", "LH": "Lake Hylia", "GV": "Gerudo Valley", "GF": "Gerudo Fortress",
       "WASTELAND": "Haunted Wasteland", "COLOSSUS": "Desert Colossus",
       "MARKET": "Hyrule Market", "HC": "Hyrule Castle", "KAK": "Kakariko Village",
@@ -214,7 +237,8 @@ def area_for_location(location, fork_location=None):
       "ICE": "Ice Cavern", "GTG": "Gerudo Training Ground", "GANONS": "Ganon's Castle"}
     if name.startswith("EXTREME "): name = name[8:]
     for prefix, area in prefixes.items():
-        if name.startswith(prefix + " ") or region.startswith(prefix + " ") or region.startswith("RR_" + prefix + "_"):
+        if (name.startswith(prefix + " ") or region == prefix or region.startswith(prefix + " ")
+                or region.startswith("RR_" + prefix + "_")):
             return area
     # Certain native/fork names use historical physical-area names instead
     # of the short AP prefixes.
@@ -231,7 +255,7 @@ def area_for_location(location, fork_location=None):
 
 def soul_for_location(kind, mode, location, fork_location=None):
     return soul_for_area(kind, mode,
-                         area_for_location(location, fork_location) if mode == 2 else None)
+                         area_for_location(location, fork_location) if mode in (2, 3) else None)
 
 
 def area_from_region(region):
@@ -255,6 +279,10 @@ def area_from_region(region):
         return "Hyrule Market"
     if normalized == "CASTLE GROUNDS":
         return "Hyrule Castle"
+    if normalized in ("MARKET", "THE MARKET", "HYRULE MARKET"):
+        return "Hyrule Market"
+    if normalized in ("GRAVEYARD", "THE GRAVEYARD"):
+        return "Graveyard"
     if normalized.startswith("OGC "):
         return "Hyrule Castle"
     if normalized == "DEATH MOUNTAIN SUMMIT":

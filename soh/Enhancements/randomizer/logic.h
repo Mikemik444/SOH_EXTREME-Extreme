@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SeedContext.h"
+#include "SoulActorAccess.h" // Shared NPC Soul declarations needed by logic.cpp.
 #include <stdint.h>
 
 namespace Rando {
