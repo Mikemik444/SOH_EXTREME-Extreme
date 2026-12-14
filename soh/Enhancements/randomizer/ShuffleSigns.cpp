@@ -4,6 +4,8 @@
 #include "soh/ObjectExtension/ObjectExtension.h"
 #include "item_category_adj.h"
 #include "particle_cmc.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
 #include "soh/Enhancements/randomizer/RCToRandInf.h"
 
@@ -179,6 +181,17 @@ static CheckIdentity IdentifySign(s32 sceneNum, s32 posX, s32 posZ, s32 id) {
     IdentifyCheck(&signIdentity, location);
 
     return signIdentity;
+}
+
+extern "C" void Archipelago_OnSignBroken(Actor* actor) {
+    if (!IS_RANDO || !gPlayState || !actor || actor->id != ACTOR_EN_KANBAN ||
+        !Archipelago_IsCurrentSaveFile() || SignSoulUnavailable()) return;
+    // Identify from the stationary parent. Sign reading may be turned off,
+    // so its optional object extension is not available on every seed.
+    const auto sign = IdentifySign(gPlayState->sceneNum, static_cast<s16>(actor->home.pos.x),
+                                   static_cast<s16>(actor->home.pos.z), actor->id);
+    if (sign.randomizerCheck != RC_UNKNOWN_CHECK && sign.randomizerCheck != RC_MAX)
+        ArchipelagoClient::GetInstance().ReportBrokenSign(sign.randomizerCheck);
 }
 
 void RegisterShuffleSigns() {

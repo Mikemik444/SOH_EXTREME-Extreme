@@ -1042,7 +1042,7 @@
     "entrances": [],
     "grotto": -1,
     "content": -1,
-    "condition": "IsAdult || (HasItem(RG_POWER_BRACELET) && HasItem(RG_CLIMB)) || CanUse(RG_HOOKSHOT)",
+    "condition": "IsAdult || (HasItem(RG_POWER_BRACELET) && HasItem(RG_CLIMB))",
     "reason": "The ladder behind the Armos leads to the bridge-side door."
   },
   {

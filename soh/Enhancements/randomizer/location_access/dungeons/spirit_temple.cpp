@@ -1,3 +1,4 @@
+#include "DungeonSwitchAccess.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
@@ -80,8 +81,8 @@ void RegionTable_Init_SpiritTemple() {
         LOCATION(RC_SPIRIT_TEMPLE_ANUBIS_POT_4, true),
     }, {
         //Exits
-        ENTRANCE(RR_SPIRIT_TEMPLE_SWITCH_BRIDGE_NORTH, AnyAgeTime([]{return logic->HasEnemySoul(RE_ANUBIS) && (logic->CanHitSwitch() || logic->HasItem(RG_POWER_BRACELET) || logic->CanKillEnemy(RE_ANUBIS));})),
-        ENTRANCE(RR_SPIRIT_TEMPLE_RUPEE_BRIDGE_NORTH,  AnyAgeTime([]{return logic->HasEnemySoul(RE_ANUBIS) && (logic->CanHitSwitch() || logic->HasItem(RG_POWER_BRACELET) || logic->CanKillEnemy(RE_ANUBIS));})),
+        ENTRANCE(RR_SPIRIT_TEMPLE_SWITCH_BRIDGE_NORTH, AnyAgeTime([]{return logic->HasEnemySoul(RE_ANUBIS) && (((logic->CanHitSwitch() || logic->HasItem(RG_POWER_BRACELET)) && Archipelago_ShouldAllowSwitchFlag(6, 57)) || logic->CanKillEnemy(RE_ANUBIS));})),
+        ENTRANCE(RR_SPIRIT_TEMPLE_RUPEE_BRIDGE_NORTH,  AnyAgeTime([]{return logic->HasEnemySoul(RE_ANUBIS) && (((logic->CanHitSwitch() || logic->HasItem(RG_POWER_BRACELET)) && Archipelago_ShouldAllowSwitchFlag(6, 57)) || logic->CanKillEnemy(RE_ANUBIS));})),
     });
 
     areaTable[RR_SPIRIT_TEMPLE_RUPEE_BRIDGE_NORTH] = Region("Spirit Temple Rupee Bridge North", SCENE_SPIRIT_TEMPLE, {
@@ -139,8 +140,8 @@ void RegionTable_Init_SpiritTemple() {
 
     areaTable[RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F] = Region("Spirit Temple Sun On Floor 2F", SCENE_SPIRIT_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_SPIRIT_TEMPLE_CHILD_CLIMB_NORTH_CHEST, SpiritShared(RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F, []{return logic->CanHitSwitch(ED_BOMB_THROW) && logic->HasItem(RG_OPEN_CHEST);})),
-        LOCATION(RC_SPIRIT_TEMPLE_CHILD_CLIMB_EAST_CHEST,  SpiritShared(RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F, []{return logic->CanHitSwitch(ED_BOMB_THROW) && logic->HasItem(RG_OPEN_CHEST);})),
+        LOCATION(RC_SPIRIT_TEMPLE_CHILD_CLIMB_NORTH_CHEST, SpiritShared(RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F, []{return DungeonPermanentSwitch(6, 18, logic->CanHitSwitch(ED_BOMB_THROW)) && logic->HasItem(RG_OPEN_CHEST);})),
+        LOCATION(RC_SPIRIT_TEMPLE_CHILD_CLIMB_EAST_CHEST,  SpiritShared(RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F, []{return DungeonPermanentSwitch(6, 18, logic->CanHitSwitch(ED_BOMB_THROW)) && logic->HasItem(RG_OPEN_CHEST);})),
         LOCATION(RC_SPIRIT_TEMPLE_GS_SUN_ON_FLOOR_ROOM,    SpiritShared(RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_2F, []{return logic->CanKillEnemy(RE_GOLD_SKULLTULA, logic->TakeDamage() ? ED_SHORT_JUMPSLASH : ED_BOMB_THROW);}, false,
                                                                         RR_SPIRIT_TEMPLE_SUN_ON_FLOOR_1F, []{return logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_BOOMERANG);})),
     }, {
@@ -420,7 +421,7 @@ void RegionTable_Init_SpiritTemple() {
         //If child can ever use silver gauntlets, there needs to be an event here to account for child entering in reverse
         //opening the way for adult entering via the front.
         ENTRANCE(RR_SPIRIT_TEMPLE_STATUE_ROOM, (true)),
-        ENTRANCE(RR_SPIRIT_TEMPLE_FOYER,       logic->CanUse(RG_SILVER_GAUNTLETS) && logic->CanUse(RG_MEGATON_HAMMER)),
+        ENTRANCE(RR_SPIRIT_TEMPLE_FOYER,       logic->CanUse(RG_SILVER_GAUNTLETS) && DungeonPermanentSwitch(6, 11, logic->CanUse(RG_MEGATON_HAMMER))),
     });
 
     areaTable[RR_SPIRIT_TEMPLE_POT_STAIRS] = Region("Spirit Temple Pot Stairs", SCENE_SPIRIT_TEMPLE, {}, {
@@ -514,7 +515,7 @@ void RegionTable_Init_SpiritTemple() {
     areaTable[RR_SPIRIT_TEMPLE_FAKE_DOORS_ROOM] = Region("Spirit Temple Fake Doors Room", SCENE_SPIRIT_TEMPLE, {}, {
         //Locations
         LOCATION(RC_SPIRIT_TEMPLE_BOSS_KEY_CHEST, ((logic->TakeDamage() && ctx->GetTrickOption(RT_FIRE_RINGS)) || 
-                                                  (AnyAgeTime([]{return logic->CanHitEyeTargets() && logic->CanAvoidEnemy(RE_TORCH_SLUG, ED_CLOSE, true, 4);}) 
+                                                  (AnyAgeTime([]{return (Archipelago_ShouldAllowSwitchFlag(6, 55) && DungeonPermanentSwitch(6, 1, logic->CanHitEyeTargets())) && logic->CanAvoidEnemy(RE_TORCH_SLUG, ED_CLOSE, true, 4);}) 
                                                    && logic->CanUse(RG_HOOKSHOT))) && logic->CanOpenLargeChest()),
     }, {
         //Exits

@@ -79,8 +79,10 @@ void EnOkarinaTag_Init(Actor* thisx, PlayState* play) {
     osSyncPrintf(VT_FGCOL(GREEN) "☆☆☆☆☆ 当り？\t\t ☆☆☆☆☆ %d\n" VT_RST, this->unk_158);
     osSyncPrintf("\n\n");
 
-    Archipelago_ApplyInteractionEffectForActor(&this->actor);
-    if (!Archipelago_HasPendingSongCheck(&this->actor) && GameInteractor_Should(VB_OKARINA_TAG_COMPLETED,
+    if (play->sceneNum != SCENE_WATER_TEMPLE)
+        Archipelago_ApplyInteractionEffectForActor(&this->actor);
+    if (!(play->sceneNum == SCENE_WATER_TEMPLE && Archipelago_HasSongEffect(this->switchFlag)) &&
+        !Archipelago_HasPendingSongCheck(&this->actor) && GameInteractor_Should(VB_OKARINA_TAG_COMPLETED,
                               (this->switchFlag >= 0) && (Flags_GetSwitch(play, this->switchFlag)), this)) {
         Actor_Kill(&this->actor);
     } else {
@@ -114,6 +116,9 @@ void func_80ABEF2C(EnOkarinaTag* this, PlayState* play) {
     u16 ocarinaSong;
 
     player = GET_PLAYER(play);
+    if (play->sceneNum == SCENE_WATER_TEMPLE && this->actor.xzDistToPlayer < 90.0f &&
+        fabsf(player->actor.world.pos.y - this->actor.world.pos.y) < 80.0f && !Player_InCsMode(play))
+        Archipelago_ApplyInteractionEffectForActor(&this->actor);
     this->unk_15A++;
     if (!Archipelago_HasPendingSongCheck(&this->actor) && GameInteractor_Should(VB_OKARINA_TAG_COMPLETED,
                               (this->switchFlag >= 0) && (Flags_GetSwitch(play, this->switchFlag)), this)) {

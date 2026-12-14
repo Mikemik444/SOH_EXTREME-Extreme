@@ -65,9 +65,9 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DODONGOS_CAVERN_SE_CORRIDOR,
          lambda bundle: can_break_mud_walls(bundle) | has_item(Items.GORONS_BRACELET, bundle)),
         (Regions.DODONGOS_CAVERN_STAIRS_LOWER,
-         lambda bundle: has_item(LocalEvents.DODONGOS_CAVERN_STAIRS_ROOM_DOOR, bundle)),
+         lambda bundle: has_scene_switch(LocalEvents.DODONGOS_CAVERN_STAIRS_ROOM_DOOR, 1, 25, bundle)),
         (Regions.DODONGOS_CAVERN_FAR_BRIDGE,
-         lambda bundle: has_item(LocalEvents.DODONGOS_CAVERN_LIFT_PLATFORM, bundle)),
+         lambda bundle: has_scene_switch(LocalEvents.DODONGOS_CAVERN_LIFT_PLATFORM, 1, 10, bundle)),
         (Regions.DODONGOS_CAVERN_BOSS_REGION, lambda bundle: has_item(
             LocalEvents.DODONGOS_CAVERN_EYES_LIT, bundle)),
         (Regions.DODONGOS_CAVERN_BOSS_ENTRYWAY, lambda bundle: False_()),
@@ -213,7 +213,7 @@ def set_region_rules(world: "SohWorld") -> None:
     add_locations(Regions.DODONGOS_CAVERN_STAIRS_UPPER, world, [
         (Locations.DODONGOS_CAVERN_GS_ALCOVE_ABOVE_STAIRS,
          lambda bundle: can_get_enemy_drop(bundle, Enemies.GOLD_SKULLTULA, EnemyDistance.LONGSHOT) | (
-             can_climb(bundle) & has_item(LocalEvents.DODONGOS_CAVERN_LIFT_PLATFORM, bundle) & can_get_enemy_drop(bundle,
+             can_climb(bundle) & has_scene_switch(LocalEvents.DODONGOS_CAVERN_LIFT_PLATFORM, 1, 10, bundle) & can_get_enemy_drop(bundle,
                                                                                                 Enemies.GOLD_SKULLTULA,
                                                                                                 EnemyDistance.BOOMERANG))),
         (Locations.DODONGOS_CAVERN_STAIRCASE_POT1,
@@ -259,11 +259,9 @@ def set_region_rules(world: "SohWorld") -> None:
         # Child moves the statue and climbs. Adult reaches the pillar directly.
         # The native-only jump trick has no AP option.
         (Regions.DODONGOS_CAVERN_STAIRS_UPPER, lambda bundle: is_adult(bundle)
-         | (can_grab(bundle) & can_climb(bundle))
-         | can_use(Items.HOOKSHOT, bundle)),
+         | (can_grab(bundle) & can_climb(bundle))),
         (Regions.DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, lambda bundle: is_adult(bundle)
-         | (can_grab(bundle) & can_climb(bundle))
-         | can_use(Items.HOOKSHOT, bundle)),
+         | (can_grab(bundle) & can_climb(bundle))),
     ])
 
     # Dodongos Cavern Entrance Side Bridge
@@ -368,8 +366,11 @@ def set_region_rules(world: "SohWorld") -> None:
     connect_regions(Regions.DODONGOS_CAVERN_SECOND_SLINGSHOT_ROOM, world, [
         (Regions.DODONGOS_CAVERN_UPPER_LIZALFOS, lambda bundle: True_()),
         (Regions.DODONGOS_CAVERN_BOMB_ROOM_UPPER,
-         lambda bundle: can_use_any([Items.FAIRY_SLINGSHOT, Items.FAIRY_BOW], bundle) | can_do_trick(
-             Tricks.DC_SLINGSHOT_SKIP, bundle)),
+          lambda bundle: (can_use_any([Items.FAIRY_SLINGSHOT, Items.FAIRY_BOW], bundle)
+                          & (SwitchHas("Unlocked Switch: Dodongo's Cavern Room 12 (Flag 57)") &
+                             SwitchHas("Unlocked Switch: Dodongo's Cavern Room 12 (Flag 58)")
+                             if world.options.switch_flag_item.value else True_())) |
+                         can_do_trick(Tricks.DC_SLINGSHOT_SKIP, bundle)),
     ])
 
     # Dodongos Cavern Bomb Room Upper

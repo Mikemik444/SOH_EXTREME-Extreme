@@ -1,54 +1,52 @@
 #!/usr/bin/env python3
 """SOH-EXTREME 0.9.3 static logic/fill parity audit."""
 from pathlib import Path
+import ast
 import re
 
 HERE = Path(__file__).resolve().parent
-text = (HERE / "EnemyDropLocations.py").read_text(encoding="utf-8")
+source = HERE / "EnemyDropLocations.py"
+syntax = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
 
-pat = re.compile(
-    r"EnemyDropLocationData\((['\"])(.*?)\1,\s*(\d+),\s*0x([0-9A-Fa-f]+),"
-    r"\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*0x([0-9A-Fa-f]+),"
-    r"\s*0x([0-9A-Fa-f]+),\s*(None|['\"](.*?)['\"]),",
-    re.S,
-)
-
+# The 2026 catalog uses a 13-field dataclass with decimal actor IDs and
+# variable room/age masks. Regexing the earlier hex-only constructor quietly
+# selected ZERO checks and made this audit unusable.
 rows = []
-for m in pat.finditer(text):
-    rows.append({
-        "name": m.group(2),
-        "id": int(m.group(3)),
-        "actor": int(m.group(8), 16),
-        "params": int(m.group(9), 16),
-        "soul": m.group(11),
-    })
+for node in ast.walk(syntax):
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "EnemyDropLocationData"):
+        continue
+    if len(node.args) < 11:
+        raise AssertionError(f"Incomplete EnemyDropLocationData at line {node.lineno}")
+    try:
+        values = [ast.literal_eval(arg) for arg in node.args[:11]]
+    except (ValueError, SyntaxError) as exc:
+        raise AssertionError(f"Cannot audit enemy check at line {node.lineno}: {exc}") from exc
+    name, ident, scene, room, grotto, actor_index, actor, params, soul, combat, region = values
+    rows.append({"name": name, "id": ident, "actor": actor, "params": params,
+                 "soul": soul, "combat": combat, "region": region,
+                 "source": (scene, room, grotto, actor_index)})
 
-assert rows, "enemy catalog parse returned zero rows"
-names = [r["name"] for r in rows]
-ids = [r["id"] for r in rows]
+assert len(rows) == 747, f"expected 747 cataloged enemy checks in this version, got {len(rows)}"
+names = [row["name"] for row in rows]
+ids = [row["id"] for row in rows]
 assert len(names) == len(set(names)), "duplicate enemy check name"
-assert len(ids) == len(set(ids)), "duplicate enemy AP id"
+assert len(ids) == len(set(ids)), "duplicate enemy AP ID"
+assert all(row["region"] and isinstance(row["region"], str) for row in rows), "missing region"
+assert all(row["combat"] and isinstance(row["combat"], str) for row in rows), "missing combat rule"
 
-structural = [r["name"] for r in rows if r["actor"] == 0x054 and r["params"] == 0]
-assert not structural, (
-    "structural Armos statue leaked into Enemy Defeat catalog: "
-    + ", ".join(structural[:12])
-)
+structural = [row["name"] for row in rows if row["actor"] == 0x054 and row["params"] == 0]
+assert not structural, "structural Armos statue leaked into defeat catalog: " + ", ".join(structural[:12])
 
-missing = [
-    r["name"] for r in rows
-    if r["actor"] != 0x037 and not r["soul"]
-]
-assert not missing, (
-    "non-Gold enemy placement lacks Soul: " + ", ".join(missing[:12])
-)
+# Both standard Skulltulas and wall-climbing Skullwalltulas are resolved through
+# the Skulltula interaction logic; neither needs a separate enemy-soul item.
+missing = [row["name"] for row in rows if row["actor"] not in (0x037, 0x095) and not row["soul"]]
+assert not missing, "enemy placement lacks required Soul: " + ", ".join(missing[:12])
 
 required = {"Door Trap Soul", "Flying Floor Tile Soul", "Gerudo Thief Soul"}
-souls = {r["soul"] for r in rows if r["soul"]}
+souls = {row["soul"] for row in rows if row["soul"]}
 assert required <= souls, f"missing required finite enemy souls: {required - souls}"
-
-assert len(rows) == 553, f"expected 553 real finite enemy placements, got {len(rows)}"
-print("OK: 553 real finite enemy placement checks; structural Armos statues excluded.")
+print(f"OK: validated {len(rows)} enemy checks, IDs, souls and physical source declarations.")
 
 
 # Silver Rupee AP parity: every group item must be a real EXTREME item and all
@@ -116,9 +114,14 @@ print("OK: fast AP fill guard + post-fill validation installed; forced events re
 # 0.8.13 regressions from the Full-accessibility log.
 world_text = (HERE / "__init__.py").read_text(encoding="utf-8")
 assert 'enemy_has("Bottle with Blue Fire")' not in world_text
-assert 'Do not apply the old whole-dungeon upper-bound gate here.' in world_text
-assert 'enemy_region_member = getattr(Regions, enemy_drop.region_token, None)' in world_text
-assert 'enemy_ranged = can_hit_at_range(enemy_bundle)' in world_text
+# The enemy source moved into a dedicated resolver/rule module. Audit the
+# current dispatch rather than a 2024 inline comment or variable name.
+assert 'create_enemy_room_graph(self)' in world_text
+assert 'resolve_enemy_region(enemy_drop.region_token)' in world_text
+combat_text = (HERE / "EnemyDropRules.py").read_text(encoding="utf-8")
+assert 'def age_combat(adult):' in combat_text
+assert '"ranged": ranged' in combat_text
+assert '"ranged_or_melee": ranged | melee' in combat_text
 assert 'fork_location.address in getattr(self, "_fork_multi_region_sources", {})' in world_text
 assert 'guard_pass = (' in world_text and 'RC_TH_WONDER_KITCHEN_SOUP' in world_text
 assert 'red_ice_rule &= is_adult(bundle)' in world_text

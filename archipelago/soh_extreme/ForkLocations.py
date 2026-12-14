@@ -1,7 +1,7 @@
 """Generated non-MQ location families present in the SOH-EXTREME Ship fork but absent from stock Archipelago-SoH.
 NativeRegionMap.py supplies exact native subregions; multi-source checks use an exact CanReachRegion OR.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from ._vendor_oot_soh.Enums import Regions
 
 @dataclass(frozen=True)
@@ -756,3 +756,51 @@ FORK_LOCATIONS = (
 
 FORK_LOCATION_NAME_TO_ID = {loc.name: loc.address for loc in FORK_LOCATIONS}
 FORK_LOCATION_ID_TO_RC = {loc.address: loc.rc for loc in FORK_LOCATIONS}
+
+
+# Only En_Kanban detaches sign pieces. En_A_Obj arrows, grave markers,
+# plaques and dialogue-only actors must never generate break checks.
+BREAKABLE_SIGN_RCS = frozenset({
+    "RC_KF_DEKU_TREE_RECTANGLE_SIGN",
+    "RC_KF_STEPPING_STONES_RECTANGLE_SIGN",
+    "RC_KF_LINKS_HOUSE_RECTANGLE_SIGN",
+    "RC_KF_FIRST_TRAINING_CENTER_RECTANGLE_SIGN",
+    "RC_KF_SECOND_TRAINING_CENTER_RECTANGLE_SIGN",
+    "RC_KF_AFTER_CRAWLSPACE_RECTANGLE_SIGN",
+    "RC_KF_CRAWL_RECTANGLE_RECTANGLE_SIGN",
+    "RC_KF_LOST_WOODS_RECTANGLE_SIGN",
+    "RC_KF_BOULDER_MAZE_RECTANGLE_SIGN",
+    "RC_LW_THEATER_RECTANGLE_SIGN",
+    "RC_MK_SHOOTING_GALLERY_RECTANGLE_SIGN",
+    "RC_HC_DEAD_END_RECTANGLE_SIGN",
+    "RC_KAK_GUARD_GATE_RECTANGLE_SIGN",
+    "RC_KAK_WELL_RECTANGLE_SIGN",
+    "RC_KAK_SHOOTING_GALLERY_RECTANGLE_SIGN",
+    "RC_GY_ENTRANCE_RECTANGLE_SIGN",
+    "RC_DMT_ABOVE_DODONGO_RECTANGLE_SIGN",
+    "RC_DMT_CHILD_CENTER_EXIT_RECTANGLE_SIGN",
+    "RC_DMT_DODONGOS_CAVERN_RECTANGLE_SIGN",
+    "RC_DMT_CENTER_TRAIL_RECTANGLE_SIGN",
+    "RC_GC_CHILD_ROLLING_GORON_RECTANGLE_SIGN",
+    "RC_ZD_SHOP_RECTANGLE_SIGN",
+    "RC_ZD_ENTRANCE_RECTANGLE_SIGN",
+    "RC_ZD_NEAR_KING_ZORA_RECTANGLE_SIGN",
+    "RC_ZF_JABU_JABU_PLATFORM_RECTANGLE_SIGN",
+    "RC_LH_LAB_RECTANGLE_SIGN",
+    "RC_LH_FISHING_POND_RECTANGLE_SIGN",
+    "RC_LH_WATER_SWITCH_SIGN",
+    "RC_LH_FISHING_ISLAND_WATER_SWITCH_SIGN",
+    "RC_GV_BRIDGE_RECTANGLE_SIGN",
+    "RC_GF_HBA_RECTANGLE_SIGN",
+    "RC_GF_GATE_EXIT_RECTANGLE_SIGN",
+    "RC_GF_GTG_ENTRANCE_RECTANGLE_SIGN",
+    "RC_SHADOW_TEMPLE_TRUTHSPINNER_RECTANGLE_SIGN",
+    "RC_SHADOW_TEMPLE_FALLING_SPIKES_RECTANGLE_SIGN",
+})
+BREAK_SIGN_OFFSET = 3_000_000
+BREAKABLE_SIGNS = tuple(
+    replace(loc, name="Break Sign: " + loc.name.removeprefix("EXTREME "),
+            address=loc.address + BREAK_SIGN_OFFSET, family="break_sign")
+    for loc in FORK_LOCATIONS if loc.family == "sign" and loc.rc in BREAKABLE_SIGN_RCS
+)
+assert len(BREAKABLE_SIGNS) == len(BREAKABLE_SIGN_RCS)

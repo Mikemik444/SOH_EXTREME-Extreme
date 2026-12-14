@@ -44,6 +44,7 @@ def catalog_revision(world):
 
 
 def active_entries(world):
+    from .AgeInteractions import include_source
     for e in CATALOG:
         if catalog_revision(world) >= 1 and e["id"] in NEW_SEED_EXCLUSIONS:
             continue
@@ -55,8 +56,7 @@ def active_entries(world):
             if not (world.using_ut and e["id"] in
                     world.passthrough.get("extreme_active_locations", ())):
                 continue
-        if (world.using_ut and "extreme_active_locations" in world.passthrough
-                and e["id"] not in world.passthrough["extreme_active_locations"]):
+        if not include_source(world, e["id"]):
             continue
         # Native one-time scrubs are not spawned when Scrub Shuffle is off.
         if e.get("native_rc") in ("RC_LW_DEKU_SCRUB_NEAR_BRIDGE", "RC_HF_DEKU_SCRUB_GROTTO",
@@ -193,7 +193,12 @@ def conversation_rule(world, entry, scrub_region=None):
 
 def display_region(location):
     if hasattr(location, "_er_display_region"): return location._er_display_region
-    entry = BY_NAME.get(location.name)
+    name = location.name.removesuffix(" [Adult]")
+    entry = BY_NAME.get(name)
     if entry and entry["routes"]:
-        return str(Regions[entry["routes"][0]["region"]])
+        age = "adult" if name != location.name else "child" if getattr(
+            location, "_extreme_age_child_guard", False) else None
+        route = next((r for r in entry["routes"] if not age or r["age"] in (age, "either")),
+                     entry["routes"][0])
+        return str(Regions[route["region"]])
     return str(location.parent_region.name) if location.parent_region else ""

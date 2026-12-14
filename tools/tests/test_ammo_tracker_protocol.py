@@ -148,6 +148,9 @@ def native_test(cases):
         raise SystemExit("A C++20 compiler is required")
     client = (SOURCE / "soh/Network/Archipelago/ArchipelagoClient.cpp").read_text()
     methods = "\n\n".join(function(client, signature) for signature in (
+        "static uint64_t HashApReceiptBytes(uint64_t hash, const void* data, size_t size) {",
+        "template <typename T>\nstatic uint64_t HashApReceiptValue(uint64_t hash, const T& value) {",
+        "void ArchipelagoClient::RestartFinderWorker() {",
         "std::string ArchipelagoClient::AmmoSourcesJson() const {",
         "void ArchipelagoClient::ServiceFinderWorker() {",
         "const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::string& status) {",
@@ -155,7 +158,8 @@ def native_test(cases):
     update = function(client, "void ArchipelagoClient::Update() {")
     assert update.count("ServiceFinderWorker();") == 1
     assert update.index("ServiceFinderWorker();") < update.index("if (!enabled.load()) return;")
-    assert "CheckFinder" not in methods and "ImGui" not in methods
+    code = re.sub(r"//.*", "", methods)
+    assert "CheckFinder" not in code and "ImGui" not in code
     rows = ",\n".join("{" + ", ".join((json.dumps(name), json.dumps(payload),
                        "true" if valid else "false", str(ammo) + "u", str(owned) + "u",
                        str(refills) + "u")) + "}" for name, payload, valid, ammo, owned, refills in cases)
@@ -202,12 +206,12 @@ async def client_test(protocol, client, rules):
             self.slot, self.team = 1, 0
             self.server_locations, self.checked_locations = {100, 101}, {100}
             self.tracker_items_received = list(range(7))
-            self.world = SimpleNamespace(player=1)
+            self.world = SimpleNamespace(player=1, get_locations=lambda: ())
             self.tracker_core = SimpleNamespace(
                 get_current_world=lambda: self.world, enable_glitched_logic=False,
                 location_alias_map={}, manual_items=[], ignored_locations=[],
                 disconnect=lambda: None)
-            self.result = SimpleNamespace(state=object(), in_logic_locations=[], glitched_locations=[])
+            self.result = SimpleNamespace(state={}, in_logic_locations=[], glitched_locations=[])
             self.updates, self.sent, self.resets = 0, [], 0
         def on_package(self, cmd, args): pass
         def updateTracker(self):

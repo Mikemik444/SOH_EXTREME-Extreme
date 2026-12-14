@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -61,17 +64,86 @@ static const char* const kObjectSoulAreaNames[32] = {
     "Fire Temple", "Water Temple", "Spirit Temple", "Shadow Temple",
     "Bottom of the Well", "Ice Cavern", "Gerudo Training Ground", "Ganon's Castle"
 };
-static int GetOwnedRegionalSoulAreas(RandomizerInf first, std::string& ownedAreas) {
-    int count = 0;
-    ownedAreas.clear();
-    for (int i = 0; i < 32; ++i) {
-        if (!Flags_GetRandomizerInf(static_cast<RandomizerInf>(first + i))) continue;
-        if (count++) ownedAreas += ", ";
-        ownedAreas += kObjectSoulAreaNames[i];
+
+// These bitsets follow RegionalObjectSouls.active_souls in AP area order.
+// Revision zero predates the Spirit Temple normal boulder and NPC filtering.
+static uint32_t ObjectSoulAreas(RandomizerInf first) {
+    const bool current = CVarGetInteger(CVAR_RANDOMIZER_SETTING("RegionalSoulCatalogRevision"), 0) >= 1;
+    switch (first) {
+        case RAND_INF_ROCK_SOUL_REGION_0: return 0x0003FD39u;
+        case RAND_INF_POT_SOUL_REGION_0: return 0xBFEEDEC9u;
+        case RAND_INF_NORMAL_BOULDER_SOUL_REGION_0: return current ? 0x1405E52Au : 0x1005E52Au;
+        case RAND_INF_SILVER_BOULDER_SOUL_REGION_0: return 0x00044D28u;
+        case RAND_INF_RED_BOULDER_SOUL_REGION_0: return 0x0000E428u;
+        case RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0: return 0x80000400u;
+        case RAND_INF_NPC_SOUL_REGION_0:
+            return ~static_cast<uint32_t>(CVarGetInteger(CVAR_RANDOMIZER_SETTING("NpcSoulFreeAreas"), 0));
+        default: return 0;
     }
-    return count;
 }
 
+static void DescribeSoulProgress(RandomizerGet rg, std::string& itemName, bool& hasItem) {
+    static constexpr const char* grassAreas[] = {
+        "Bottom of the Well", "Death Mountain Crater", "Death Mountain Trail", "Deku Tree",
+        "Dodongo's Cavern", "Graveyard", "Hyrule Castle", "Hyrule Field", "Jabu-Jabu's Belly",
+        "Kakariko Village", "Kokiri Forest", "Lake Hylia", "Lost Woods", "Market", "Zora's River"
+    };
+    RandomizerInf first = RAND_INF_MAX;
+    int mode = 0;
+    switch (rg) {
+        case RG_ROCK_SOUL:
+            mode = RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get();
+            first = RAND_INF_ROCK_SOUL_REGION_0;
+            break;
+        case RG_POT_SOUL:
+            mode = RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL).Get();
+            first = RAND_INF_POT_SOUL_REGION_0;
+            break;
+        case RG_NPC_SOUL:
+            mode = RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL).Get();
+            first = RAND_INF_NPC_SOUL_REGION_0;
+            break;
+        case RG_GRASS_SOUL:
+            mode = RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Get();
+            first = mode == 3 ? RAND_INF_GRASS_SOUL_SECTION_0 : RAND_INF_GRASS_SOUL_REGION_0;
+            break;
+        case RG_NORMAL_BOULDER_SOUL: first = RAND_INF_NORMAL_BOULDER_SOUL_REGION_0; break;
+        case RG_RED_BOULDER_SOUL: first = RAND_INF_RED_BOULDER_SOUL_REGION_0; break;
+        case RG_SILVER_BOULDER_SOUL: first = RAND_INF_SILVER_BOULDER_SOUL_REGION_0; break;
+        case RG_GOLDEN_BOULDER_SOUL: first = RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0; break;
+        default: return;
+    }
+    const bool grass = rg == RG_GRASS_SOUL;
+    if (!grass && rg != RG_NPC_SOUL && rg != RG_POT_SOUL && rg != RG_ROCK_SOUL)
+        mode = RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get();
+    if (mode < 2) return;
+    const bool ap = Archipelago_IsCurrentSaveFile();
+    const bool sections = grass && mode == 3;
+    const bool global = (grass ? mode == 4 : mode == 3) && hasItem;
+    const bool current = ap && CVarGetInteger(CVAR_RANDOMIZER_SETTING("RegionalSoulCatalogRevision"), 0) >= 1;
+    const uint32_t areas = grass ? (current ? 0x7EFFu : 0x7FFFu) : ap ? ObjectSoulAreas(first) : 0xFFFFFFFFu;
+    int slots = grass ? 15 : 32;
+    if (sections) {
+        // The final 77 entries in GrassSoulCatalog are MQ-only. Their old
+        // indices still exist on legacy saves, including partial last groups.
+        const int size = std::max(1, static_cast<int>(RAND_GET_OPTION(RSK_GRASS_SOUL_SECTION_COUNT).Get()));
+        slots = ((current ? 267 : 344) + size - 1) / size;
+    }
+    int total = 0, count = 0;
+    std::string names;
+    for (int i = 0; i < slots; ++i) {
+        if (!sections && !(areas & (1u << i))) continue;
+        ++total;
+        if (!Flags_GetRandomizerInf(static_cast<RandomizerInf>(first + i))) continue;
+        ++count;
+        if (count > 1) names += (count - 1) % (sections ? 12 : 3) == 0 ? "\n" : ", ";
+        names += sections ? std::to_string(i + 1) : grass ? grassAreas[i] : kObjectSoulAreaNames[i];
+    }
+    hasItem = global || count > 0;
+    itemName += " (" + std::to_string(count) + "/" + std::to_string(total) + (sections ? " sections)" : " regions)");
+    if (global) itemName += "\nGlobal Soul owned";
+    if (count) itemName += "\n" + names;
+}
 
 std::vector<ItemTrackerItem> mainWindowItems = {};
 
@@ -93,6 +165,10 @@ static WidgetInfo ocarinaButtonTracking;
 static WidgetInfo overworldKeysTracking;
 static WidgetInfo silverRupeeTracking;
 static WidgetInfo fishingPoleTracking;
+static WidgetInfo trackerSongNotes;
+static WidgetInfo trackerSwitchFlags;
+static WidgetInfo trackerSongEffects;
+static WidgetInfo trackerAbilities;
 static WidgetInfo personalNotesWiget;
 static WidgetInfo hookshotIdentWidget;
 static WidgetInfo openChestIdentWidget;
@@ -606,6 +682,10 @@ static void TrackBossSouls(std::vector<ItemTrackerItem>* trackList) {
 }
 
 static void TrackMegaSouls(std::vector<ItemTrackerItem>* trackList) {
+    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_BUSH_SOUL)) {
+        trackList->push_back({ RAND_INF_BUSH_SOUL, ITEM_KIND_SPECIAL, "BUSH", "RG_GRASS_SOUL",
+                               "RG_GRASS_SOUL_Faded", 0, DrawItem });
+    }
     for (auto soul : megaSoulItems) {
         bool enabled = false;
         switch (soul.id) {
@@ -1239,11 +1319,18 @@ void DrawItem(ItemTrackerItem item) {
                 break;
 
             case RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT:
-                // This icon reflects the two per-save unlock flags, not a
-                // synthesized vanilla inventory slot or a shared CVar.
                 hasItem = IS_RANDO && Flags_GetRandomizerInf(RAND_INF_CHILD_CAN_USE_ADULT_ITEMS);
-                itemName = Flags_GetRandomizerInf(RAND_INF_ADULT_CAN_USE_CHILD_ITEMS)
-                    ? "Progressive Cross-Age Equipment (2/2)" : "Progressive Cross-Age Equipment (1/2)";
+                if (Flags_GetRandomizerInf(RAND_INF_ADULT_CAN_USE_CHILD_ITEMS)) {
+                    hasItem = true;
+                    itemName = "Progressive Cross-Age Equipment (2/2)\nAdult can use Child gear";
+                    item.displayName = "AGE 2";
+                } else if (hasItem) {
+                    itemName = "Progressive Cross-Age Equipment (1/2)\nChild can use Adult gear";
+                    item.displayName = "AGE 1";
+                } else {
+                    itemName = "Progressive Cross-Age Equipment (0/2)";
+                    item.displayName = "AGE 0";
+                }
                 break;
             case RG_ROLL:
                 itemName = "Roll";
@@ -1504,6 +1591,10 @@ void DrawItem(ItemTrackerItem item) {
                 itemName = "Open";
                 break;
         }
+    } else if (item.kind == ITEM_KIND_SPECIAL) {
+        // AP-only flags reuse existing inventory textures, with independent ownership.
+        hasItem = IS_RANDO && Flags_GetRandomizerInf(static_cast<RandomizerInf>(item.id));
+        itemName = item.id == RAND_INF_CAN_ADULT_CRAWL ? "Adult Link Crawl" : "Bush Soul";
     } else if (item.kind == ITEM_KIND_DUMMY) {
         if (item.id == ITEMTYPE_SILVER) {
             hasItem = false;
@@ -1519,60 +1610,52 @@ void DrawItem(ItemTrackerItem item) {
 
     ImGui::BeginGroup();
 
-    // Summarize region-specific Soul receipts in the built-in item tracker.
-    // Do not read the global flag when a regional mode is enabled.
-    if (item.kind == ITEM_KIND_RG && IS_RANDO) {
-        RandomizerInf regionalFirst = RAND_INF_MAX;
-        bool regionMode = false;
-        const auto rg = static_cast<RandomizerGet>(item.id);
-        if (rg == RG_ROCK_SOUL && RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get() == 2) {
-            regionalFirst = RAND_INF_ROCK_SOUL_REGION_0;
-            regionMode = true;
-        } else if (rg == RG_POT_SOUL && RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL).Get() == 2) {
-            regionalFirst = RAND_INF_POT_SOUL_REGION_0;
-            regionMode = true;
-        } else if (RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get() == 2) {
-            switch (rg) {
-                case RG_NORMAL_BOULDER_SOUL: regionalFirst = RAND_INF_NORMAL_BOULDER_SOUL_REGION_0; break;
-                case RG_RED_BOULDER_SOUL: regionalFirst = RAND_INF_RED_BOULDER_SOUL_REGION_0; break;
-                case RG_SILVER_BOULDER_SOUL: regionalFirst = RAND_INF_SILVER_BOULDER_SOUL_REGION_0; break;
-                case RG_GOLDEN_BOULDER_SOUL: regionalFirst = RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0; break;
-                default: break;
-            }
-            regionMode = regionalFirst != RAND_INF_MAX;
-        }
-        if (regionMode) {
-            std::string ownedAreas;
-            const int ownedCount = GetOwnedRegionalSoulAreas(regionalFirst, ownedAreas);
-            hasItem = ownedCount != 0;
-            itemName += " (" + std::to_string(ownedCount) + "/32 regions)";
-            itemName += ownedCount ? "\nUnlocked: " + ownedAreas : "\nNo regions unlocked";
-        }
-    }
+    if (item.kind == ITEM_KIND_RG && IS_RANDO)
+        DescribeSoulProgress(static_cast<RandomizerGet>(item.id), itemName, hasItem);
     const auto* soul = item.kind == ITEM_KIND_RG ? SohExtreme_GetSoulVisual(item.id) : nullptr;
-    if (soul != nullptr && soul->kind == SOH_SOUL_PORTRAIT) {
-        // Full-resolution portraits on a consistent dark soul setting. Missing
-        // souls remain faded, including the rim, so ownership stays unambiguous.
+    if (soul != nullptr) {
         const bool owned = hasItem && IsValidSaveFile();
         const auto pos = ImGui::GetCursorScreenPos();
-        const ImVec2 center(pos.x + iconSize / 2, pos.y + iconSize / 2);
+        const ImVec2 center(pos.x + iconSize * .5f, pos.y + iconSize * .5f);
         auto* dl = ImGui::GetWindowDrawList();
-        const int alpha = owned ? 255 : 65;
-        dl->AddNgonFilled(center, iconSize * 0.49f, IM_COL32(8, 17, 29, alpha), 8);
-        dl->AddNgonFilled(center, iconSize * 0.46f,
-                         IM_COL32(soul->flameR, soul->flameG, soul->flameB, alpha), 8);
-        dl->AddNgonFilled(center, iconSize * 0.42f, IM_COL32(15, 30, 44, alpha), 8);
-        const float pad = iconSize * 0.085f;
-        dl->AddImage(gui->GetTextureByName(owned ? item.iconName : item.fadedIconName),
-                     ImVec2(pos.x + pad, pos.y + pad),
-                     ImVec2(pos.x + iconSize - pad, pos.y + iconSize - pad));
+        const bool emblem = SohExtreme_GetSoulEmblem(soul->item) != nullptr;
+        const ImU32 accent = owned ? IM_COL32(soul->flameR, soul->flameG, soul->flameB, 255)
+                                   : IM_COL32(91, 107, 124, 195);
+        // The larger portrait sits on a dark enamel inset. The vector
+        // emblems already have their own octagonal rim, so keep just one.
+        if (!emblem) {
+            dl->AddCircleFilled(center, iconSize * .49f, IM_COL32(3, 10, 20, 230), 32);
+            dl->AddCircleFilled(center, iconSize * .46f, accent, 32);
+            dl->AddCircleFilled(center, iconSize * .425f, IM_COL32(14, 24, 40, 255), 32);
+            if (owned) {
+                for (int layer = 0; layer < 4; ++layer) {
+                    dl->AddCircleFilled(center, iconSize * (.41f - .065f * layer),
+                        IM_COL32(soul->flameR, soul->flameG, soul->flameB, 34), 28);
+                }
+            }
+        }
+        const float pad = iconSize * (emblem ? 0.0f : .035f);
+        dl->AddImage(gui->GetTextureByName(item.iconName), ImVec2(pos.x + pad, pos.y + pad),
+                     ImVec2(pos.x + iconSize - pad, pos.y + iconSize - pad), ImVec2(0, 0), ImVec2(1, 1),
+                     owned ? IM_COL32_WHITE : IM_COL32(166, 184, 208, 149));
+        // Keep ownership legible even without color and at the smallest scale.
+        if (owned) {
+            const ImVec2 c(pos.x + .835f * iconSize, pos.y + .825f * iconSize);
+            const float r = iconSize * .15f;
+            dl->AddCircleFilled(c, r, IM_COL32(5, 19, 30, 255), 16);
+            dl->AddCircle(c, r * .93f, accent, 16, iconSize * .032f);
+            const float w = std::max(1.0f, iconSize * .045f);
+            const ImVec2 joint(c.x - r * .15f, c.y + r * .39f);
+            dl->AddLine(ImVec2(c.x - r * .53f, c.y), joint, IM_COL32_WHITE, w);
+            dl->AddLine(joint, ImVec2(c.x + r * .55f, c.y - r * .44f), IM_COL32_WHITE, w);
+        }
         ImGui::Dummy(ImVec2(iconSize, iconSize));
     } else {
         ImGui::Image(gui->GetTextureByName(hasItem && IsValidSaveFile() ? item.iconName : item.fadedIconName),
                      ImVec2(iconSize, iconSize), ImVec2(0, 0), ImVec2(1, 1));
     }
 
-    DrawItemCount(item, hideMax);
+    if (item.kind != ITEM_KIND_SPECIAL) DrawItemCount(item, hideMax);
 
     if (item.displayName != "") {
         DrawName(item.displayName, item.kind == ITEM_KIND_DUMMY ? IM_COL_GREEN : IM_COL_WHITE);
@@ -1661,12 +1744,92 @@ void DrawDungeonItem(ItemTrackerItem item) {
     Tooltip(SohUtils::GetItemName(item.id).c_str());
 }
 
+static const char* SongPortrait(int quest) {
+    switch (quest) {
+        case QUEST_SONG_LULLABY: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_ZELDA);
+        case QUEST_SONG_EPONA: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_EPONA);
+        case QUEST_SONG_SARIA: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_SARIA);
+        case QUEST_SONG_SUN: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_SUN);
+        case QUEST_SONG_TIME: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_TIME);
+        case QUEST_SONG_STORMS: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_STORMS);
+        case QUEST_SONG_MINUET: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_MINUET);
+        case QUEST_SONG_BOLERO: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_BOLERO);
+        case QUEST_SONG_SERENADE: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_SERENADE);
+        case QUEST_SONG_REQUIEM: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_REQUIEM);
+        case QUEST_SONG_NOCTURNE: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_NOCTURNE);
+        case QUEST_SONG_PRELUDE: return SohExtreme_GetSoulGuiIcon(RG_AP_NOTE_PRELUDE);
+        default: return nullptr;
+    }
+}
+
+static void DrawSongPortrait(const char* icon, float size, bool complete) {
+    auto gui = std::dynamic_pointer_cast<Fast::Fast3dGui>(Ship::Context::GetRawInstance()->GetWindow()->GetGui());
+    auto* dl = ImGui::GetWindowDrawList();
+    const auto p = ImGui::GetCursorScreenPos();
+    const auto texture = gui->GetTextureByName(icon);
+    const ImVec2 end(p.x + size, p.y + size);
+    dl->AddImage(texture, ImVec2(p.x, p.y + 1.5f), ImVec2(end.x, end.y + 1.5f),
+                 ImVec2(0, 0), ImVec2(1, 1), IM_COL32(0, 0, 0, 170));
+    dl->AddImage(texture, p, end, ImVec2(0, 0), ImVec2(1, 1),
+                 complete ? IM_COL32_WHITE : IM_COL32(181, 194, 220, 150));
+    ImGui::Dummy(ImVec2(size, size));
+}
+
+static void BeginSongProgressRow(int index, bool complete) {
+    const float font = ImGui::GetFontSize();
+    if (ImGui::GetContentRegionAvail().x > font * 13.0f) {
+        DrawSongPortrait(SongPortrait(songItems[index].id), font * 2.45f, complete);
+        ImGui::SameLine();
+    }
+    ImGui::BeginGroup();
+}
+
+static void DrawNoteButton(const char* button, bool owned, int index, int count) {
+    const float gap = 2.0f;
+    if (index) ImGui::SameLine(0.0f, gap);
+    const float size = std::clamp((ImGui::GetContentRegionAvail().x - gap * (count - index - 1)) /
+                                 (count - index), 9.0f, ImGui::GetFontSize() * 1.32f);
+    const auto p = ImGui::GetCursorScreenPos();
+    const ImVec2 c(p.x + size / 2, p.y + size / 2);
+    const bool a = button[0] == 'A';
+    auto* dl = ImGui::GetWindowDrawList();
+    const ImU32 fill = a ? IM_COL32(77, 164, 254, 255) : IM_COL32(255, 206, 71, 255);
+    const ImU32 ink = owned ? IM_COL32(12, 29, 50, 255) : IM_COL32(165, 179, 195, 255);
+    dl->AddCircleFilled(c, size * .49f, IM_COL32(4, 10, 20, 240), 24);
+    dl->AddCircleFilled(c, size * .435f, owned ? fill : IM_COL32(41, 53, 69, 255), 24);
+    dl->AddCircle(c, size * .43f, owned ? IM_COL32(255, 255, 230, 200) : IM_COL32(105, 126, 145, 225), 24);
+    const float r = size * .235f;
+    if (a) {
+        const float stroke = std::max(1.0f, size * .097f);
+        const ImVec2 top(c.x, c.y - r);
+        dl->AddLine(ImVec2(c.x - .8f * r, c.y + r), top, ink, stroke);
+        dl->AddLine(top, ImVec2(c.x + .8f * r, c.y + r), ink, stroke);
+        dl->AddLine(ImVec2(c.x - .55f * r, c.y + .35f * r), ImVec2(c.x + .55f * r, c.y + .35f * r), ink, stroke);
+    } else {
+        const float dx = button[1] == '<' ? -r : button[1] == '>' ? r : 0;
+        const float dy = button[1] == '^' ? -r : button[1] == 'v' ? r : 0;
+        dl->AddTriangleFilled(ImVec2(c.x + dx, c.y + dy),
+            ImVec2(c.x - .7f * dx - dy, c.y - .7f * dy + dx),
+            ImVec2(c.x - .7f * dx + dy, c.y - .7f * dy - dx), ink);
+    }
+    ImGui::Dummy(ImVec2(size, size));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Note %d of %d   %s   %s", index + 1, count, button, owned ? "Collected" : "Missing");
+}
+
 void DrawSong(ItemTrackerItem item) {
     auto gui = std::dynamic_pointer_cast<Fast::Fast3dGui>(Ship::Context::GetRawInstance()->GetWindow()->GetGui());
     assert(item.kind == ITEM_KIND_QUEST);
     float iconSize = static_cast<float>(CVarGetInteger(CVAR_TRACKER_ITEM("IconSize"), 36));
     ImVec2 p = ImGui::GetCursorScreenPos();
     bool hasSong = HasSong(item);
+    if (Archipelago_IsCurrentSaveActive()) {
+        if (const auto* icon = SongPortrait(item.id)) {
+            DrawSongPortrait(icon, iconSize, hasSong && IsValidSaveFile());
+            Tooltip(SohUtils::GetQuestItemName(item.id).c_str());
+            return;
+        }
+    }
     ImGui::SetCursorScreenPos(ImVec2(p.x + 6, p.y));
     ImGui::Image(gui->GetTextureByName(hasSong && IsValidSaveFile() ? item.iconName : item.fadedIconName),
                  ImVec2(iconSize / 1.5f, iconSize), ImVec2(0, 0), ImVec2(1, 1));
@@ -1925,6 +2088,40 @@ void RefreshItemTrackerMainWindow() {
     shouldUpdateVectors = true;
 }
 
+static int32_t AbilitiesDisplay() {
+    return IS_RANDO ? CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Abilities"), SECTION_DISPLAY_MAIN_WINDOW)
+                    : SECTION_DISPLAY_HIDDEN;
+}
+
+static std::vector<ItemTrackerItem> abilityItems;
+
+static void UpdateAbilityItems() {
+    abilityItems.clear();
+    if (AbilitiesDisplay() == SECTION_DISPLAY_HIDDEN) return;
+    const auto append = [](const std::vector<ItemTrackerItem>& items) {
+        abilityItems.insert(abilityItems.end(), items.begin(), items.end());
+    };
+    if (RAND_GET_OPTION(RSK_ROCS_FEATHER)) append(rocsFeather);
+    if (RAND_GET_OPTION(RSK_SHUFFLE_SWIM)) append(swimItems);
+    if (RAND_GET_OPTION(RSK_SHUFFLE_GRAB)) append(grabItems);
+    if (RAND_GET_OPTION(RSK_SHUFFLE_CLIMB)) append(climbItems);
+    if (RAND_GET_OPTION(RSK_SHUFFLE_CRAWL)) append(crawlItems);
+    const bool ap = Archipelago_IsCurrentSaveFile();
+    if (ap && CVarGetInteger(CVAR_RANDOMIZER_SETTING("ShuffleAdultLinkAbilityToCrawl"), 0)) {
+        abilityItems.push_back({ RAND_INF_CAN_ADULT_CRAWL, ITEM_KIND_SPECIAL, "ADULT", "RG_CRAWL",
+                                 "RG_CRAWL_Faded", 0, DrawItem });
+    }
+    if (RAND_GET_OPTION(RSK_SHUFFLE_OPEN_CHEST)) append(openChestItems);
+    if (RAND_GET_OPTION(RSK_SHUFFLE_ROLL)) append(rollItems);
+    // Reserve the icon before the first receipt, so the grid stays in place.
+    if ((ap && CVarGetInteger(CVAR_RANDOMIZER_SETTING("ShuffleCrossAgeEquipment"), 0)) ||
+        Flags_GetRandomizerInf(RAND_INF_CHILD_CAN_USE_ADULT_ITEMS) ||
+        Flags_GetRandomizerInf(RAND_INF_ADULT_CAN_USE_CHILD_ITEMS)) {
+        abilityItems.insert(abilityItems.end(), crossAgeItems.begin(), crossAgeItems.end());
+    }
+    if (RAND_GET_OPTION(RSK_SHUFFLE_FLOW_OF_TIME)) append(flowOfTimeItems);
+}
+
 void UpdateVectors() {
     if (!shouldUpdateVectors) {
         return;
@@ -1991,36 +2188,9 @@ void UpdateVectors() {
         SECTION_DISPLAY_MAIN_WINDOW) {
         mainWindowItems.insert(mainWindowItems.end(), dungeonItems.begin(), dungeonItems.end());
     }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_ROCS_FEATHER)) {
-        mainWindowItems.insert(mainWindowItems.end(), rocsFeather.begin(), rocsFeather.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_SWIM)) {
-        mainWindowItems.insert(mainWindowItems.end(), swimItems.begin(), swimItems.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_GRAB)) {
-        mainWindowItems.insert(mainWindowItems.end(), grabItems.begin(), grabItems.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_CLIMB)) {
-        mainWindowItems.insert(mainWindowItems.end(), climbItems.begin(), climbItems.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_CRAWL)) {
-        mainWindowItems.insert(mainWindowItems.end(), crawlItems.begin(), crawlItems.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_OPEN_CHEST)) {
-        mainWindowItems.insert(mainWindowItems.end(), openChestItems.begin(), openChestItems.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_ROLL)) {
-        mainWindowItems.insert(mainWindowItems.end(), rollItems.begin(), rollItems.end());
-    }
-    // The server controls whether the optional progressive item was placed.
-    // Display its inventory icon on an AP save regardless of Roll shuffle.
-    if (IS_RANDO && (Flags_GetRandomizerInf(RAND_INF_CHILD_CAN_USE_ADULT_ITEMS) ||
-                     Flags_GetRandomizerInf(RAND_INF_ADULT_CAN_USE_CHILD_ITEMS))) {
-        mainWindowItems.insert(mainWindowItems.end(), crossAgeItems.begin(), crossAgeItems.end());
-    }
-    if (IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_FLOW_OF_TIME)) {
-        mainWindowItems.insert(mainWindowItems.end(), flowOfTimeItems.begin(), flowOfTimeItems.end());
-    }
+    UpdateAbilityItems();
+    if (AbilitiesDisplay() == SECTION_DISPLAY_MAIN_WINDOW)
+        mainWindowItems.insert(mainWindowItems.end(), abilityItems.begin(), abilityItems.end());
 
     // if we're adding greg to the misc window,
     // and misc isn't on the main window,
@@ -2222,7 +2392,7 @@ static uint16_t SongNoteTrackingMask() {
     }
 
     const bool notesEnabled = RAND_GET_OPTION(RSK_SONG_NOTE_SHUFFLE).Get() != 0;
-    if (Archipelago_IsCurrentSaveActive()) {
+    if (Archipelago_IsCurrentSaveFile()) {
         // The slot owns its selected songs, including an explicitly empty set.
         // Old AP slots without this key used every song when notes were enabled.
         return static_cast<uint16_t>(CVarGetInteger(CVAR_RANDOMIZER_SETTING("SongNoteSongMask"),
@@ -2301,28 +2471,125 @@ static void DrawSongNoteProgress() {
         }
         totalHave += haveCount;
 
-        ImGui::Text("Progressive %s - %d/%d", song.name, haveCount, song.count);
+        BeginSongProgressRow(songIndex - 1, haveCount == song.count);
+        ImGui::Text("%s  %d/%d", song.name, haveCount, song.count);
 
         for (int i = 0; i < song.count; ++i) {
-            if (i != 0) {
-                ImGui::SameLine();
-            }
-
             const bool have = Flags_GetRandomizerInf(static_cast<RandomizerInf>(
                 static_cast<int>(RAND_INF_SONG_NOTE_0) + offset + i));
 
-            if (have) {
-                ImGui::Text("[%s]", song.sequence[i]);
-            } else {
-                ImGui::TextDisabled("[%s]", song.sequence[i]);
-            }
+            DrawNoteButton(song.sequence[i], have, i, song.count);
         }
+        ImGui::EndGroup();
 
         offset += song.count;
     }
 
     ImGui::Separator();
     ImGui::Text("Total Song Notes: %d / %d", totalHave, totalRequired);
+}
+
+static void DrawEffectHeader(const char* title, int received, int total) {
+    ImGui::SeparatorText(title);
+    ImGui::Text("%d / %d received", received, total);
+    const float width = ImGui::GetFontSize() * 16.0f;
+    const auto p = ImGui::GetCursorScreenPos();
+    const float h = std::max(3.0f, ImGui::GetFontSize() * .22f);
+    auto* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, { p.x + width, p.y + h }, IM_COL32(52, 69, 89, 230), h * .5f);
+    if (received > 0)
+        dl->AddRectFilled(p, { p.x + width * received / total, p.y + h }, IM_COL32(91, 219, 178, 255), h * .5f);
+    ImGui::Dummy({ width, h });
+}
+
+static void DrawSwitchGroup(const char* title, const std::vector<ArchipelagoClient::TrackerEffect>& flags) {
+    if (flags.empty()) return;
+    const auto& client = ArchipelagoClient::GetInstance();
+    const auto owned = [&](const auto& item) { return client.HasReceivedEffect(item.id); };
+    DrawEffectHeader(title, static_cast<int>(std::count_if(flags.begin(), flags.end(), owned)),
+                     static_cast<int>(flags.size()));
+    const float font = ImGui::GetFontSize();
+    const float gap = font * .18f;
+    const float width = std::max(font * 1.75f, ImGui::CalcTextSize("00").x + font * .55f);
+    const float height = font * 1.3f;
+    auto* dl = ImGui::GetWindowDrawList();
+    for (auto first = flags.begin(); first != flags.end();) {
+        const auto end = std::find_if(first, flags.end(), [&](const auto& next) {
+            return std::strcmp(next.area, first->area) != 0;
+        });
+        ImGui::Text("%s  %d/%d", first->area, static_cast<int>(std::count_if(first, end, owned)),
+                    static_cast<int>(end - first));
+        for (auto it = first; it != end; ++it) {
+            if ((it - first) % 9 != 0) ImGui::SameLine(0.0f, gap);
+            const bool have = owned(*it);
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const ImVec2 corner(p.x + width, p.y + height);
+            char number[12];
+            std::snprintf(number, sizeof(number), "%02d", it->flag);
+            const auto size = ImGui::CalcTextSize(number);
+            const float rounding = font * .22f;
+            dl->AddRectFilled(p, corner, have ? IM_COL32(105, 234, 190, 255) : IM_COL32(12, 23, 39, 220), rounding);
+            if (!have) dl->AddRect(p, corner, IM_COL32(116, 140, 164, 200), rounding);
+            dl->AddText({ p.x + (width - size.x) * .5f, p.y + (height - size.y) * .5f },
+                        have ? IM_COL32(5, 33, 42, 255) : IM_COL32(191, 205, 218, 255), number);
+            ImGui::Dummy({ width, height });
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s\n%s", it->label, have ? "Received" : "Missing");
+            }
+        }
+        first = end;
+    }
+}
+
+static void DrawSwitchFlags() {
+    const auto& flags = ArchipelagoClient::GetTrackerEffectCatalog().switches;
+    if (!CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentSwitchFlags"), 0)) {
+        DrawSwitchGroup("Switch Flags", flags);
+        return;
+    }
+    // Build once per slot mask. The badge inventory remains live on every draw.
+    const int child = CVarGetInteger(CVAR_RANDOMIZER_SETTING("ChildSwitchScenes"), 0);
+    const int adult = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AdultSwitchScenes"), 0);
+    static int lastChild = -1, lastAdult = -1;
+    static std::vector<ArchipelagoClient::TrackerEffect> children, adults;
+    if (lastChild != child || lastAdult != adult) {
+        children.clear();
+        adults.clear();
+        for (auto flag : flags) {
+            if (flag.scene < 0 || flag.scene >= 31) continue;
+            const auto base = flag.id;
+            if (child & (1 << flag.scene)) {
+                flag.id = ArchipelagoClient::TrackerSwitchId(base, true);
+                children.push_back(flag);
+            }
+            if (adult & (1 << flag.scene)) {
+                flag.id = ArchipelagoClient::TrackerSwitchId(base, false);
+                adults.push_back(flag);
+            }
+        }
+        lastChild = child;
+        lastAdult = adult;
+    }
+    DrawSwitchGroup("Switch Flags - Child", children);
+    DrawSwitchGroup("Switch Flags - Adult", adults);
+}
+
+static void DrawSongEffects() {
+    const auto& client = ArchipelagoClient::GetInstance();
+    const auto& effects = client.GetTrackerEffectCatalog().songs;
+    const auto owned = [&](const auto& item) { return client.HasReceivedEffect(item.id); };
+    DrawEffectHeader("Song Effects", static_cast<int>(std::count_if(effects.begin(), effects.end(), owned)),
+                     static_cast<int>(effects.size()));
+    for (const auto& effect : effects) {
+        const bool have = owned(effect);
+        const char* label = effect.label;
+        constexpr char prefix[] = "Song Effect: ";
+        if (std::strncmp(label, prefix, sizeof(prefix) - 1) == 0) label += sizeof(prefix) - 1;
+        ImGui::TextColored(have ? ImVec4(.49f, .98f, .78f, 1.f) : ImVec4(.72f, .78f, .86f, 1.f),
+                           "%s  %s", have ? "[+]" : "[ ]", label);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s\n%s", effect.label, have ? "Received" : "Missing");
+    }
 }
 
 void ItemTrackerWindow::DrawElement() {
@@ -2344,33 +2611,24 @@ void ItemTrackerWindow::DrawElement() {
             (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Main"), TRACKER_DISPLAY_ALWAYS) == TRACKER_DISPLAY_ALWAYS
                  ? CVarGetInteger(CVAR_WINDOW("ItemTracker"), 0)
                  : comboButtonsHeld)) {
-        if ((CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Inventory"), SECTION_DISPLAY_MAIN_WINDOW) ==
-             SECTION_DISPLAY_MAIN_WINDOW) ||
-            (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Equipment"), SECTION_DISPLAY_MAIN_WINDOW) ==
-             SECTION_DISPLAY_MAIN_WINDOW) ||
-            (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Misc"), SECTION_DISPLAY_MAIN_WINDOW) ==
-             SECTION_DISPLAY_MAIN_WINDOW) ||
-            (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.DungeonRewards"), SECTION_DISPLAY_MAIN_WINDOW) ==
-             SECTION_DISPLAY_MAIN_WINDOW) ||
-            (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Songs"), SECTION_DISPLAY_MAIN_WINDOW) ==
-             SECTION_DISPLAY_MAIN_WINDOW) ||
-            SongNoteTrackingActive() ||
-            (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.DungeonItems"), SECTION_DISPLAY_HIDDEN) ==
-             SECTION_DISPLAY_MAIN_WINDOW) ||
-            (GregDisplay() == SECTION_DISPLAY_EXTENDED_MAIN_WINDOW) ||
-            (TriforcePiecesDisplay() == SECTION_DISPLAY_MAIN_WINDOW) ||
-            (MegaSoulsDisplay() == SECTION_DISPLAY_MAIN_WINDOW) ||
-            (AnimalSoulsDisplay() == SECTION_DISPLAY_MAIN_WINDOW) ||
-            (EnemySoulsDisplay() == SECTION_DISPLAY_MAIN_WINDOW) ||
-            (FishingPoleDisplay() == SECTION_DISPLAY_EXTENDED_MAIN_WINDOW) ||
-            (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Notes"), SECTION_DISPLAY_HIDDEN) ==
-             SECTION_DISPLAY_MAIN_WINDOW)) {
+        const int SongNotesMode = SongNoteTrackingActive()
+            ? CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.SongNotes"), SECTION_DISPLAY_MAIN_WINDOW)
+            : SECTION_DISPLAY_HIDDEN;
+        const int SwitchFlagsMode = GetGatedSectionDisplay(CVAR_TRACKER_ITEM("DisplayType.SwitchFlags"),
+            Archipelago_IsCurrentSaveFile() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("SwitchFlagItem"), 0));
+        const int SongEffectsMode = GetGatedSectionDisplay(CVAR_TRACKER_ITEM("DisplayType.SongEffects"),
+            Archipelago_IsCurrentSaveFile() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("SongCheckLocations"), 0));
+
+        // The actual grid includes every enabled icon section, even with Misc hidden.
+        if (!mainWindowItems.empty() || SongNotesMode == SECTION_DISPLAY_MAIN_WINDOW ||
+            SwitchFlagsMode == SECTION_DISPLAY_MAIN_WINDOW ||
+            SongEffectsMode == SECTION_DISPLAY_MAIN_WINDOW ||
+            CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Notes"), SECTION_DISPLAY_HIDDEN) == SECTION_DISPLAY_MAIN_WINDOW) {
             BeginFloatingWindows("Item Tracker");
             DrawItemsInRows(mainWindowItems, 6);
-
-            // Individual note progress is its own tracker section. It should remain
-            // visible even when the normal Songs icon section is hidden or separated.
-            DrawSongNoteProgress();
+            if (SongNotesMode == SECTION_DISPLAY_MAIN_WINDOW) DrawSongNoteProgress();
+            if (SwitchFlagsMode == SECTION_DISPLAY_MAIN_WINDOW) DrawSwitchFlags();
+            if (SongEffectsMode == SECTION_DISPLAY_MAIN_WINDOW) DrawSongEffects();
 
             if (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Notes"), SECTION_DISPLAY_HIDDEN) ==
                 SECTION_DISPLAY_MAIN_WINDOW) {
@@ -2435,6 +2693,30 @@ void ItemTrackerWindow::DrawElement() {
             } else {
                 DrawItemsInRows(dungeonItems);
             }
+            Trackers::EndFloatWindows();
+        }
+
+        if (SongNotesMode == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Song Notes Tracker");
+            DrawSongNoteProgress();
+            Trackers::EndFloatWindows();
+        }
+
+        if (SwitchFlagsMode == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Switch Flags Tracker");
+            DrawSwitchFlags();
+            Trackers::EndFloatWindows();
+        }
+
+        if (SongEffectsMode == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Song Effects Tracker");
+            DrawSongEffects();
+            Trackers::EndFloatWindows();
+        }
+
+        if (AbilitiesDisplay() == SECTION_DISPLAY_SEPARATE && !abilityItems.empty()) {
+            BeginFloatingWindows("Abilities Tracker");
+            DrawItemsInRows(abilityItems, 5);
             Trackers::EndFloatWindows();
         }
 
@@ -2693,6 +2975,10 @@ void ItemTrackerSettingsWindow::DrawElement() {
                              .Color(THEME_COLOR))) {
             RefreshItemTrackerMainWindow();
         }
+        SohGui::mSohMenu->MenuDrawItem(trackerSongNotes, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerSwitchFlags, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerSongEffects, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerAbilities, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(dungeonItemTracking, 250, THEME_COLOR);
         if (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.DungeonItems"), SECTION_DISPLAY_HIDDEN) !=
             SECTION_DISPLAY_HIDDEN) {
@@ -2962,6 +3248,30 @@ void RegisterItemTrackerWidgets() {
     ;
     SohGui::mSohMenu->AddSearchWidget(
         { silverRupeeTracking, "Randomizer", "Item Tracker", "General Settings", "icon" });
+
+    const auto addSection = [](WidgetInfo& info, const char* name, const char* cvar,
+                               int defaultMode, const char* tooltip) {
+        info = { .name = name, .type = WidgetType::WIDGET_CVAR_COMBOBOX };
+        info.CVar(cvar)
+            .Options(ComboboxOptions().DefaultIndex(defaultMode)
+                         .ComponentAlignment(ComponentAlignments::Right)
+                         .LabelPosition(LabelPositions::Far)
+                         .Color(THEME_COLOR).ComboMap(displayTypes).Tooltip(tooltip))
+            .Callback([](WidgetInfo&) { RefreshItemTrackerMainWindow(); });
+        SohGui::mSohMenu->AddSearchWidget({ info, "Randomizer", "Item Tracker", "General Settings", "icon" });
+    };
+    addSection(trackerSongNotes, "Song Notes", CVAR_TRACKER_ITEM("DisplayType.SongNotes"),
+               SECTION_DISPLAY_MAIN_WINDOW,
+               "Track individual notes for each song selected by the seed.");
+    addSection(trackerSwitchFlags, "Switch Flags", CVAR_TRACKER_ITEM("DisplayType.SwitchFlags"),
+               SECTION_DISPLAY_HIDDEN,
+               "Track received Archipelago switch flags by area. Hover a flag for its room.");
+    addSection(trackerSongEffects, "Song Effects", CVAR_TRACKER_ITEM("DisplayType.SongEffects"),
+               SECTION_DISPLAY_HIDDEN,
+               "Track received Archipelago song effects independently of playable songs and notes.");
+    addSection(trackerAbilities, "Abilities", CVAR_TRACKER_ITEM("DisplayType.Abilities"),
+               SECTION_DISPLAY_MAIN_WINDOW,
+               "Track shuffled abilities, including Adult Crawl and both cross-age equipment upgrades.");
 
     personalNotesWiget = { .name = "Personal notes", .type = WidgetType::WIDGET_CVAR_COMBOBOX };
     static const char* notesDisabledTooltip =

@@ -1,3 +1,4 @@
+#include "DungeonSwitchAccess.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
@@ -102,7 +103,7 @@ void RegionTable_Init_WaterTemple() {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_3F_CENTRAL_A,        true),
         ENTRANCE(RR_WATER_TEMPLE_2F_CENTRAL_LM,       true),
-        ENTRANCE(RR_WATER_TEMPLE_BLOCK_LOOP,          ctx->GetTrickOption(RT_WATER_CENTRAL_BOW) && logic->CanHitEyeTargets()),
+        ENTRANCE(RR_WATER_TEMPLE_BLOCK_LOOP,          (ctx->GetTrickOption(RT_WATER_CENTRAL_BOW) && logic->CanHitEyeTargets()) && Archipelago_ShouldAllowSwitchFlag(5, 19)),
         ENTRANCE(RR_WATER_TEMPLE_BLOCK_LOOP_3F_LM,    logic->CanUse(RG_HOVER_BOOTS)),
         //assumes RR_WATER_TEMPLE_HIGH_EMBLEM and RR_WATER_TEMPLE_3F_CENTRAL_LM access
         ENTRANCE(RR_WATER_TEMPLE_PILLAR_H,            !logic->WaterTempleDoorsShuffled() && (ctx->GetTrickOption(RT_WATER_IRONS_CENTRAL_GS) && logic->CanUse(RG_DINS_FIRE) && logic->Water3FCentralToHighEmblem())),
@@ -142,7 +143,7 @@ void RegionTable_Init_WaterTemple() {
                                                       logic->Water3FCentralToHighEmblem())),
         //hookshot + jumpslash can make it up through the platform slit as adult, is easier with WL_MID but still possible on WL_LOW, but it's a trick
         ENTRANCE(RR_WATER_TEMPLE_3F_CENTRAL_LM,       logic->WaterLevel(WL_LOW_OR_MID) && logic->CanUse(RG_LONGSHOT)),
-        ENTRANCE(RR_WATER_TEMPLE_BLOCK_LOOP,          logic->WaterLevel(WL_LOW_OR_MID) && logic->CanHitEyeTargets() && (logic->CanUse(RG_LONGSHOT) || logic->CanUse(RG_HOVER_BOOTS) || (logic->IsAdult && logic->BunnyHood()))),
+        ENTRANCE(RR_WATER_TEMPLE_BLOCK_LOOP,          (logic->WaterLevel(WL_LOW_OR_MID) && logic->CanHitEyeTargets() && (logic->CanUse(RG_LONGSHOT) || logic->CanUse(RG_HOVER_BOOTS) || (logic->IsAdult && logic->BunnyHood()))) && Archipelago_ShouldAllowSwitchFlag(5, 19)),
         // A shuffled door can arrive here under high water. Use the underwater
         // action context instead of inheriting the dry ledge's pots and torch.
         ENTRANCE(RR_WATER_TEMPLE_2F_CENTRAL_H,        logic->WaterLevel(WL_HIGH) && logic->CanUse(RG_IRON_BOOTS) && logic->WaterTimer() >= 8),
@@ -272,7 +273,7 @@ void RegionTable_Init_WaterTemple() {
     }, {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM_TARGET, AnyAgeTime([]{return logic->HasItem(RG_GORONS_BRACELET) && logic->HasExplosives();}) && logic->CanUse(RG_IRON_BOOTS)),
-        ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM_STAIRS, AnyAgeTime([]{return logic->HasItem(RG_GORONS_BRACELET) && logic->HasExplosives();}) && logic->CanUse(RG_IRON_BOOTS)),
+        ENTRANCE(RR_WATER_TEMPLE_BLOCK_ROOM_STAIRS, AnyAgeTime([]{return logic->HasItem(RG_GORONS_BRACELET) && logic->HasExplosives();}) && logic->CanUse(RG_IRON_BOOTS) && Archipelago_ShouldAllowSwitchFlag(5, 24)),
     });
 
     areaTable[RR_WATER_TEMPLE_BLOCK_ROOM_STAIRS] = Region("Water Temple Block Room Stairs", SCENE_WATER_TEMPLE, {}, {}, {
@@ -364,7 +365,7 @@ void RegionTable_Init_WaterTemple() {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_NEAR_CAGE_STEPS, true),
         //Chus can hit the switch, but not bombs, and it's a kinda narrow timing so probably a trick
-        ENTRANCE(RR_WATER_TEMPLE_GS_CAGE,         logic->CanJumpslash() || (ctx->GetTrickOption(RT_ITEM_EXTENSION) && (logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_FAIRY_SLINGSHOT)))),
+        ENTRANCE(RR_WATER_TEMPLE_GS_CAGE,         (logic->CanJumpslash() || (ctx->GetTrickOption(RT_ITEM_EXTENSION) && (logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_FAIRY_SLINGSHOT)))) && Archipelago_ShouldAllowSwitchFlag(5, 39)),
     });
 
     areaTable[RR_WATER_TEMPLE_GS_CAGE] = Region("Water Temple GS Cage", SCENE_WATER_TEMPLE, {}, {
@@ -385,21 +386,21 @@ void RegionTable_Init_WaterTemple() {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_MAIN,                (logic->WaterLevel(WL_LOW) || logic->CanUse(RG_IRON_BOOTS)) && (logic->Get(LOGIC_WATER_PUSHED_1F_BLOCK) && ((logic->CanUse(RG_IRON_BOOTS) && ((logic->CanUse(RG_HOOKSHOT) && logic->WaterLevel(WL_LOW)) || logic->CanUse(RG_IRON_BOOTS))) ||
                                                       (logic->WaterLevel(WL_HIGH_OR_MID) && logic->CanUse(RG_SILVER_SCALE))) && logic->WaterTimer() >= 8)),
-        ENTRANCE(RR_WATER_TEMPLE_OUTSIDE_DRAGON_ROOM, logic->CanHitSwitch() || logic->CanUse(RG_HOVER_BOOTS) || (logic->IsAdult && logic->BunnyHood())),
+        ENTRANCE(RR_WATER_TEMPLE_OUTSIDE_DRAGON_ROOM, (logic->CanHitSwitch() && Archipelago_ShouldAllowSwitchFlag(5, 61)) || logic->CanUse(RG_HOVER_BOOTS) || (logic->IsAdult && logic->BunnyHood())),
     });
 
     areaTable[RR_WATER_TEMPLE_OUTSIDE_DRAGON_ROOM] = Region("Water Temple Outside Dragon Room", SCENE_WATER_TEMPLE, {}, {}, {
         //Exits
-        ENTRANCE(RR_WATER_TEMPLE_BLOCK_U_BEND, logic->CanHitSwitch(ED_BOOMERANG) || logic->CanUse(RG_HOVER_BOOTS) || logic->CanUse(RG_HOOKSHOT) || (logic->IsAdult && logic->BunnyHood())),
+        ENTRANCE(RR_WATER_TEMPLE_BLOCK_U_BEND, (logic->CanHitSwitch(ED_BOOMERANG) && Archipelago_ShouldAllowSwitchFlag(5, 61)) || logic->CanUse(RG_HOVER_BOOTS) || logic->CanUse(RG_HOOKSHOT) || (logic->IsAdult && logic->BunnyHood())),
         ENTRANCE(RR_WATER_TEMPLE_DRAGON_ROOM,  true),
     });
 
     areaTable[RR_WATER_TEMPLE_DRAGON_ROOM] = Region("Water Temple Dragon Room", SCENE_WATER_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_WATER_TEMPLE_DRAGON_CHEST, logic->CanUse(RG_IRON_BOOTS) && logic->HasItem(RG_OPEN_CHEST) &&
+        LOCATION(RC_WATER_TEMPLE_DRAGON_CHEST, (logic->CanUse(RG_IRON_BOOTS) && logic->HasItem(RG_OPEN_CHEST) &&
                                                ((logic->CanUse(RG_HOOKSHOT) && logic->CanUse(RG_IRON_BOOTS)) ||
                                                 (((logic->IsAdult && ctx->GetTrickOption(RT_WATER_ADULT_DRAGON)) || (logic->IsChild && ctx->GetTrickOption(RT_WATER_CHILD_DRAGON))) &&
-                                                 logic->CanHitSwitch(ED_BOOMERANG, true) && (logic->HasItem(RG_SILVER_SCALE) || (logic->CanUse(RG_IRON_BOOTS) && logic->WaterTimer() >= 8))))),
+                                                 logic->CanHitSwitch(ED_BOOMERANG, true) && (logic->HasItem(RG_SILVER_SCALE) || (logic->CanUse(RG_IRON_BOOTS) && logic->WaterTimer() >= 8))))) && Archipelago_ShouldAllowSwitchFlag(5, 27)),
     }, {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_OUTSIDE_DRAGON_ROOM, true),
@@ -447,7 +448,7 @@ void RegionTable_Init_WaterTemple() {
     //Assuming tunic and irons was checked on entry
     areaTable[RR_WATER_TEMPLE_PILLAR_B1] = Region("Water Temple Pillar B1", SCENE_WATER_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_WATER_TEMPLE_CENTRAL_PILLAR_CHEST, logic->CanUse(RG_HOOKSHOT) && logic->CanUse(RG_IRON_BOOTS) && logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_WATER_TEMPLE_CENTRAL_PILLAR_CHEST, (logic->CanUse(RG_HOOKSHOT) && logic->CanUse(RG_IRON_BOOTS) && logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(5, 60)),
     }, {
         //Exits
         // The vanilla shortcut includes leaving through a pillar door. Room
@@ -458,7 +459,7 @@ void RegionTable_Init_WaterTemple() {
 
     areaTable[RR_WATER_TEMPLE_JET_CHEST_ROOM] = Region("Water Temple Jet Chest Room", SCENE_WATER_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_WATER_TEMPLE_COMPASS_CHEST,      logic->CanUseProjectile() && logic->CanOpenLargeChest()),
+        LOCATION(RC_WATER_TEMPLE_COMPASS_CHEST,      DungeonPermanentSwitch(5, 8, logic->CanUseProjectile()) && logic->CanOpenLargeChest()),
         LOCATION(RC_WATER_TEMPLE_NEAR_COMPASS_POT_1, logic->CanBreakPots()),
         LOCATION(RC_WATER_TEMPLE_NEAR_COMPASS_POT_2, logic->CanBreakPots()),
         LOCATION(RC_WATER_TEMPLE_NEAR_COMPASS_POT_3, logic->CanBreakPots()),
@@ -477,8 +478,8 @@ void RegionTable_Init_WaterTemple() {
     areaTable[RR_WATER_TEMPLE_JET_LIFT_2F] = Region("Water Temple Jet Lift 2F", SCENE_WATER_TEMPLE, {}, {}, {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_OUTSIDE_JET_LIFT_2F, logic->WaterLevel(WL_LOW_OR_MID) || logic->CanUse(RG_IRON_BOOTS)),
-        ENTRANCE(RR_WATER_TEMPLE_JET_LIFT_3F,         (logic->WaterLevel(WL_LOW_OR_MID) && logic->CanHitSwitch(ED_BOMB_THROW)) ||
-                                                      (logic->CanUse(RG_IRON_BOOTS) && logic->CanHitSwitch(ED_BOMB_THROW, true))),
+        ENTRANCE(RR_WATER_TEMPLE_JET_LIFT_3F,         ((logic->WaterLevel(WL_LOW_OR_MID) && logic->CanHitSwitch(ED_BOMB_THROW)) ||
+                                                      (logic->CanUse(RG_IRON_BOOTS) && logic->CanHitSwitch(ED_BOMB_THROW, true))) && Archipelago_ShouldAllowSwitchFlag(5, 59)),
     });
 
     areaTable[RR_WATER_TEMPLE_JET_LIFT_3F] = Region("Water Temple Jet Lift 3F", SCENE_WATER_TEMPLE, {}, {}, {
@@ -572,7 +573,7 @@ void RegionTable_Init_WaterTemple() {
         //Exits
         ENTRANCE(RR_WATER_TEMPLE_WATERFALL_TOP,    logic->SmallKeys(SCENE_WATER_TEMPLE, 5)),
         //you can reach the spikes with (hovers or (adult and bunny)) + CanHitSwitch(ED_BOMB_THROW) but can't cross them
-        ENTRANCE(RR_WATER_TEMPLE_LIKE_LIKE_SPIKES, logic->CanUse(RG_HOOKSHOT)),
+        ENTRANCE(RR_WATER_TEMPLE_LIKE_LIKE_SPIKES, (logic->CanUse(RG_HOOKSHOT)) && Archipelago_ShouldAllowSwitchFlag(5, 49)),
     });
 
     //specifically the area past the spikes
@@ -630,7 +631,7 @@ void RegionTable_Init_WaterTemple() {
     }, {
         //Exits
         //Child can enter the water without jumping to have just enough time to make it with just swim, but it's a trick
-        ENTRANCE(RR_WATER_TEMPLE_ABOVE_DRAGON, logic->CanHitEyeTargets() && (logic->IsAdult || logic->CanUse(RG_HOVER_BOOTS) || logic->CanUse(RG_HOOKSHOT) || logic->BunnyHood())),
+        ENTRANCE(RR_WATER_TEMPLE_ABOVE_DRAGON, (logic->CanHitEyeTargets() && (logic->IsAdult || logic->CanUse(RG_HOVER_BOOTS) || logic->CanUse(RG_HOOKSHOT) || logic->BunnyHood())) && Archipelago_ShouldAllowSwitchFlag(5, 58)),
         //This ledge is bad: Child can make this with bunnyhovers, but it's inconsistent and has a bad retry time, adult can't and needs a jumpslash
         //regardless, this is annoying enough to be a trick.
         ENTRANCE(RR_WATER_TEMPLE_RIVER_POTS,   logic->CanUse(RG_IRON_BOOTS) || (logic->IsAdult && (logic->CanUse(RG_IRON_BOOTS) || logic->CanRecoilHover(RECOIL_SWORD_AND_SHIELD)))),

@@ -170,8 +170,8 @@ void RegionTable_Init_DodongosCavern() {
         // Keep this a current-age action: a prior visit cannot save the switch
         // across an ordinary scene reload or an age change.
         //Exits
-        ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_UPPER, (logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)) && Archipelago_ShouldAllowSwitchFlag(1, 34)),
-        ENTRANCE(RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, (logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)) && Archipelago_ShouldAllowSwitchFlag(1, 34)),
+        ENTRANCE(RR_DODONGOS_CAVERN_STAIRS_UPPER, (logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS)) && Archipelago_ShouldAllowSwitchFlag(1, 34)),
+        ENTRANCE(RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE, (logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS)) && Archipelago_ShouldAllowSwitchFlag(1, 34)),
     });
 
     areaTable[RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE] = Region("Dodongos Cavern Entrance Side Bridge", SCENE_DODONGOS_CAVERN, {}, {
@@ -223,7 +223,7 @@ void RegionTable_Init_DodongosCavern() {
     }, {
         //Exits
         ENTRANCE(RR_DODONGOS_CAVERN_BOMB_ROOM_LOWER, true),
-        ENTRANCE(RR_DODONGOS_CAVERN_UPPER_LIZALFOS, logic->CanHitEyeTargets()),
+        ENTRANCE(RR_DODONGOS_CAVERN_UPPER_LIZALFOS, (logic->CanHitEyeTargets()) && Archipelago_ShouldAllowSwitchFlag(1, 56)),
     });
 
     areaTable[RR_DODONGOS_CAVERN_UPPER_LIZALFOS] = Region("Dodongos Cavern Upper Lizalfos", SCENE_DODONGOS_CAVERN, {}, {
@@ -254,7 +254,7 @@ void RegionTable_Init_DodongosCavern() {
         //Exits
         ENTRANCE(RR_DODONGOS_CAVERN_UPPER_LIZALFOS,  true),
         //barely possible as adult with just hover boots and rolls, but hard enough to be a trick
-        ENTRANCE(RR_DODONGOS_CAVERN_BOMB_ROOM_UPPER, logic->CanHitEyeTargets() || ctx->GetTrickOption(RT_DC_SLINGSHOT_SKIP) || (logic->IsAdult && logic->CanGroundJump()) || 
+        ENTRANCE(RR_DODONGOS_CAVERN_BOMB_ROOM_UPPER, (logic->CanHitEyeTargets() && Archipelago_ShouldAllowSwitchFlag(1, 57) && Archipelago_ShouldAllowSwitchFlag(1, 58)) || ctx->GetTrickOption(RT_DC_SLINGSHOT_SKIP) || (logic->IsAdult && logic->CanGroundJump()) || 
                                                          logic->CanRecoilHover(RECOIL_SWORD_AND_SHIELD) || logic->BunnyHovers()),
     });
 
@@ -297,7 +297,7 @@ void RegionTable_Init_DodongosCavern() {
         //Exits
         ENTRANCE(RR_DODONGOS_CAVERN_LOBBY,         true),
         ENTRANCE(RR_DODONGOS_CAVERN_BACK_ROOM,     AnyAgeTime([]{return logic->CanBreakMudWalls();})),
-        ENTRANCE(RR_DODONGOS_CAVERN_BOSS_ENTRYWAY, logic->HasItem(RG_POWER_BRACELET)),
+        ENTRANCE(RR_DODONGOS_CAVERN_BOSS_ENTRYWAY, (logic->HasItem(RG_POWER_BRACELET)) && Archipelago_ShouldAllowSwitchFlag(1, 32)),
     });
 
     areaTable[RR_DODONGOS_CAVERN_BACK_ROOM] = Region("Dodongos Cavern Back Room", SCENE_DODONGOS_CAVERN, {}, {

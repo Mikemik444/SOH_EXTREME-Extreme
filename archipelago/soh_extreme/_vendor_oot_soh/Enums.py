@@ -630,6 +630,8 @@ class Regions(StrEnum):
     ICE_CAVERN_MAP_ROOM = "Ice Cavern Map Room"
     ICE_CAVERN_COMPASS_ROOM = "Ice Cavern Compass Room"
     ICE_CAVERN_BLOCK_ROOM = "Ice Cavern Block Room"
+    ICE_CAVERN_BLOCK_ROOM_NOOKS = "Ice Cavern Block Room Nooks"
+    ICE_CAVERN_AFTER_BLOCK_ROOM = "Ice Cavern After Block Room"
     ICE_CAVERN_BEFORE_FINAL_ROOM = "Ice Cavern Before Final Room"
     ICE_CAVERN_FINAL_ROOM = "Ice Cavern Final Room"
     ICE_CAVERN_FINAL_ROOM_UNDERWATER = "Ice Cavern Final Room Underwater"

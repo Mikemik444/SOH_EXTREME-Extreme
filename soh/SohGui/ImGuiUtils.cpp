@@ -341,6 +341,13 @@ void RegisterImGuiItemIcons() {
         gui->LoadGuiTexture(entry.second.nameFaded, entry.second.texturePath, "", ImVec4(1, 1, 1, 0.3f));
     }
 
+    // The AP note portraits have their own artwork and alpha. Loading
+    // them under separate names preserves the vanilla color preference.
+    for (const auto id : { RG_AP_NOTE_ZELDA, RG_AP_NOTE_EPONA, RG_AP_NOTE_SARIA, RG_AP_NOTE_SUN, RG_AP_NOTE_TIME, RG_AP_NOTE_STORMS, RG_AP_NOTE_MINUET, RG_AP_NOTE_BOLERO, RG_AP_NOTE_SERENADE, RG_AP_NOTE_REQUIEM, RG_AP_NOTE_NOCTURNE, RG_AP_NOTE_PRELUDE }) {
+        const char* resource = SohExtreme_GetSoulGuiIcon(id);
+        if (resource) gui->LoadGuiTexture(resource, resource, "", ImVec4(1, 1, 1, 1));
+    }
+
     for (const auto& [quest, entry] : songMapping) {
         gui->LoadGuiTexture(entry.name, gSongNoteTex, "", entry.color);
         ImVec4 fadedCol = entry.color;

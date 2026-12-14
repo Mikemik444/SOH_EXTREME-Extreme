@@ -46,11 +46,19 @@ def soul_for_grass_location(ap_id, mode, section_count):
         return section_item(index, section_count)
     raise ValueError(f"Invalid shuffle_grass_soul mode: {mode}")
 
-def active_soul_items(mode, section_count):
+def active_soul_items(mode, section_count, *, revision=1):
     validate_section_count(section_count)
     if mode == 0: return ()
     if mode == 1: return ("Grass Soul",)
-    if mode == 2: return tuple(region_item(i) for i in range(len(GRASS_AREAS)))
-    if mode == 3: return tuple(f"Grass Soul Section {i}" for i in range(1, (len(GRASS_RECEIPTS)+section_count-1)//section_count+1))
-    if mode == 4: return ("Grass Soul",) + tuple(region_item(i) for i in range(len(GRASS_AREAS)))
+    # The native table also reserves indices for MQ-only placements with
+    # no AP identity. Preserve original indices and legacy slot membership.
+    if mode in (2, 4):
+        areas = {area for _, area in GRASS_BY_AP_ID.values()}
+        regional = tuple(region_item(i) for i in range(len(GRASS_AREAS))
+                         if not revision or i in areas)
+        return (("Grass Soul",) if mode == 4 else ()) + regional
+    if mode == 3:
+        indices = (sorted(i for i, _ in GRASS_BY_AP_ID.values()) if revision
+                   else range(len(GRASS_RECEIPTS)))
+        return tuple(dict.fromkeys(section_item(i, section_count) for i in indices))
     raise ValueError(mode)

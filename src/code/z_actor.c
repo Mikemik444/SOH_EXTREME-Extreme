@@ -2606,7 +2606,7 @@ void Actor_InitContext(PlayState* play, ActorContext* actorCtx, ActorEntry* acto
     Matrix_MtxFCopy(&play->viewProjectionMtxF, &gMtxFClear);
 
     actorCtx->flags.chest = savedSceneFlags->chest;
-    actorCtx->flags.swch = savedSceneFlags->swch;
+    actorCtx->flags.swch = Archipelago_FilterSavedSwitches(play->sceneNum, savedSceneFlags->swch);
     actorCtx->flags.clear = savedSceneFlags->clear;
     actorCtx->flags.collect = savedSceneFlags->collect;
 
@@ -2615,6 +2615,7 @@ void Actor_InitContext(PlayState* play, ActorContext* actorCtx, ActorEntry* acto
     actorCtx->absoluteSpace = NULL;
 
     Actor_SpawnEntry(actorCtx, actorEntry, play);
+    Archipelago_ApplySceneInteractionEffects();
     Attention_Init(&actorCtx->targetCtx, actorCtx->actorLists[ACTORCAT_PLAYER].head, play);
     func_8002FA60(play);
 }
@@ -5269,6 +5270,8 @@ void Flags_UnsetEventInf(s32 flag) {
  * Tests if "randomizerInf" flag is set.
  */
 s32 Flags_GetRandomizerInf(RandomizerInf flag) {
+    const s32 split = Archipelago_AgeFlagObtained(flag);
+    if (split >= 0) return split;
     // Randomizer flags are currently accessible from any quest (boss rush as an example)
     /*
     if (!IS_RANDO) {
@@ -5294,6 +5297,13 @@ void Flags_SetRandomizerInf(RandomizerInf flag) {
     }
     */
 
+    // Shared save bits cannot represent two independent AP pickups. Keep
+    // the original collection hook and let the per-age AP outbox own them.
+    const s32 split = Archipelago_AgeFlagObtained(flag);
+    if (split >= 0) {
+        if (!split) GameInteractor_ExecuteOnFlagSet(FLAG_RANDOMIZER_INF, flag);
+        return;
+    }
     s32 previouslyOff = !Flags_GetRandomizerInf(flag);
     if (previouslyOff) {
         gSaveContext.ship.randomizerInf[flag >> 4] |= (1 << (flag & 0xF));

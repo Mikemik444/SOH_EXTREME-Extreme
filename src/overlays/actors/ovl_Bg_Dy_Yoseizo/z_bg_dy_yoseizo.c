@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_dy_yoseizo.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_dy_obj/object_dy_obj.h"
 #include "vt.h"
 #include "overlays/actors/ovl_Demo_Effect/z_demo_effect.h"
@@ -566,7 +567,7 @@ void BgDyYoseizo_Vanish(BgDyYoseizo* this, PlayState* play) {
                 findOcarinaSpot = findOcarinaSpot->next;
                 continue;
             }
-            Actor_Kill(findOcarinaSpot);
+            if (!Archipelago_HasPendingSongCheck(findOcarinaSpot)) Actor_Kill(findOcarinaSpot);
             break;
         }
 

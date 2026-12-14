@@ -5,6 +5,7 @@
  */
 
 #include "z_obj_oshihiki.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "overlays/actors/ovl_Obj_Switch/z_obj_switch.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -494,6 +495,20 @@ void ObjOshihiki_SetupOnActor(ObjOshihiki* this, PlayState* play) {
     this->dyna.actor.gravity = -1.0f;
 }
 
+// A received flag can spawn the matching block directly over its pressure
+// plate. Count standing on that block only while it is pressing the plate.
+// Neither loading the room nor receiving an item is player contact.
+static void ObjOshihiki_ReportCoveredPlate(ObjOshihiki* this, DynaPolyActor* floor, PlayState* play) {
+    if (floor->actor.id != ACTOR_OBJ_SWITCH || (floor->actor.params & 0x77) != 0x20 ||
+        ((floor->actor.params >> 8) & 0x3F) != ((this->dyna.actor.params >> 8) & 0xFF) ||
+        !DynaPolyActor_IsPlayerOnTop(&this->dyna) || Player_InCsMode(play)) {
+        return;
+    }
+    if (Archipelago_HasSwitchEffect(&floor->actor)) {
+        Archipelago_OnSwitchInteraction(&floor->actor, true);
+    }
+}
+
 void ObjOshihiki_OnActor(ObjOshihiki* this, PlayState* play) {
     s32 bgId;
     Player* player = GET_PLAYER(play);
@@ -511,6 +526,7 @@ void ObjOshihiki_OnActor(ObjOshihiki* this, PlayState* play) {
             if (dynaPolyActor != NULL) {
                 DynaPolyActor_SetActorOnTop(dynaPolyActor);
                 DynaPolyActor_SetSwitchPressed(dynaPolyActor);
+                ObjOshihiki_ReportCoveredPlate(this, dynaPolyActor, play);
 
                 if ((this->timer <= 0) && (fabsf(this->dyna.unk_150) > 0.001f)) {
                     if (ObjOshihiki_StrongEnough(this) && ObjOshihiki_NoSwitchPress(this, dynaPolyActor, play) &&
@@ -540,6 +556,7 @@ void ObjOshihiki_OnActor(ObjOshihiki* this, PlayState* play) {
             if ((dynaPolyActor != NULL) && (dynaPolyActor->transformFlags & 1)) {
                 DynaPolyActor_SetActorOnTop(dynaPolyActor);
                 DynaPolyActor_SetSwitchPressed(dynaPolyActor);
+                ObjOshihiki_ReportCoveredPlate(this, dynaPolyActor, play);
                 this->dyna.actor.world.pos.y = this->dyna.actor.floorHeight;
             } else {
                 ObjOshihiki_SetupFall(this, play);

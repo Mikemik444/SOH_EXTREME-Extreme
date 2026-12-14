@@ -92,9 +92,8 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.FOREST_TEMPLE_NW_OUTDOORS_LOWER, lambda bundle: (
             can_use(Items.SONG_OF_TIME, bundle) | is_child(bundle))),
         (Regions.FOREST_TEMPLE_NE_OUTDOORS_LOWER, lambda bundle: (
-            (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.FAIRY_SLINGSHOT, bundle)) &
-            (Has("Unlocked Switch: Forest Temple Room 2 (Flag 37)")
-             if world.options.switch_flag_item.value else True_()))),
+            SwitchHas("Unlocked Switch: Forest Temple Room 2 (Flag 37)") if world.options.switch_flag_item.value
+            else (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.FAIRY_SLINGSHOT, bundle)))),
         (Regions.FOREST_TEMPLE_WEST_CORRIDOR, lambda bundle: (
             small_keys(Items.FOREST_TEMPLE_SMALL_KEY, 1, bundle))),
         (Regions.FOREST_TEMPLE_EAST_CORRIDOR, lambda bundle: False_()),
@@ -152,7 +151,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.FOREST_TEMPLE_WELL, lambda bundle:
             ((has_item(Items.GOLDEN_SCALE, bundle) |
               can_use(Items.IRON_BOOTS, bundle)) |
-             has_item(LocalEvents.DRAINED_WELL, bundle))),
+             has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle))),
         (Regions.FOREST_TEMPLE_BOSS_ENTRYWAY, lambda bundle: False_()),
         (Regions.FOREST_TEMPLE_NW_COURTYARD_HEARTS, lambda bundle: (can_use(Items.BOOMERANG, bundle) &
                                                                     can_do_trick(Tricks.FOREST_OUTDOORS_HEARTS_BOOMERANG, bundle)))
@@ -208,7 +207,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.FOREST_TEMPLE_WELL, lambda bundle:
             ((has_item(Items.GOLDEN_SCALE, bundle) |
               can_use(Items.IRON_BOOTS, bundle)) |
-             has_item(LocalEvents.DRAINED_WELL, bundle))),
+             has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle))),
         (Regions.FOREST_TEMPLE_FALLING_ROOM, lambda bundle: False_()),
         (Regions.FOREST_TEMPLE_NE_COURTYARD_SKULLTULA_ISLAND,
          lambda bundle: (can_use(Items.HOOKSHOT, bundle))),
@@ -220,7 +219,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.FOREST_TEMPLE_NE_OUTDOORS_UPPER, world, [
         (EventLocations.FOREST_TEMPLE_NE_OUTDOORS_UPPER_DRAIN_WELL,
-         LocalEvents.DRAINED_WELL, lambda bundle: True_()),
+         LocalEvents.DRAINED_WELL, lambda bundle:
+             SwitchHas('Unlocked Switch: Forest Temple Room 7 (Flag 38)') if world.options.switch_flag_item.value else True_()),
         (EventLocations.FOREST_TEMPLE_NE_OUTDOORS_UPPER_DEKU_BABA_STICKS,
          Events.CAN_FARM_STICKS, lambda bundle: can_get_deku_baba_sticks(bundle)),
         (EventLocations.FOREST_TEMPLE_NE_OUTDOORS_UPPER_DEKU_BABA_NUTS,
@@ -271,24 +271,24 @@ def set_region_rules(world: "SohWorld") -> None:
         (Locations.FOREST_TEMPLE_WELL_CHEST, lambda bundle:
             ((can_open_underwater_chest(bundle) &
               water_timer_at_least(bundle, 8)) |
-             has_item(LocalEvents.DRAINED_WELL, bundle))),
+             has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle))),
         (Locations.FOREST_TEMPLE_WELL_WEST_HEART, lambda bundle:
             ((can_use(Items.IRON_BOOTS, bundle) &
               water_timer_at_least(bundle, 8)) |
-             has_item(LocalEvents.DRAINED_WELL, bundle))),
+             has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle))),
         (Locations.FOREST_TEMPLE_WELL_EAST_HEART, lambda bundle:
             ((can_use(Items.IRON_BOOTS, bundle) &
               water_timer_at_least(bundle, 8)) |
-             has_item(LocalEvents.DRAINED_WELL, bundle)))
+             has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle)))
     ])
     # Connections
     connect_regions(Regions.FOREST_TEMPLE_WELL, world, [
         (Regions.FOREST_TEMPLE_NW_OUTDOORS_LOWER, lambda bundle:
             has_item(Items.BRONZE_SCALE, bundle) |
-            has_item(LocalEvents.DRAINED_WELL, bundle)),
+            has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle)),
         (Regions.FOREST_TEMPLE_NE_OUTDOORS_LOWER, lambda bundle:
             has_item(Items.BRONZE_SCALE, bundle) |
-            has_item(LocalEvents.DRAINED_WELL, bundle))
+            has_scene_switch(LocalEvents.DRAINED_WELL, 3, 38, bundle))
     ])
 
     # Forest Temple Below Boss Key Chest
@@ -322,7 +322,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.FOREST_TEMPLE_BLOCK_PUSH_ROOM, world, [
         (Locations.FOREST_TEMPLE_EYE_SWITCH_CHEST, lambda bundle: (has_item(Items.GORONS_BRACELET, bundle) &
-                                                                   (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.FAIRY_SLINGSHOT, bundle))))
+                                                                   (SwitchHas("Unlocked Switch: Forest Temple Room 11 (Flag 15)") if world.options.switch_flag_item.value
+                                                                    else (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.FAIRY_SLINGSHOT, bundle)))))
     ])
     # Connections
     connect_regions(Regions.FOREST_TEMPLE_BLOCK_PUSH_ROOM, world, [
@@ -335,8 +336,8 @@ def set_region_rules(world: "SohWorld") -> None:
                                                                     has_item(Items.GORONS_BRACELET, bundle) &
                                                                     small_keys(Items.FOREST_TEMPLE_SMALL_KEY, 2, bundle))),
         (Regions.FOREST_TEMPLE_NW_CORRIDOR_STRAIGHTENED, lambda bundle: ((Has("Climb") if bundle[1].options.shuffle_climb.value else True_()) & is_adult(bundle) &
-                                                                         (can_use(Items.FAIRY_BOW, bundle) |
-                                                                          can_use(Items.FAIRY_SLINGSHOT, bundle)) &
+                                                                         (SwitchHas('Unlocked Switch: Forest Temple Room 11 (Flag 32)') if world.options.switch_flag_item.value
+                                                                          else can_hit_eye_targets(bundle)) &
                                                                          has_item(Items.GORONS_BRACELET, bundle) &
                                                                          small_keys(Items.FOREST_TEMPLE_SMALL_KEY, 2, bundle)))
     ])
@@ -456,7 +457,8 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.FOREST_TEMPLE_NE_CORRIDOR_STRAIGHTENED,
          lambda bundle: small_keys(Items.FOREST_TEMPLE_SMALL_KEY, 5, bundle)),
         (Regions.FOREST_TEMPLE_NE_CORRIDOR_TWISTED, lambda bundle: (small_keys(Items.FOREST_TEMPLE_SMALL_KEY, 5, bundle) &
-                                                                    (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.DINS_FIRE, bundle))))
+                                                                    (SwitchHas('Unlocked Switch: Forest Temple Room 14 (Flag 33)') if world.options.switch_flag_item.value
+                                                                     else (can_use(Items.FAIRY_BOW, bundle) | can_use(Items.DINS_FIRE, bundle)))))
     ])
 
     # Forest Temple Falling Room

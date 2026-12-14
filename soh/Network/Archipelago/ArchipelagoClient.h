@@ -38,6 +38,8 @@ class ArchipelagoClient {
 
     bool IsEnabled() const { return enabled.load(); }
     bool IsAuthenticated() const;
+    bool IsDeathLinkEnabled() const;
+    void RefreshDeathLink();
     bool IsConnectionRefused() const;
     std::string GetStatusText() const;
     // Game-thread menu query: reports this save's installed map and fixed spawns.
@@ -45,6 +47,7 @@ class ArchipelagoClient {
 
     void SendLocation(int64_t locationId, bool notifyRemote = false);
     void ReportCheck(int32_t randomizerCheck);
+    void ReportBrokenSign(int32_t rc);
     void ReportNpcSpeech(int32_t randomizerCheck);
     bool ReportNpcSpeechLocation(int64_t speechLocation);
     bool HasSceneTransitionChecks() const;
@@ -58,6 +61,22 @@ class ArchipelagoClient {
     // Read-only, game-thread draw query; never reports or reserves a check.
     bool ShouldHighlightNpcSpeech(const struct Actor* actor) const;
     void LoadFallbackNpcSpeechHashes(const std::vector<uint64_t>& hashes);
+    // One row per AP item. A switch may be shared by several rooms, while
+    // different Great Fairy fountains may use the same scene and flag.
+    struct TrackerEffect {
+        int64_t id;
+        const char* label;
+        const char* area;
+        int flag;
+        int scene;
+    };
+    struct TrackerEffectCatalog {
+        std::vector<TrackerEffect> switches;
+        std::vector<TrackerEffect> songs;
+    };
+    static const TrackerEffectCatalog& GetTrackerEffectCatalog();
+    static int64_t TrackerSwitchId(int64_t base, bool child);
+    bool HasReceivedEffect(int64_t itemId) const;
     void LoadInteractionEffects(const std::vector<int64_t>& itemIds);
     std::vector<uint64_t> GetFallbackNpcSpeechHashes() const;
     void RegisterHooks();
@@ -172,6 +191,8 @@ class ArchipelagoClient {
     void ServiceFinderWorker();
     SohExtreme::TrackerWorker finderWorker;
     bool finderWorkerStarted = false;
+    bool finderWorkerNative = true;
+    void SyncFinderTags();
     uint32_t finderWorkerAttempts = 0;
     double finderWorkerNextPoll = 0.0;
     double finderWorkerRetryAt = 0.0;
@@ -282,6 +303,7 @@ class ArchipelagoClient {
     std::string rejectedSlotSettingsJson;
     bool shopPricesLoaded = false;
     bool kakarikoGateOpen = false;
+    bool slotDeathLinkEnabled = false;
     bool deathLinkEnabled = false;
     bool trapLinkEnabled = false;
     bool linkTagsSynchronized = false;

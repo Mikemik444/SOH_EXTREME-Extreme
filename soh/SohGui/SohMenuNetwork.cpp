@@ -50,6 +50,27 @@ void SohMenu::AddMenuNetwork() {
                             .DefaultValue("").Size(ImVec2(ImGui::GetFontSize() * 24, 0))
                             .LabelPosition(LabelPositions::None));
     });
+    AddWidget(path, "##APDeathLink", WIDGET_CUSTOM).CustomFunction([](WidgetInfo&) {
+        auto& ap = ArchipelagoClient::GetInstance();
+        const char* key = CVAR_REMOTE_ARCHIPELAGO("DeathLinkOverride");
+        bool enabled = ap.IsDeathLinkEnabled();
+        bool changed = ImGui::Checkbox("DeathLink##AP", &enabled);
+        if (changed) CVarSetInteger(key, enabled ? 1 : 0);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Share deaths with other DeathLink players. Changes apply immediately and persist across connections.");
+        }
+        ImGui::SameLine();
+        if (CVarGetInteger(key, -1) < 0) {
+            ImGui::TextDisabled("Using slot setting");
+        } else if (ImGui::SmallButton("Use slot setting##APDeathLink")) {
+            CVarClear(key);
+            changed = true;
+        }
+        if (changed) {
+            ap.RefreshDeathLink();
+            Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+        }
+    });
     AddWidget(path, "Connect##Archipelago", WIDGET_BUTTON)
         .PreFunc([](WidgetInfo& info) {
             auto& ap = ArchipelagoClient::GetInstance();

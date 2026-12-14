@@ -1,6 +1,6 @@
 {
   "revision": 1,
-  "catalog_sha256": "178d88818818a736f2a6abafb2cd32eb293135c598e8c6db73250d935f3f322a",
+  "catalog_sha256": "a7ab25dbc26c29ee939313db5a4a9794e179054dcae4a8d367830537d55403dd",
   "fingerprint_encoding": "SHA256 of json.dumps(value, sort_keys=True, separators=(comma,colon), ensure_ascii=True).encode(utf-8); catalog is sorted by integer id; row is the complete unmodified catalog dictionary.",
   "age_mask_bits": {
     "child": 1,
@@ -157,8 +157,8 @@
   "provenance": {
     "review": "Source review of all 719 catalog resolvers against native tables and current grotto/room-door metadata, 2026-10-18.",
     "source_hashes": {
-      "EntranceCatalog.json": "f5ba502aef5f06719b2bf39447f287743ae656ba0b884d698d8e5cc88c2d83ae",
-      "DungeonDoorCatalog.json": "f46af0cde245587d97b368a0d187fe4db22bd350c462a7122dd6682faeac53ad",
+      "EntranceCatalog.json": "9c40513fddd275541ba01feda7f021998e17279d24e32aa0e070f7d48654f423",
+      "DungeonDoorCatalog.json": "fc628232096feb42efbfa8d29f63ed221c5c5526407ace517a2dcd25f53ebbac",
       "entrance_table.h": "929f986069926453cd9d4bffdfa8e78f9031d7e2c3b8963f6855102dc05493aa",
       "scene_table.h": "94866d59455e8bfeba9f649b0589368a978975026a875588519756f8e3fa902c"
     },
@@ -12296,7 +12296,7 @@
     },
     {
       "id": 8357,
-      "catalog_row_sha256": "c082201056d6890b265102e26c752ae186cd97a39a72c25587ec0d02250996e2",
+      "catalog_row_sha256": "15453e3dce0b6ff0ba2d9683e9403855654df360918a3a82825c251381aea695",
       "door_metadata": {
         "scene": 1,
         "door": 18,

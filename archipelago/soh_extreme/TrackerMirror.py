@@ -14,7 +14,7 @@ PROTOCOL = "SOHExtremeFinder1"
 # Release metadata for diagnostics; never require equal releases for display.
 # Keep the wire format stable across release bumps; change its identifier only
 # when the data layout changes and provide an explicit compatible decoder.
-VERSION = "1.8.22"
+VERSION = "4.0.0"
 TAG = "SOHExtremeUT"
 MAX_ENTRIES = 20000
 MAX_BYTES = 2000000
@@ -223,7 +223,7 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
         for name, loc_id in getattr(world, 'location_name_to_id', {}).items():
             if type(loc_id) is int and loc_id in missing and loc_id not in by_name:
                 by_name[loc_id] = str(name)
-        child_chests = {base.address for base, _ in getattr(world, '_age_chest_records', ())}
+        child_slots = getattr(world, "_age_child_slots", ())
 
         def make_rule_state(source):
             if source is None:
@@ -289,7 +289,7 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
                 region = 'Unverified region'
                 state = 3
             # The base ID is the Child variant when this seed splits a chest.
-            if check_id in child_chests and not str(label).endswith(' [Child]'):
+            if check_id in child_slots and not str(label).endswith(' [Child]'):
                 label += ' [Child]'
             rows.append({'id': check_id, 'state': state,
                          'name': str(label), 'region': region})

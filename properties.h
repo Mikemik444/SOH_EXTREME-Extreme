@@ -1,9 +1,10 @@
+#include "soh/SohExtremeVersion.h"
 
-#define VER_FILEVERSION          9, 2, 3, 0
-#define VER_FILEVERSION_STR      "9.2.3\0"
+#define VER_FILEVERSION          SOH_EXTREME_VERSION_RESOURCE
+#define VER_FILEVERSION_STR      SOH_EXTREME_VERSION
 
-#define VER_PRODUCTVERSION       9, 2, 3, 0
-#define VER_PRODUCTVERSION_str   "9.2.3\0"
+#define VER_PRODUCTVERSION       SOH_EXTREME_VERSION_RESOURCE
+#define VER_PRODUCTVERSION_str   SOH_EXTREME_VERSION
 
 #define VER_COMPANYNAME_STR      "\0"
 #define VER_PRODUCTNAME_STR      "Ship of Harkinian\0"

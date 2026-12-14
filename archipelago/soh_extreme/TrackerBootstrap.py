@@ -24,6 +24,7 @@ GAME = "SOH-EXTREME"
 # were generated. They are historical behavior, NOT values read from a local
 # YAML or modern template. Never infer values for other missing logic settings.
 LEGACY_OPTION_VALUES = {
+    "breakable_sign_checks": 0,
     "song_note_songs": ["all"],
     "shuffle_cross_age_equipment": 0,  # Introduced opt-in; old seeds had neither unlock.
 }
@@ -123,40 +124,56 @@ def _resolved_arguments(world_type, slot_data, slot_name, seed_name):
 
 
 
-def _restore_missing_freestanding_hearts(tracker_state, world, active, checked, ignored=()):
-    """Reconcile stock freestanding PoHs with the exact live AP access rules.
+def _restore_unlisted_reachable_checks(tracker_state, world, active, checked, ignored=()):
+    """Reconcile any omitted check against UT's *actual* location access rule.
 
-    Some UT versions omit stock freestanding locations from the normal
-    in-logic enumeration, even though SohLocation.can_reach() is true. Never
-    infer accessibility from the displayed area: verify the location itself
-    on a fresh copy of UT's current inventory/age graph. Server's location
-    manifest, completed checks, exclusions and manually ignored checks remain
-    authoritative. This does not create AP checks or change seed logic.
+    Universal Tracker sometimes leaves reachable custom locations out of its
+    display lists.  This is not limited to freestanding heart pieces: scene
+    objects, chest-age variants and scripted checks can also be omitted.
+
+    No check is granted or marked complete here.  Only an active, unchecked,
+    non-excluded, non-ignored location whose own rule evaluates True on a
+    refreshed COPY of UT's current state may be added to the in-logic list.
+    Re-evaluating from the server-reconstructed world avoids inventing any
+    alternative access logic or treating all checks in a reached area as free.
     """
     if (getattr(tracker_state, "state", None) is None
             or not active or not hasattr(tracker_state, "in_logic_locations")):
         return tracker_state
 
-    from ._vendor_oot_soh.Locations import LocTag, location_data_table
     from BaseClasses import LocationProgressType
 
-    names = set(tracker_state.in_logic_locations or ())
-    glitch_names = set(getattr(tracker_state, "glitched_locations", ()) or ())
+    normal = set(tracker_state.in_logic_locations or ())
+    glitched = set(getattr(tracker_state, "glitched_locations", ()) or ())
     ignored = set(ignored or ())
+    logger = logging.getLogger("SOH_EXTREME")
     candidates = []
-    for name, data in location_data_table.items():
-        if data.loc_id is None or data.loc_id not in active or data.loc_id in checked:
+    seen_ids = set()
+    try:
+        locations = world.get_locations()
+    except Exception:
+        logger.exception("Cannot enumerate connected SOH-EXTREME locations for tracker reconciliation")
+        return tracker_state
+
+    for location in locations:
+        check_id = getattr(location, "address", None)
+        if type(check_id) is not int or check_id not in active or check_id in checked or check_id in seen_ids:
             continue
-        if data.tags is None or (data.tags & (LocTag.Freestanding_Item | LocTag.Piece_Of_Heart)) != (LocTag.Freestanding_Item | LocTag.Piece_Of_Heart):
+        seen_ids.add(check_id)
+        if getattr(location, "player", world.player) != world.player:
             continue
-        name = str(name)
-        if name in names or name in glitch_names or name in ignored or data.loc_id in ignored:
+        name = str(location.name)
+        if (name in normal or name in glitched or name in ignored or check_id in ignored
+                or getattr(location, "progress_type", None) == LocationProgressType.EXCLUDED):
             continue
-        candidates.append((name, data.loc_id))
+        candidates.append((name, location))
+
     if not candidates:
         return tracker_state
 
-    # Do not change the shared UT state, its cached age graphs or its inventory.
+    # The same invalidation is already used for UT's missing PoHs.  Every
+    # additional location is tested on this one independent inventory copy.
+    # Never modify the live UT state, its active age, or cached region graph.
     probe = tracker_state.state.copy()
     player = world.player
     if hasattr(probe, "_soh_extreme_invalidate"):
@@ -169,45 +186,27 @@ def _restore_missing_freestanding_hearts(tracker_state, world, active, checked, 
         probe.stale[player] = True
 
     additions = []
-    for name, _ in candidates:
+    evaluation_errors = 0
+    for name, location in candidates:
         try:
-            loc = world.get_location(name)
-        except KeyError:
-            continue
-        if loc.progress_type == LocationProgressType.EXCLUDED:
-            continue
-        if loc.can_reach(probe):
-            additions.append(name)
-        elif name in ("ZR Near Open Grotto Freestanding PoH", "ZR Near Domain Freestanding PoH"):
-            # A blocked ZR heart with the stated inventory is a *region*
-            # problem, not an invitation to remove its Cucco or Climb rule.
-            # This one-line diagnostic identifies where the live tracker fails
-            # without changing the actual seed's progression requirements.
-            try:
-                has = lambda item, count=1: probe.has(item, player, count)
-                if (has("Climb") and has("Grab / Power Bracelet")
-                        and (has("Animal Soul") or has("Cucco Soul"))
-                        and has("Progressive Scale", 2)):
-                    regions = ("Lost Woods", "ZR From Shortcut", "Zora River")
-                    reached = {region: world.get_region(region).can_reach(probe)
-                               for region in regions}
-                    logging.getLogger("SOH_EXTREME").warning(
-                        "ZR freestanding PoH route diagnostic for %s: %s; Swim=%s",
-                        name, reached, has("Swim"))
-            except (AttributeError, KeyError):
-                pass
-
+            if location.can_reach(probe):
+                additions.append(name)
+        except Exception:
+            # A rule which cannot be evaluated is UNKNOWN, never reachable.
+            evaluation_errors += 1
+            if evaluation_errors <= 3:
+                logger.exception("Cannot verify SOH-EXTREME tracker check %r", name)
+    if evaluation_errors > 3:
+        logger.warning("Tracker reconciliation had %d location rule errors (first three logged)", evaluation_errors)
     if not additions:
         return tracker_state
-    additions.sort()
-    logging.getLogger("SOH_EXTREME").info(
-        "Universal Tracker restored %d reachable freestanding PoH check(s) omitted from its list: %s",
-        len(additions), ", ".join(additions))
 
-    # UT versions may represent their tracker result as a mutable list-backed
-    # dataclass, a frozen namedtuple, or a plain object. Preserve the shape.
+    additions.sort()
+    logger.info("Universal Tracker reconciled %d active reachable location(s) absent from its own lists (out of %d candidates)",
+                len(additions), len(candidates))
     current = tracker_state.in_logic_locations
     if isinstance(current, list):
+        # Mutate only the returned display list, not the underlying inventory.
         current.extend(additions)
     elif hasattr(tracker_state, "_replace"):
         tracker_state = tracker_state._replace(in_logic_locations=list(current) + additions)
@@ -215,9 +214,14 @@ def _restore_missing_freestanding_hearts(tracker_state, world, active, checked, 
         try:
             tracker_state.in_logic_locations = list(current) + additions
         except (AttributeError, TypeError):
-            logging.getLogger("SOH_EXTREME").warning(
-                "UT returned immutable in-logic results; unable to add reachable freestanding PoHs")
+            logger.warning("UT returned immutable location results; cannot expose %d proven checks", len(additions))
     return tracker_state
+
+
+def _restore_missing_freestanding_hearts(tracker_state, world, active, checked, ignored=()):
+    """Compatibility alias: now verifies all omitted active locations."""
+    return _restore_unlisted_reachable_checks(tracker_state, world, active, checked, ignored)
+
 
 def install_slot_data_core(context):
     """Install a context-local UT Core adapter and preserve its callbacks.
@@ -357,7 +361,20 @@ def install_slot_data_core(context):
                     world_type, slot_data, self.slot_name, getattr(context, "seed_name", None))
                 self.re_gen_passthrough = {GAME: snapshot}
                 self.player_id = 1
-                multiworld = self.TMain(args, seed)
+                if getattr(context, "_managed_nonce", None):
+                    # This private worker builds a single large, long-lived
+                    # graph synchronously. Avoid repeatedly scanning partially
+                    # built rules. Leave standalone UT and generation alone.
+                    import gc
+                    thresholds = gc.get_threshold()
+                    try:
+                        if thresholds[0]:
+                            gc.set_threshold(max(50000, thresholds[0]), *thresholds[1:])
+                        multiworld = self.TMain(args, seed)
+                    finally:
+                        gc.set_threshold(*thresholds)
+                else:
+                    multiworld = self.TMain(args, seed)
 
                 actual = {location.address for location in multiworld.get_locations(1)
                           if isinstance(location.address, int)}

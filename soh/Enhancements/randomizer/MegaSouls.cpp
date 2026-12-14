@@ -4,6 +4,7 @@
 #include "soh/Enhancements/randomizer/location.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/ShipInit.hpp"
+#include "soh/cvar_prefixes.h"
 #include "soh/SaveManager.h"
 #include "soh/ObjectExtension/ActorListIndex.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
@@ -93,6 +94,13 @@ static bool MegaHasAreaSoul(int mode, RandomizerInf global, RandomizerInf firstR
         // to a distinct overworld region. Never deadlock an unmapped actor.
         return true;
     }
+    // An incidental story actor in an area without a shuffled NPC receipt
+    // must never wait for an item that the slot cannot supply.
+    if (firstRegional == RAND_INF_NPC_SOUL_REGION_0 && Archipelago_IsCurrentSaveFile()) {
+        const auto freeAreas = static_cast<uint32_t>(CVarGetInteger(CVAR_RANDOMIZER_SETTING("NpcSoulFreeAreas"), 0));
+        const auto index = static_cast<uint32_t>(area - RCAREA_KOKIRI_FOREST);
+        if (index < 32 && (freeAreas & (1u << index))) return true;
+    }
     return MegaHas(static_cast<RandomizerInf>(firstRegional +
                    (static_cast<int>(area) - static_cast<int>(RCAREA_KOKIRI_FOREST))));
 }
@@ -160,6 +168,16 @@ static bool MegaSoul_CanUseBoulderActor(const Actor* actor) {
 
 extern "C" bool MegaSoul_CanUseBoulderAtActor(const Actor* actor) {
     return MegaSoul_CanUseBoulderActor(actor);
+}
+
+// Match the normal boulder actor gate and the Spirit Temple sunlight route.
+// Existing slots and standalone saves retain their original small-rock check.
+extern "C" bool MegaSoul_CanUseSpiritCeiling(const Actor* actor) {
+    if (Archipelago_IsCurrentSaveFile() &&
+        CVarGetInteger(CVAR_RANDOMIZER_SETTING("RegionalSoulCatalogRevision"), 0) >= 1) {
+        return MegaSoul_CanUseBoulderActor(actor);
+    }
+    return MegaSoul_CanUseRock();
 }
 
 extern "C" bool MegaSoul_CanUseRedBoulder(void) {

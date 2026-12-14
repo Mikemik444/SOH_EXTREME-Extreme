@@ -500,7 +500,10 @@ def create_item_pool(world: "SohWorld") -> None:
 
     # If you start with enough hearts to do everything and tricks aren't enabled make the rest of them useful
     if not (world.options.enable_all_tricks or str(Tricks.FEWER_TUNIC_REQUIREMENTS) in world.options.tricks_in_logic.value):
-        min_hearts_needed: int = 3
+        # Without child tunics the upper crater crossing is the normal
+        # way to plant the bean for the volcano Heart Piece. Keep its
+        # health upgrades in progression, including all four pieces per heart.
+        min_hearts_needed = 3 if world.options.shuffle_cross_age_equipment else min(12, max_hearts)
         if world.multiworld.state._soh_extreme_heart_count[world.player] >= min_hearts_needed:
             items_to_create[Items.PIECE_OF_HEART] -= create_special_progression_item(world, Items.PIECE_OF_HEART, ItemClassification.useful, items_to_create[Items.PIECE_OF_HEART])
             items_to_create[Items.PIECE_OF_HEART_WINNER] -= create_special_progression_item(world, Items.PIECE_OF_HEART_WINNER, ItemClassification.useful, items_to_create[Items.PIECE_OF_HEART_WINNER])

@@ -19,7 +19,7 @@ if [[ "$platform" == linux ]]; then
     command -v apt-get >/dev/null || die "Automatic Linux install currently supports Ubuntu/Debian (APT)."
     command -v dpkg-query >/dev/null || die "dpkg-query unavailable."
     packages=(
-        build-essential cmake ninja-build git pkg-config python3 python3-venv
+        build-essential cmake ninja-build git curl pkg-config python3 python3-venv
         libsdl2-dev libsdl2-net-dev libgl1-mesa-dev libglu1-mesa-dev libglew-dev
         libpulse-dev libasound2-dev zlib1g-dev libbz2-dev libzip-dev
         nlohmann-json3-dev libtinyxml2-dev libspdlog-dev
@@ -119,20 +119,33 @@ find_package(GLEW REQUIRED)
 message(STATUS "SOH native dependency preflight passed")
 CMAKE
 say "Verifying CMake can discover required development libraries..."
-cmake -S "$probe_src" -B "$probe_src/build" -G Ninja \
+cmake -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$root/tools/cmake/unix-audio-modules.cmake" -S "$probe_src" -B "$probe_src/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   || die "CMake dependency probe failed; see the missing package immediately above."
 say "Using CMake $cmake_ver on $(uname -s) $(uname -m)"
 
 # Main build: separate caches for Windows, Linux and macOS.
 build_dir="$root/build-$platform"
+if [[ "$platform" == linux ]]; then
+    build_dir="${SOH_LINUX_BUILD_DIR:-$build_dir}"
+    if [[ -f "$build_dir/CMakeCache.txt" ]] &&
+       ! grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=$root" "$build_dir/CMakeCache.txt"; then
+        say "Leaving a different checkout's build cache alone."
+        build_dir="$root/build-linux-$(printf '%s' "$root" | sha256sum | cut -c1-12)"
+    fi
+    export SOH_LINUX_BUILD_DIR="$build_dir"
+fi
 dist="$root/artifacts/$platform"
 mkdir -p "$dist"
-cmake -S "$root" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$root/tools/cmake/unix-audio-modules.cmake" -S "$root" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build "$build_dir" --target GenerateSohOtr --parallel 4
 cmake --build "$build_dir" --target soh --parallel 4
 
+if [[ "$platform" == linux ]]; then
+    bash "$root/tools/package-linux.sh"
+    exit 0
+fi
 assets="$build_dir/soh/soh.o2r"
 [[ -s "$assets" ]] || die "Generated soh.o2r missing: $assets"
 exe=""

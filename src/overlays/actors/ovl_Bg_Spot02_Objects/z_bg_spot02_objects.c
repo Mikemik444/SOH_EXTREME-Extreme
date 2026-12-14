@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_spot02_objects.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_spot02_objects/object_spot02_objects.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 
@@ -193,6 +194,11 @@ void func_808ACB58(BgSpot02Objects* this, PlayState* play) {
 void BgSpot02Objects_Update(Actor* thisx, PlayState* play) {
     BgSpot02Objects* this = (BgSpot02Objects*)thisx;
 
+    if (play->sceneNum == SCENE_GRAVEYARD && (thisx->params == 2 || thisx->params == 3) &&
+        Flags_GetEventChkInf(EVENTCHKINF_DESTROYED_ROYAL_FAMILY_TOMB) && Archipelago_HasSongEffect(63)) {
+        Actor_Kill(thisx);
+        return;
+    }
     this->actionFunc(this, play);
 }
 

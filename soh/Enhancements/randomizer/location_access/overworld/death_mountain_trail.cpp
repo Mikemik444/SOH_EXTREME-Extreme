@@ -64,11 +64,12 @@ void RegionTable_Init_DeathMountainTrail() {
         ENTRANCE(RR_KAK_BEHIND_GATE,          true),
         ENTRANCE(RR_GORON_CITY,               true),
         ENTRANCE(RR_DEATH_MOUNTAIN_ROCKFALL,  AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL));}) || (logic->IsAdult && ((logic->BeanPlanted(LOGIC_PLANT_DEATH_MOUNTAIN_TRAIL_BEAN) && logic->HasItem(RG_GORONS_BRACELET)) || (logic->CanUse(RG_HOVER_BOOTS) && ctx->GetTrickOption(RT_DMT_CLIMB_HOVERS))))),
-        // The entrance's blocking boulder requires its Soul regardless of how
-        // Link removes it. HasItem(Bracelet) includes shuffled Grab + Strength.
+        // The entrance bombstone exists only on the child trail. The bracelet
+        // method uses the nearby Bomb Flower and includes shuffled Grab.
         ENTRANCE(RR_DODONGOS_CAVERN_ENTRYWAY,
-                 LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) &&
-                 (logic->HasExplosives() || logic->HasItem(RG_GORONS_BRACELET))),
+                 logic->IsAdult ||
+                 (LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) &&
+                  (logic->HasExplosives() || logic->HasItem(RG_GORONS_BRACELET)))),
         ENTRANCE(RR_DMT_STORMS_GROTTO,        logic->CanOpenStormsGrotto()),
     });
 

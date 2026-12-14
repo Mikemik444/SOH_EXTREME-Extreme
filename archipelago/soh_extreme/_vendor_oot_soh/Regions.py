@@ -95,15 +95,17 @@ class SohRegion(Region):
         # A SlotLock unlock changes our start-region edges without collecting
         # an item for SOH. Detect the cross-player rule change before serving
         # a cached result. Standard SOH/vanilla worlds are unaffected.
-        state._soh_extreme_refresh_external_unlocks(self.player)
+        if state._soh_extreme_has_slotlock:
+            state._soh_extreme_refresh_external_unlocks(self.player)
         if state._soh_extreme_stale[self.player]:
             stored_age = state._soh_extreme_age[self.player]
             state._soh_extreme_update_age_reachable_regions(self.player)
             state._soh_extreme_age[self.player] = stored_age
 
-        if state._soh_extreme_age[self.player] == Ages.CHILD:
+        age = state._soh_extreme_age[self.player]
+        if age == Ages.CHILD:
             return self in state._soh_extreme_child_reachable_regions[self.player]
-        elif state._soh_extreme_age[self.player] == Ages.ADULT:
+        elif age == Ages.ADULT:
             return self in state._soh_extreme_adult_reachable_regions[self.player]
         else:
             return self in state._soh_extreme_child_reachable_regions[self.player] or self in state._soh_extreme_adult_reachable_regions[self.player]
@@ -223,11 +225,11 @@ def create_regions_and_locations(world: "SohWorld") -> None:
         world.included_locations.update(fairies_song_location_table)
 
     # Grass (Overworld)
-    if world.options.shuffle_grass == "overworld" or world.options.shuffle_grass == "all":
+    if world.options.shuffle_grass == "overworld" or world.options.shuffle_grass.value in (3, 4):
         world.included_locations.update(grass_overworld_location_table)
 
     # Grass (Dungeon)
-    if world.options.shuffle_grass == "dungeon" or world.options.shuffle_grass == "all":
+    if world.options.shuffle_grass == "dungeon" or world.options.shuffle_grass.value in (3, 4):
         world.included_locations.update(grass_dungeon_location_table)
 
     # Fish (Pond)
@@ -272,6 +274,22 @@ def create_regions_and_locations(world: "SohWorld") -> None:
                    shadow_temple, spirit_temple, water_temple]
     for region in all_regions:
         region.set_region_rules(world)
+
+    # Complete location registration is a non-negotiable seed invariant. The
+    # tables above are the actual active stock location pool for this exact
+    # options preset.  add_locations pops an entry only after attaching its
+    # authored access rule to a concrete region.  Previously two no-logic
+    # Hyrule Castle trees could be silently left here and disappear from AP,
+    # while other locations could fail similarly under different options.
+    # Fail before item fill, not after producing a seed with missing checks.
+    if world.included_locations:
+        missing = sorted(str(name) for name in world.included_locations)
+        examples = ', '.join(missing[:16])
+        raise ValueError(
+            f'SOH-EXTREME has {len(missing)} active stock location(s) without '
+            f'a registered region and access rule: {examples}'
+            + (' ...' if len(missing) > 16 else '')
+        )
 
 
 # Create a dictionary mapping blue warp rewards to their vanilla items

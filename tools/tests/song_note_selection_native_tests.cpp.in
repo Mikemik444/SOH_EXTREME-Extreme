@@ -42,13 +42,21 @@ struct Row{std::string name;int have=0,required=0;};
 static std::vector<Row> rows;
 static std::vector<bool> glyphOwned;
 static int separators=0,totalHave=-1,totalRequired=-1,notifications=0;
+static void BeginSongProgressRow(int i,bool complete){
+    assert(i>=0&&i<12);
+}
+static void DrawNoteButton(const char* button,bool owned,int index,int count){
+    assert(index>=0&&index<count&&count<=8);
+    assert(button[0]=='A'||(button[0]=='C'&&std::strchr("<>^v",button[1])));
+    glyphOwned.push_back(owned);
+}
 namespace ImGui {
+static void EndGroup(){}
 static void SeparatorText(const char*){++separators;}
 static void Separator(){++separators;}
-static void SameLine(){}
 static void Text(const char*fmt,...){
     va_list args;va_start(args,fmt);
-    if(std::strcmp(fmt,"Progressive %s - %d/%d")==0){
+    if(std::strcmp(fmt,"%s  %d/%d")==0){
         Row row;row.name=va_arg(args,const char*);row.have=va_arg(args,int);row.required=va_arg(args,int);rows.push_back(row);
     }else if(std::strcmp(fmt,"Total Song Notes: %d / %d")==0){
         totalHave=va_arg(args,int);totalRequired=va_arg(args,int);
@@ -56,7 +64,6 @@ static void Text(const char*fmt,...){
     else{assert(false&&"unexpected song tracker text");}
     va_end(args);
 }
-static void TextDisabled(const char*fmt,...){assert(std::strcmp(fmt,"[%s]")==0);glyphOwned.push_back(false);}
 }
 namespace Notification {
 struct Info{std::string prefix,message,suffix;float remainingTime;};

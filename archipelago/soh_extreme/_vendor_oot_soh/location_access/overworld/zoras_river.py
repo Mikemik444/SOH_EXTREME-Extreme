@@ -67,11 +67,7 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Connections
     connect_regions(Regions.ZR_FRONT, world, [
-        # Large boulders need explosives and Rock/Boulder Soul. Grab only
-        # lifts small rocks. Deep diving is an alternate route around them.
-        (Regions.ZORA_RIVER, lambda bundle: is_adult(bundle)
-         | has_item(Items.SILVER_SCALE, bundle) | (can_break_rocks(bundle) & blast_or_smash(bundle))
-         | can_use(Items.HOVER_BOOTS, bundle)),
+        (Regions.ZORA_RIVER, lambda bundle: can_pass_zr_front_boulders(bundle)),
         (Regions.HYRULE_FIELD, lambda bundle: True_())
     ])
 
@@ -170,9 +166,12 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Connections
     connect_regions(Regions.ZORA_RIVER, world, [
-        (Regions.ZR_FRONT, lambda bundle: is_adult(bundle)
-         | has_item(Items.SILVER_SCALE, bundle) | (can_break_rocks(bundle) & blast_or_smash(bundle))
-         | can_use(Items.HOVER_BOOTS, bundle)),
+        # Downstream: after reaching the upper river from the Lost Woods
+        # underwater shortcut or Zora's Domain, Link can drop into the stream
+        # and follow it toward Hyrule Field. The FRONT -> RIVER direction
+        # below is the upstream entrance and retains its obstacle gate.
+        # In EXTREME, water contact requires Swim when that ability is shuffled.
+        (Regions.ZR_FRONT, lambda bundle: can_swim(bundle)),
         (Regions.ZR_OPEN_GROTTO, lambda bundle: can_reach_zr_raised_ledge(bundle)),
         (Regions.ZR_FAIRY_GROTTO, lambda bundle:
          can_reach_zr_raised_ledge(bundle) & can_break_rocks(bundle)),
@@ -194,9 +193,13 @@ def set_region_rules(world: "SohWorld") -> None:
     # ZR From Shortcut
     # Connections
     connect_regions(Regions.ZR_FROM_SHORTCUT, world, [
-        (Regions.ZORA_RIVER, lambda bundle: (hearts_at_least(bundle, 0)) |
-         has_item(Items.BOTTLE_WITH_FAIRY, bundle) |
-         has_item(Items.BRONZE_SCALE, bundle)),
+        # This is the underwater Lost Woods -> Zora River shortcut. Hearts,
+        # a Fairy, or Bronze Scale cannot traverse the deep-water tunnel.
+        # Match the reverse connection and native RR_ZR_FROM_SHORTCUT access:
+        # Silver Scale or actually usable Iron Boots (including cross-age
+        # permission and the separate shuffled Swim requirement).
+        (Regions.ZORA_RIVER, lambda bundle: has_item(Items.SILVER_SCALE, bundle) |
+         can_use(Items.IRON_BOOTS, bundle)),
         (Regions.LOST_WOODS, lambda bundle: has_item(Items.SILVER_SCALE, bundle) |
          can_use(Items.IRON_BOOTS, bundle))
 

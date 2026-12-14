@@ -1,2 +1,2 @@
-SOH-EXTREME 3.3.0
-Archipelago world 3.3.0
+SOH-EXTREME 4.0.0
+Archipelago world 4.0.0

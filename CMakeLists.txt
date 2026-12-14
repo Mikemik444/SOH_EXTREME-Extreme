@@ -96,12 +96,17 @@ endif()
 ################################################################################
 # Common utils
 ################################################################################
-include(CMake/Utils.cmake)
+# Both source layouts exist. Use the same case for all helper includes.
+set(SOH_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Cmake")
+if(NOT EXISTS "${SOH_CMAKE_DIR}/Utils.cmake")
+    set(SOH_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
+endif()
+include("${SOH_CMAKE_DIR}/Utils.cmake")
 
 ################################################################################
 # Additional Global Settings(add specific info there)
 ################################################################################
-include(CMake/GlobalSettingsInclude.cmake OPTIONAL)
+include("${SOH_CMAKE_DIR}/GlobalSettingsInclude.cmake" OPTIONAL)
 
 ################################################################################
 # Use solution folders feature
@@ -125,16 +130,16 @@ if (NOT TARGET libultraship)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/libultraship ${CMAKE_BINARY_DIR}/libultraship SYSTEM)
 endif()
 target_compile_definitions(libultraship PUBLIC INCLUDE_MPQ_SUPPORT)
-include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeTlutSafety.cmake")
-include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeVertexSafety.cmake")
-include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeCrashStack.cmake")
+include("${SOH_CMAKE_DIR}/SohExtremeTlutSafety.cmake")
+include("${SOH_CMAKE_DIR}/SohExtremeVertexSafety.cmake")
+include("${SOH_CMAKE_DIR}/SohExtremeCrashStack.cmake")
 
 set(PROJECT_NAME soh)
 
 ################################################################################
 # Sources
 ################################################################################
-include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeBuildInfo.cmake")
+include("${SOH_CMAKE_DIR}/SohExtremeBuildInfo.cmake")
 configure_file( ${CMAKE_CURRENT_SOURCE_DIR}/src/boot/build.c.in ${CMAKE_CURRENT_SOURCE_DIR}/src/boot/build.c @ONLY)
 configure_file( ${CMAKE_CURRENT_SOURCE_DIR}/properties.h.in ${CMAKE_CURRENT_SOURCE_DIR}/properties.h @ONLY)
 
@@ -334,10 +339,10 @@ if(NOT CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch|CafeOS")
         GIT_SUBMODULES_RECURSE TRUE
     )
     FetchContent_MakeAvailable(apcpp)
-    include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeAPCppSafety.cmake")
-    include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeAPCppHints.cmake")
-    include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeAPCppModels.cmake")
-    include("${CMAKE_CURRENT_SOURCE_DIR}/Cmake/SohExtremeAPCppIdentity.cmake")
+    include("${SOH_CMAKE_DIR}/SohExtremeAPCppSafety.cmake")
+    include("${SOH_CMAKE_DIR}/SohExtremeAPCppHints.cmake")
+    include("${SOH_CMAKE_DIR}/SohExtremeAPCppModels.cmake")
+    include("${SOH_CMAKE_DIR}/SohExtremeAPCppIdentity.cmake")
     # APCpp currently declares C++17 globally; restore Ship's standard for targets declared below.
     set(CMAKE_CXX_STANDARD 20)
 endif()
@@ -883,6 +888,13 @@ else()
     target_link_libraries(${PROJECT_NAME} PRIVATE "${ADDITIONAL_LIBRARY_DEPENDENCIES}")
     if(TARGET APCpp)
         target_link_libraries(${PROJECT_NAME} PRIVATE APCpp)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # The post-build copy and the portable package put APCpp beside the game.
+            # Never embed a developer's absolute _deps directory in the executable.
+            set_target_properties(${PROJECT_NAME} PROPERTIES
+                BUILD_WITH_INSTALL_RPATH TRUE
+                INSTALL_RPATH "$ORIGIN")
+        endif()
         add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     $<TARGET_FILE:APCpp>

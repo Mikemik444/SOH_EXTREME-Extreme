@@ -1,7 +1,7 @@
-"""Age-specific reward state for physical En_Box chests, not duplicated models.
+"""Age-specific reward state for chests and repeatable interactions.
 
-Original AP location IDs remain Child slots for compatibility. Adult slots use
-an isolated +60M namespace. This module handles the final age-aware graph;
+Original AP location IDs remain Child slots for compatibility. Adult chests use
++60M, and adult interactions use their separate +70M namespace. This module handles the final age-aware graph;
  the game client separately reports the correct physical age on chest opening.
 """
 from __future__ import annotations
@@ -47,47 +47,105 @@ def eligible(world):
 
 
 def create_locations(world):
+    world._age_chest_records = _create_pairs(world, eligible(world), ADULT_CHECK_OFFSET)
+
+
+def create_interactions(world):
+    from . import AgeInteractions
+    world._age_interaction_records = _create_pairs(
+        world, AgeInteractions.eligible(world), AgeInteractions.ADULT_OFFSET)
+
+
+def pairs(world):
+    yield from getattr(world, "_age_chest_records", ())
+    yield from getattr(world, "_age_interaction_records", ())
+
+
+def _create_pairs(world, candidates, offset):
     records = []
     active_by_id = {location.address: location for location in
                     world.multiworld.get_locations(world.player)
                     if isinstance(location.address, int)}
-    for name, base_id in eligible(world):
+    for name, base_id in candidates:
         base = active_by_id.get(base_id)
         if base is None:
             # Stock options may omit a chest entirely (e.g., a special layout).
             # Never manufacture an adult-only location with no physical chest.
             continue
         adult = AgeDependentTransitionLocation(world.player, f"{name} [Adult]",
-                                             base_id + ADULT_CHECK_OFFSET,
+                                             base_id + offset,
                                              base.parent_region, Ages.ADULT)
         base.parent_region.locations.append(adult)
         records.append((base, adult))
-    world._age_chest_records = records
+    return records
 
 
 def install_rules(world):
     """Copy the fully composed original rule; never weaken any native gate."""
     from types import MethodType
-    for original, adult in getattr(world, '_age_chest_records', ()):
+    world._age_child_slots = frozenset(base.address for base, _ in pairs(world))
+    for original, adult in pairs(world):
         # Must run *after* all scene/door/soul/check overrides are installed.
+        # Entrance routing can move a chest after both ages were created.
+        # Both variants must use the same physical collection site. Copying
+        # only the local rule would bypass the route or hide a valid Adult slot.
+        if adult.parent_region is not original.parent_region:
+            adult.parent_region.locations.remove(adult)
+            adult.parent_region = original.parent_region
+            adult.parent_region.locations.append(adult)
+        if hasattr(original, '_er_display_region'):
+            adult._er_display_region = original._er_display_region
+        labels = getattr(world, '_er_labels', {})
+        if original.address in labels:
+            labels[adult.address] = labels[original.address] + " [Adult]"
         adult.access_rule = original.access_rule
-        if not getattr(original, '_extreme_chest_child_guard', False):
+        if not getattr(original, '_extreme_age_child_guard', False):
             unguarded = original.can_reach_as_age
             def as_child(self, state, age, previous=unguarded):
                 return age == Ages.CHILD and previous(state, age)
             original.can_reach_as_age = MethodType(as_child, original)
-            original._extreme_chest_child_guard = True
+            original._extreme_age_child_guard = True
 
 
 def finalize_ut_manifest(world):
     """Match the actual server active-location set after native rule overlays."""
     if not world.using_ut or 'extreme_active_locations' not in world.passthrough: return
     active = set(world.passthrough['extreme_active_locations'])
-    for original, adult in getattr(world, '_age_chest_records', ()):
+    for original, adult in pairs(world):
         for loc in (original, adult):
             if loc.address not in active and loc in loc.parent_region.locations:
                 loc.parent_region.locations.remove(loc)
 
+
+
+def route_vanilla_chests(world):
+    """Keep fixed rewards on the same actor, using a proven age for each one.
+
+    The stock world places vanilla dungeon items before the age split exists.
+    Move only those exact item objects. Never relocate plando or assume a key
+    that is still locked behind its own door. Each move may open the next room.
+    """
+    if world.using_ut or not getattr(world, '_age_chest_records', ()):
+        return
+    fixed = {id(item) for item in world.preplaced_items}
+    candidates = [(base, adult) for base, adult in world._age_chest_records
+                  if base.locked and id(base.item) in fixed and adult.item is None]
+    if not candidates:
+        return
+    state = world.multiworld.get_all_state(allow_partial_entrances=True)
+    while candidates:
+        moved = []
+        for base, adult in candidates:
+            if not base.can_reach(state) and adult.can_reach(state):
+                adult.place_locked_item(base.item)
+                base.item = None
+                base.locked = False
+                moved.append((base, adult))
+        if not moved:
+            break
+        candidates = [pair for pair in candidates if pair not in moved]
+        if candidates:
+            state.sweep_for_advancements()
 
 
 def retire_unreachable(world):
@@ -97,9 +155,10 @@ def retire_unreachable(world):
     ordinary restrictive fill still checks *all* surviving slots. Preserve
     progression when trimming itempool in the same way as scene transitions.
     """
-    if world.using_ut or not getattr(world, '_age_chest_records', ()): return 0
+    records = list(pairs(world))
+    if world.using_ut or not records: return 0
     state = world.multiworld.get_all_state(False, allow_partial_entrances=True)
-    locations = [loc for pair in world._age_chest_records for loc in pair]
+    locations = [loc for pair in records for loc in pair]
     starter = CollectionState(world.multiworld)
     starter.sweep_for_advancements()
     inaccessible = [loc for loc in locations
@@ -132,8 +191,8 @@ def retire_unreachable(world):
     if restricted_chests:
         import logging
         logging.getLogger('SOH_EXTREME').warning(
-            'Age-dependent chests: %d age slot(s) have a reachable parent '
-            'region but an unreachable chest-specific rule even with all '
+            'Age-dependent checks: %d age slot(s) have a reachable parent '
+            'region but an unreachable action rule even with all '
             'items; excluding only these age slots (not the other age). '
             'Sample: %s',
             len(restricted_chests),
@@ -143,11 +202,11 @@ def retire_unreachable(world):
     # This may reflect a real physical gate or a rule requiring another audit.
     if any(loc.item is not None for loc in inaccessible):
         names = ', '.join(loc.name for loc in inaccessible if loc.item is not None)
-        raise OptionError('Age-dependent chest plando uses an impossible age: '+names)
+        raise OptionError('Age-dependent plando uses an impossible age: '+names)
     replaceable = [item for item in world.multiworld.itempool if item.player == world.player
                    and not (item.classification & (ItemClassification.progression | ItemClassification.useful))]
     if len(replaceable) < len(inaccessible):
-        raise OptionError(f'Age-dependent chests need {len(inaccessible)} removable filler '
+        raise OptionError(f'Age-dependent checks need {len(inaccessible)} removable filler '
                           f'items, but only {len(replaceable)} exist.')
     replaceable.sort(key=lambda item: (item.name != 'Recovery Heart', item.name,
                                        item.code or 0))
@@ -157,8 +216,9 @@ def retire_unreachable(world):
     for loc in inaccessible:
         loc.parent_region.locations.remove(loc)
     removed = set(inaccessible)
-    world._age_chest_records = [pair for pair in world._age_chest_records if not all(
-        loc in removed for loc in pair)]
+    for attr in ("_age_chest_records", "_age_interaction_records"):
+        setattr(world, attr, [pair for pair in getattr(world, attr, ())
+                              if not all(loc in removed for loc in pair)])
     import logging
-    logging.getLogger('SOH_EXTREME').warning('Age-dependent chests: retired %d age-specific checks unreachable under current full-inventory logic: %s', len(inaccessible), ', '.join(f'{loc.address}:{loc.name}' for loc in inaccessible[:35]))
+    logging.getLogger('SOH_EXTREME').warning('Age-dependent checks: retired %d age-specific checks unreachable under current full-inventory logic: %s', len(inaccessible), ', '.join(f'{loc.address}:{loc.name}' for loc in inaccessible[:35]))
     return len(inaccessible)

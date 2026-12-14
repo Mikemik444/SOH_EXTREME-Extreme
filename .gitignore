@@ -10,6 +10,7 @@ x64/
 cmake-build-debug
 venv/
 artifacts/
+dist/
 
 # Project-specific ignores
 build/

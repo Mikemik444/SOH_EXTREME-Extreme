@@ -87,7 +87,7 @@
     { 9506012LL, "Song Effect: Kakariko Windmill - Drain the Well" },
     { 9506013LL, "Song Effect: Graveyard - Royal Family's Tomb" },
     { 9506014LL, "Song Effect: Zora's River - Open the Waterfall" },
-    { 9506015LL, "Song Effect: Desert Colossus Room 3" },
+    { 9506015LL, "Song Effect: Goron City Room 3" },
     { 9506016LL, "Song Effect: Temple of Time - Door of Time" },
     { 9506017LL, "Song Effect: Zora's Fountain Great Fairy Fountain" },
     { 9506018LL, "Song Effect: Hyrule Castle Great Fairy Fountain" },

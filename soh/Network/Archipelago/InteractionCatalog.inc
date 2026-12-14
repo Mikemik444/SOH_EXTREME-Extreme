@@ -90,7 +90,7 @@
     { 72, 6, 302, 3010, 2892, -150, 30, 9770012LL, 0LL, 9506012LL, 2, 2, 0, 0 }, // Song Spot: hakasitarelay Room 6 Actor 3
     { 83, 1, 302, 7167, 602, 181, 81, 9770013LL, 0LL, 9506013LL, 63, 6, 0, 0 }, // Song Spot: spot02 Room 1 Actor 8
     { 84, 1, 302, 2040, 4096, 921, -1400, 9770014LL, 0LL, 9506014LL, 56, 1, 0, 0 }, // Song Spot: spot03 Room 1 Actor 9
-    { 93, 3, 302, 7323, -71, -2, -333, 9770015LL, 0LL, 9506015LL, 27, 7, 0, 0 }, // Song Spot: spot18 Room 3 Actor 32
+    { 98, 3, 302, 7323, -71, -2, -333, 9770015LL, 0LL, 9506015LL, 27, 7, 0, 0 }, // Song Spot: spot18 Room 3 Actor 32
     { 67, 1, 302, 5119, -1, -40, 1384, 9770016LL, 0LL, 9506016LL, 63, 4, 0, 0 }, // Song Spot: tokinoma Room 1 Actor 4
     { SCENE_GREAT_FAIRYS_FOUNTAIN_SPELLS, 0, 302, 7352, -21, 10, -802, 9770017LL, 0LL, 9506017LL, 56, 7, 1, 0 }, // Song Spot: ZF Great Fairy Fountain
     { SCENE_GREAT_FAIRYS_FOUNTAIN_SPELLS, 0, 302, 7352, -21, 10, -802, 9770018LL, 0LL, 9506018LL, 56, 7, 2, 0 }, // Song Spot: HC Great Fairy Fountain

@@ -42,7 +42,7 @@ class DodongoBossHoleRegression(unittest.TestCase):
         self.assertEqual(rows[8340]['reverse'],8341)
         self.assertEqual(rows[8341]['reverse'],8340)
         native = NATIVE.read_text('utf8')
-        self.assertIn('ENTRANCE(RR_DODONGOS_CAVERN_UPPER_LIZALFOS, logic->CanHitEyeTargets()),',native)
+        self.assertIn('ENTRANCE(RR_DODONGOS_CAVERN_UPPER_LIZALFOS, (logic->CanHitEyeTargets()) && Archipelago_ShouldAllowSwitchFlag(1, 56)),',native)
 
     def test_eye_helper_parity_and_cross_age_support(self):
         native = (ROOT / 'soh/Enhancements/randomizer/logic.cpp').read_text('utf8')

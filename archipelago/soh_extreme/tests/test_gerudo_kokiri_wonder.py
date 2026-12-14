@@ -47,6 +47,10 @@ class EnumMap:
 
 class Helpers:
     @staticmethod
+    def extreme_requirement(bundle, setting, item):
+        return Has(item) if getattr(bundle[1].options, setting).value else And()
+
+    @staticmethod
     def is_adult(bundle):
         return Rule(lambda state: state['age'] == 'adult')
 

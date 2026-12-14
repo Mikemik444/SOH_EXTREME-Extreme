@@ -20,11 +20,9 @@ class LocalEvents(StrEnum):
 
 
 def water_emblem_song_and_effect(world, bundle, room: int):
-    """Each Water Temple emblem needs Lullaby and its own shuffled effect."""
-    return can_use(Items.ZELDAS_LULLABY, bundle) & (
-        Has(f"Song Effect: Water Temple Room {room}")
-        if world.options.song_check_locations.value else True_()
-    )
+    """The physical song check is independent of selecting an unlocked level."""
+    return (Has(f"Song Effect: Water Temple Room {room}") if world.options.song_check_locations.value
+            else can_use(Items.ZELDAS_LULLABY, bundle))
 
 
 def set_region_rules(world: "SohWorld") -> None:

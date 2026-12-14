@@ -4,11 +4,11 @@ Unlike Gossip Stone Fairy checks, these require only physical access and the
 actual stone conversation. The statue is an ACTORCAT_PROP and its native talk
 handler does not require shuffled NPC Speak, Song, or Stone of Agony.
 
-38 physically identifiable stones are enabled. The 4 Temple of Time Path
+40 physically identifiable stones are enabled. The 4 Temple of Time Path
 statues use the exact scene+params match from the native randomizer's
 special-case actor table, including daytime, nighttime and ruined exterior
-variants. Zora Fountain's ambiguous shared zero-params stones remain excluded
-until each physical actor is uniquely identifiable.
+variants. Zora's Fountain uses the native runtime hint parameters for
+both layouts, since its two static HintStone records use the same placeholder.
 """
 import json
 from importlib.resources import files
@@ -25,7 +25,8 @@ def active(world, check):
     if not world.options.gossip_stone_read_checks.value:
         return False
     if world.using_ut:
-        return check['id'] in world.passthrough.get('extreme_active_locations', ())
+        from .AgeInteractions import include_source
+        return include_source(world, check['id'])
     return True
 
 
@@ -88,7 +89,7 @@ def install_rules(world):
             # Reach it by climbing from Kokiri Forest OR arriving by a real
             # route into Lost Woods (including shuffled entrances/shortcuts).
             # Do not treat reaching the main Kokiri Forest region as sufficient.
-            rule = H.can_climb(b) | CanReachRegion(str(Regions.LOST_WOODS))
+            rule = H.can_reach_kf_upper_ledge(b)
         else:
             rule = True_()
         world.set_rule(location,rule)

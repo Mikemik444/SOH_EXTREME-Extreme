@@ -22,7 +22,7 @@ def make_context_class(base):
     # Importing the AP world does not import UT or its GUI. Failure to install
     # tracker.apworld cannot prevent ordinary seed generation or SoH gameplay.
     class SohExtremeTrackerContext(base):
-        tags = base.tags | {TAG}
+        tags = base.tags | {getattr(base, "finder_transport", TAG)}
 
         def __init__(self, *args, **kwargs):
             self._mirror_subscription = None
@@ -40,7 +40,10 @@ def make_context_class(base):
             self._mirror_live_time_flags = 0
             self._reset_mirror_ammo()
             super().__init__(*args, **kwargs)
-            install_slot_data_core(self)
+            if getattr(self, "direct_apworld", False):
+                self._mirror_producer = "native-" + self._mirror_producer
+            else:
+                install_slot_data_core(self)
             self._hint_bridge = HintBridge(self)
 
         def _reset_mirror_ammo(self):
@@ -151,6 +154,11 @@ def make_context_class(base):
                 if type(ammo_state) is not int or not 0 < ammo_state <= 0xffffffffffffffff:return
                 try:sources = validate_observed_sources(data.get('ammo_sources', []))
                 except ValueError:return
+            if getattr(self, "direct_apworld", False):
+                applied = data.get("applied_count")
+                if type(applied) is not int or not 0 <= applied <= 0xffffffffffffffff:
+                    return
+                self.applied_count = applied
             now=time.monotonic()
             if now-self._mirror_last_request_time < 0.1:return
             self._mirror_last_request_time=now
@@ -171,12 +179,16 @@ def make_context_class(base):
             self._mirror_live_ammo_state = ammo_state
             self._mirror_live_age = live_age
             self._mirror_ammo_sources = sources
-            # Re-evaluate using UT itself on a game request. This also handles
+            # Re-evaluate the selected mode on a game request. This also handles
             # snapshots requested before the first ReceivedItems update.
             self.updateTracker()
 
         def updateTracker(self):
             world=self.tracker_core.get_current_world()
+            if getattr(self, "direct_apworld", False) and getattr(self, "watcher_task", None):
+                # Wait for the private graph. The latest request is replayed
+                # on completion with the current receipts and live equipment.
+                return None
             if world is None and getattr(self.tracker_core, "_soh_slot_data_bootstrap", False):
                 # GUI refreshes and requests may arrive before Connected. Keep
                 # the waiting/slot-error page instead of UT's generic YAML
@@ -207,6 +219,8 @@ def make_context_class(base):
                     'SOH-EXTREME reachability evaluation failed; publishing unverified locations')
                 if self._mirror_subscription:
                     self._publish_unverified()
+                if getattr(self, "direct_apworld", False):
+                    return None
                 if self._mirror_last_state is not None:
                     return self._mirror_last_state
                 # The upstream TrackerCore defines the same empty-state tuple
@@ -257,7 +271,8 @@ def make_context_class(base):
             try:
                 active=set(self.server_locations)
                 checked=set(self.checked_locations) & active
-                rows=snapshot_rows(self.tracker_core,result,world,active,checked)
+                rows = (result.rows if getattr(self, "direct_apworld", False)
+                        else snapshot_rows(self.tracker_core, result, world, active, checked))
                 nonce,request=self._mirror_subscription
                 self._mirror_revision+=1
                 received=len(self.tracker_items_received)

@@ -110,13 +110,14 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.FIRE_TEMPLE_LOOP_HAMMER_SWITCH, world, [
         (EventLocations.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_ROOM_SWITCH,
-         LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, lambda bundle: can_use(Items.MEGATON_HAMMER, bundle))
+         LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, lambda bundle:
+             SwitchHas('Unlocked Switch: Fire Temple Room 17 (Flag 09)') if world.options.switch_flag_item.value
+             else can_use(Items.MEGATON_HAMMER, bundle))
     ])
     # Connections
     connect_regions(Regions.FIRE_TEMPLE_LOOP_HAMMER_SWITCH, world, [
         (Regions.FIRE_TEMPLE_LOOP_FLARE_DANCER, lambda bundle: True_()),
-        (Regions.FIRE_TEMPLE_LOOP_GORON_ROOM, lambda bundle: has_item(
-            LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, bundle))
+        (Regions.FIRE_TEMPLE_LOOP_GORON_ROOM, lambda bundle: has_scene_switch(LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, 4, 9, bundle))
     ])
 
     # Fire Temple Loop Goron Room
@@ -126,18 +127,15 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Connections
     connect_regions(Regions.FIRE_TEMPLE_LOOP_GORON_ROOM, world, [
-        (Regions.FIRE_TEMPLE_LOOP_HAMMER_SWITCH, lambda bundle: has_item(
-            LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, bundle)),
-        (Regions.FIRE_TEMPLE_LOOP_EXIT, lambda bundle: has_item(
-            LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, bundle))
+        (Regions.FIRE_TEMPLE_LOOP_HAMMER_SWITCH, lambda bundle: has_scene_switch(LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, 4, 9, bundle)),
+        (Regions.FIRE_TEMPLE_LOOP_EXIT, lambda bundle: has_scene_switch(LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, 4, 9, bundle))
     ])
 
     # Fire Temple Loop Exit
     # Connections
     connect_regions(Regions.FIRE_TEMPLE_LOOP_EXIT, world, [
         (Regions.FIRE_TEMPLE_FIRST_ROOM, lambda bundle: True_()),
-        (Regions.FIRE_TEMPLE_LOOP_GORON_ROOM, lambda bundle: has_item(
-            LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, bundle))
+        (Regions.FIRE_TEMPLE_LOOP_GORON_ROOM, lambda bundle: has_scene_switch(LocalEvents.FIRE_TEMPLE_LOOP_HAMMER_SWITCH_HIT, 4, 9, bundle))
     ])
 
     # Fire Temple Big Lava Room
@@ -446,6 +444,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.FIRE_TEMPLE_WEST_CENTRAL_UPPER, world, [
         (Locations.FIRE_TEMPLE_HIGHEST_GORON_CHEST, lambda bundle:
+            SwitchHas("Unlocked Switch: Fire Temple Room 11 (Flag 11)") if world.options.switch_flag_item.value else
+            SwitchHas("Unlocked Switch: Fire Temple Room 11 (Flag 11)") if world.options.switch_flag_item.value else
             ((can_use(Items.SONG_OF_TIME, bundle) |
               can_do_trick(Tricks.RUSTED_SWITCHES, bundle))  &
              can_use(Items.MEGATON_HAMMER, bundle)))

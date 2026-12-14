@@ -160,16 +160,16 @@ void BuildCustomItemMessage(Player* player, CustomMessage& msg) {
     }
     // Regional/section Souls share the corresponding global Soul's model, but
     // their AP identity is unique.  The pending AP receipt provides the exact
-    // Soul name and area.  Read it for all four object Soul kinds, not only
-    // Grass Souls, so players know precisely which region was unlocked.
+    // Soul name and area for the corresponding native model.
     // Validate the prefix to avoid accidentally displaying a stale AP receipt
     // for a normal global Soul or a reward obtained outside Archipelago.
-    if (rgid == RG_GRASS_SOUL || rgid == RG_POT_SOUL || rgid == RG_ROCK_SOUL ||
+    if (rgid == RG_NPC_SOUL || rgid == RG_GRASS_SOUL || rgid == RG_POT_SOUL || rgid == RG_ROCK_SOUL ||
         rgid == RG_NORMAL_BOULDER_SOUL || rgid == RG_SILVER_BOULDER_SOUL ||
         rgid == RG_GOLDEN_BOULDER_SOUL || rgid == RG_RED_BOULDER_SOUL) {
         const char* description = Archipelago_GetSongNotePickupDescription();
         const char* requiredPrefix = nullptr;
         switch (rgid) {
+            case RG_NPC_SOUL: requiredPrefix = "%gNPC Soul - "; break;
             case RG_GRASS_SOUL: requiredPrefix = "%gGrass Soul "; break;
             case RG_POT_SOUL: requiredPrefix = "%gPot Soul - "; break;
             case RG_ROCK_SOUL: requiredPrefix = "%gRock Soul - "; break;

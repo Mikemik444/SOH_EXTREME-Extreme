@@ -83,7 +83,11 @@ def add_locations(parent_region: Regions, world: "SohWorld", locations: list[tup
             world._extreme_refill_source_rules[locationName] = (parent_region, source_rule)
         if locationName in world.included_locations:
             locationAddress = world.included_locations.pop(loc[0]).loc_id
-            if len(loc) > 1 and not world.options.true_no_logic:
+            # These stock predicates only operate the permanent chest switch.
+            # gate_rewards adds its item. Room access and Open Chest still apply.
+            if world.options.switch_flag_item.value and locationAddress in (254, 311, 312, 357, 358, 368):
+                locationRule = True_()
+            elif len(loc) > 1 and not world.options.true_no_logic:
                 locationRule = loc[1]((parent_region, world)) if callable(loc[1]) else loc[1]
             else:
                 locationRule = True_()
@@ -117,7 +121,10 @@ def connect_regions(parent_region: Regions, world: "SohWorld", child_regions: li
             from ..SwitchDoors import item_for_pair
             shutter_item = item_for_pair(parent_region, region[0])
             if shutter_item is not None:
-                regionRule &= Has(shutter_item)
+                if world.options.switch_flag_item.value == 2:
+                    regionRule &= SwitchHas(shutter_item)
+                else:
+                    regionRule &= Has(shutter_item)
         world.create_entrance(parentRegion, childRegion, regionRule)
 
 
@@ -183,6 +190,22 @@ def can_break_rocks(bundle) -> Rule:
         has_explosives(bundle) | can_grab(bundle) | can_use(Items.MEGATON_HAMMER, bundle))
 
 
+def can_break_dc_entrance_boulder(bundle) -> Rule:
+    # Only Child has a bombstone here. The nearby Bomb Flower is usable
+    # with the bracelet, whose item rule also checks shuffled Grab.
+    return is_child(bundle) & extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul") & (
+        has_explosives(bundle) | has_item(Items.GORONS_BRACELET, bundle))
+
+
+def can_pass_zr_front_boulders(bundle) -> Rule:
+    # The river rocks spawn only for Child. The diving and hover routes
+    # bypass the obstruction without collecting a boulder check.
+    return (is_adult(bundle) | has_item(Items.SILVER_SCALE, bundle)
+            | can_use(Items.HOVER_BOOTS, bundle)
+            | (extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul")
+               & blast_or_smash(bundle)))
+
+
 def can_climb(bundle) -> Rule:
     return extreme_requirement(bundle, "shuffle_climb", "Climb")
 
@@ -204,6 +227,33 @@ def has_animal_soul(bundle, animal: str) -> Rule:
     if mode is None or not mode.value:
         return True_()
     return Has("Animal Soul" if mode.value == 1 else animal + " Soul")
+
+
+@dataclasses.dataclass
+class KokiriUpperArrival(CanReachRegion, game="SOH-EXTREME"):
+    """The upper Lost Woods exit and the storm hole return land on the ledge."""
+    class Resolved(CanReachRegion.Resolved):
+        force_recalculate = True
+
+        def _evaluate(self, state):
+            world = state.multiworld.worlds[self.player]
+            forest = world.get_region(self.region_name)
+            mapping = getattr(world, '_er_mapping', {})
+            for edge in forest.entrances:
+                if edge.name.startswith('EXTREME Shuffled Entrance '):
+                    source = int(edge.name.rsplit(' ', 1)[1])
+                    # A source already on the ledge cannot get us up there.
+                    if source in (286, 1819) or mapping.get(source, source) not in (646, 2075):
+                        continue
+                elif edge.parent_region.name not in (str(Regions.LW_FOREST_EXIT), str(Regions.KF_STORMS_GROTTO)):
+                    continue
+                if edge.can_reach(state):
+                    return True
+            return False
+
+
+def can_reach_kf_upper_ledge(bundle) -> Rule:
+    return can_climb(bundle) | KokiriUpperArrival(str(Regions.KOKIRI_FOREST))
 
 
 def can_reach_zr_raised_ledge(bundle) -> Rule:
@@ -317,6 +367,14 @@ def can_use_any(names: list[Items], bundle: tuple[Regions, "SohWorld"]) -> Rule:
     return rule # type: ignore
 
 
+def has_scene_switch(event: StrEnum, scene: int, flag: int, bundle) -> Rule:
+    """Resolve a local effect from inside its dungeon, independent of the check."""
+    if bundle[1].options.switch_flag_item.value:
+        from ..SwitchDoors import effect_name
+        return SwitchHas(effect_name((scene, flag)))
+    return has_item(event, bundle)
+
+
 def has_item(item: Items | Events | StrEnum, bundle: tuple[Regions, "SohWorld"], count: int = 1) -> Rule:
     if item == Items.STICKS:
         # Receiving a shuffled bag/capacity upgrade fills it with sticks.
@@ -394,6 +452,35 @@ def has_item(item: Items | Events | StrEnum, bundle: tuple[Regions, "SohWorld"],
 
     return Has(item, count)
 
+
+
+@dataclasses.dataclass
+class SwitchHas(Rule, game="SOH-EXTREME"):
+    """Evaluate the physical flag in the age of this particular route."""
+    name: str
+
+    def _instantiate(self, world):
+        if world.options.switch_flag_item.value != 2 or not self.name.startswith("Unlocked Switch: "):
+            return Has(self.name).resolve(world)
+        return self.Resolved(self.name, player=world.player, caching_enabled=False)
+
+    class Resolved(Rule.Resolved):
+        name: str
+        force_recalculate = True
+
+        def _evaluate(self, state):
+            age = state._soh_extreme_age[self.player]
+            if age == Ages.CHILD:
+                return state.has(self.name + " [Child]", self.player)
+            if age == Ages.ADULT:
+                return state.has(self.name + " [Adult]", self.player)
+            return False
+
+        def item_dependencies(self):
+            return {self.name + " [Child]": set(), self.name + " [Adult]": set()}
+
+        def explain_str(self, state=None):
+            return self.name + " (current age)"
 
 
 @dataclasses.dataclass
@@ -1027,6 +1114,27 @@ def can_talk_hint_scrub(bundle) -> Rule:
     if mode:
         rule &= Has("Speak" if mode == 1 else "Speak Deku")
     return rule
+
+
+def deku_basement_torch(bundle) -> Rule:
+    """The Room 3 floor plate lights Obj_Syokudai 0x03C2 (scene 0, flag 2)."""
+    if not bundle[1].options.switch_flag_item.value:
+        return True_()  # The plate is reachable on the lower platform.
+    from ..SwitchDoors import effect_name
+    return SwitchHas(effect_name((0, 2)))
+
+
+def can_clear_deku_torch_web(bundle) -> Rule:
+    # Web 5 (0x1080) checks burn flag 02 itself. Burning the cover
+    # directly also clears it, but does not turn on the torch.
+    return deku_basement_torch(bundle) | has_fire_source(bundle)
+
+
+def can_burn_deku_scrub_web(bundle) -> Rule:
+    # Web 4 (0x1FC9) covers Door 3. Neither an unlit stick nor an
+    # ordinary arrow can ignite it without the lower platform's flame.
+    return has_fire_source(bundle) | (deku_basement_torch(bundle) &
+                                       can_use_any([Items.STICKS, Items.FAIRY_BOW], bundle))
 
 
 def has_fire_source_with_torch(bundle: tuple[Regions, "SohWorld"]) -> Rule:

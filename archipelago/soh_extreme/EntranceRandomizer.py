@@ -25,7 +25,7 @@ from ._vendor_oot_soh.Regions import SohRegion
 from ._vendor_oot_soh.Items import SohItem
 from ._vendor_oot_soh import LogicHelpers as H
 from .EnemyRoomLogic import GRAPH, NativeEnemyRegions, resolve_enemy_region
-from .BoulderEntrances import BOULDER_BLOCKED_ENDPOINTS, ENDPOINT_SOUL_KINDS
+from .BoulderEntrances import AGE_SPECIFIC_BOULDER_ENDPOINTS, BOULDER_BLOCKED_ENDPOINTS, ENDPOINT_SOUL_KINDS
 from .SwitchDoors import item_for_endpoint
 from . import WallmasterPickups
 
@@ -277,13 +277,35 @@ def restore_legacy_defaults(world):
         setattr(world.options, option, ENTRANCE_OPTIONS[option].from_any(0))
 
 
+# These stock parents combine several ledges or hard-code a single age.
+# Use the same exact room and collection predicates as shuffled entrances,
+# even on an otherwise vanilla map. The room graph retains its own physical
+# gates (including Adult Crawl, Scarecrow, switch effects and strength).
+_AGE_ROUTE_PARENTS = frozenset({
+    Regions.FOREST_TEMPLE_FALLING_ROOM,
+    Regions.SHADOW_TEMPLE_HUGE_PIT,
+    Regions.SHADOW_TEMPLE_WIND_TUNNEL,
+    Regions.SPIRIT_TEMPLE_CHILD,
+})
+
+
+def needs_age_routes(world):
+    o = world.options
+    return bool(o.shuffle_cross_age_equipment.value or
+                o.shuffle_adult_link_ability_to_crawl.value or
+                o.age_dependent_chests.value in (2, 3))
+
+
 def prepare_location_routes(world):
     """Compile exact local collection routes before native action sites install."""
-    if not enabled(world): return
+    shuffled = enabled(world)
+    if not shuffled and not needs_age_routes(world): return
     world._er_local_item_rules = defaultdict(list)
     world._er_locations = {}
     compiler = world._extreme_room_compiler
     for location in world.get_locations():
+        if not shuffled and location.parent_region.name not in _AGE_ROUTE_PARENTS:
+            continue
         address = location.address if location.address is not None else world.location_name_to_id.get(location.name)
         routes = DUNGEON_ROUTES.get(str(address))
         if not routes: continue
@@ -293,7 +315,26 @@ def prepare_location_routes(world):
         alternatives = defaultdict(list)
         for route in routes:
             rr = route['region']
-            alternatives[rr].append(compiler.expr(route['condition'], rr))
+            if world.options.switch_flag_item.value and (address, rr) in {
+                    (206, 'RR_FOREST_TEMPLE_MIDDLE_BLOCK_PUSH_ROOM'),
+                    (240, 'RR_FIRE_TEMPLE_SOT_CAGE_SWITCH')}:
+                # InteractionLogic.gate_rewards supplies the exact switch item.
+                # Reaching the chest and opening it remain separate requirements.
+                alternatives[rr].append(compiler.expr('logic->HasItem(RG_OPEN_CHEST)', rr))
+            else:
+                condition = route['condition']
+                if world.options.switch_flag_item.value:
+                    # Skip only the permanent activation. Keep the approach,
+                    # SpiritShared alternatives, avoidance and chest opening.
+                    if address == 254:
+                        condition = condition.replace('logic->CanUseProjectile()', 'true')
+                    elif address in (311, 312):
+                        condition = condition.replace('logic->CanHitSwitch(ED_BOMB_THROW)', 'true')
+                    elif address == 345:
+                        condition = condition.replace('logic->CanHitEyeTargets()', 'true')
+                    elif address in (357, 358, 368, 409):
+                        condition = 'logic->HasItem(RG_OPEN_CHEST)'
+                alternatives[rr].append(compiler.expr(condition, rr))
         for rr, rules in alternatives.items():
             H.connect_regions(NativeEnemyRegions[rr], world, [(proxy.name, Or(*rules))])
         world._er_locations[location.name] = proxy
@@ -319,13 +360,28 @@ def _native_stock_bindings():
     return result
 
 
+def _attach_collection_routes(world):
+    for name, proxy in world._er_locations.items():
+        location = world.get_location(name)
+        location._er_display_region = location.parent_region.name
+        location.parent_region.locations.remove(location)
+        location.parent_region = proxy
+        proxy.locations.append(location)
+        rules = world._er_local_item_rules.get(name, [])
+        world.set_rule(location, And(*rules) if rules else True_())
+
+
 def finalize_room_graph(world):
     """Retire the contracted vanilla dungeon graph; never leave bypass edges.
 
 Old region names remain as read-only reachability views for inherited local
 events/helpers. All traversal uses the exact native room graph.
 """
-    if not enabled(world): return
+    if not enabled(world):
+        # A local collection route does not rewire any vanilla entrances.
+        if getattr(world, '_er_locations', None):
+            _attach_collection_routes(world)
+        return
     bindings = _native_stock_bindings()
     # Include contracted parents that have no native enum equivalent. Their
     # read-only view is the union of their actual collection rooms.
@@ -351,14 +407,7 @@ events/helpers. All traversal uses the exact native room graph.
             incoming.connect(world.get_region(str(NativeEnemyRegions[rr_list[0]])))
         for rr in rr_list:
             H.connect_regions(NativeEnemyRegions[rr], world, [(name, True_())])
-    for name, proxy in world._er_locations.items():
-        location = world.get_location(name)
-        location._er_display_region = location.parent_region.name
-        location.parent_region.locations.remove(location)
-        location.parent_region = proxy
-        proxy.locations.append(location)
-        rules = world._er_local_item_rules.get(name, [])
-        world.set_rule(location, And(*rules) if rules else True_())
+    _attach_collection_routes(world)
     # The private graph normally stops at dungeon boundaries. ER needs the
     # physical exits too, with the exact source action predicate.
     external = json.loads(files(__package__).joinpath('DungeonExternalEdges.json').read_text())
@@ -393,11 +442,11 @@ def _source_rule(world, row):
     if world.options.switch_flag_item.value:
         switch_item = item_for_endpoint(row)
         if switch_item is not None:
-            extras.append(Has(switch_item).resolve(world))
+            extras.append(H.SwitchHas(switch_item).resolve(world))
     # Rock/boulder Soul belongs to the *physical source crossing*.
     # A shuffled destination never inherits a requirement from its former
     # overworld entrance, and leaving a grotto/fountain remains free.
-    if row['id'] in ENDPOINT_SOUL_KINDS:
+    if row['id'] in ENDPOINT_SOUL_KINDS and row['id'] not in AGE_SPECIFIC_BOULDER_ENDPOINTS:
         kind = ENDPOINT_SOUL_KINDS[row['id']]
         option = ('shuffle_rock_soul' if kind == 'Rock Soul'
                   else 'shuffle_boulder_soul')

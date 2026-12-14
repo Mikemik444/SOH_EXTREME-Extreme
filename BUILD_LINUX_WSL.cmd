@@ -23,7 +23,7 @@ if not defined LINUX_SOURCE goto bad_path
 
 echo Windows repository: %CD%
 echo WSL repository:     %LINUX_SOURCE%
-echo Linux checkout:    ~/SOH_EXTREME-Extreme-buildcopy
+echo Building local sources in a private Ubuntu cache.
 
 echo.
 echo Launching separate Bash script without nested shell quotes...
@@ -33,10 +33,7 @@ if errorlevel 1 goto build_failed
 echo.
 echo ============================================================
 echo Linux build FINISHED successfully.
-echo Open the Ubuntu files via Windows Explorer:
-echo   \wsl.localhost\Ubuntu\home\
-echo and navigate to SOH_EXTREME-Extreme-buildcopy\artifacts\linux
-
+echo Package folder: "%CD%\artifacts\linux"
 echo ============================================================
 pause
 exit /b 0

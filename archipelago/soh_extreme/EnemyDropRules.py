@@ -6,12 +6,22 @@ Room traversal and encounter activation are distinct from the enemy kill rule.
 """
 from rule_builder.rules import Has, And, Or, True_, False_
 from Options import OptionError
-from ._vendor_oot_soh.Enums import Regions, Items, Tricks
+from ._vendor_oot_soh.Enums import Regions, Items, Tricks, Enemies, EnemyDistance
 from ._vendor_oot_soh.LogicHelpers import (
+    SwitchHas,
     can_use, has_item, has_explosives, is_child, is_adult, extreme_requirement,
     has_fire_source_with_torch, can_play_song, can_do_trick, can_talk_hint_scrub, at_day, at_night,
+    can_kill_enemy,
 )
 from .EnemyRoomLogic import resolve_enemy_region, event_item, ENEMY_ROOM_MAP
+
+
+def encounter_key(entry):
+    """Within one world these fields determine the complete encounter rule."""
+    room = ENEMY_ROOM_MAP.get(str(entry.address))
+    physical = (room['native_region'], room['condition']) if room is not None else None
+    return (entry.region_token, physical, entry.actor_id, entry.soul_item, entry.scene_id,
+            entry.room, entry.grotto_id, entry.spawn_mask, entry.combat, entry.encounter_gate)
 
 
 def enemy_drop_rule(world, entry):
@@ -43,6 +53,14 @@ def enemy_drop_rule(world, entry):
         # The eight ReDeads need a usable adult B-button sword. Owning Hammer,
         # sticks or magic elsewhere does not make them usable in this scene.
         gates.append(can_use(Items.MASTER_SWORD, b) | can_use(Items.BIGGORONS_SWORD, b))
+
+    # Four Keese in the Royal Family's Tomb entrance must be defeated to lift
+    # the door to room 1. Room-0 Keese are deliberately NOT gated behind
+    # themselves. ReDead drops in room 1 inherit this physical progression.
+    # Zelda's Lullaby for the tomb entrance is applied in the world's
+    # set_rules() for every scene-0x41 enemy, independently of this door.
+    if entry.scene_id == 0x41 and entry.room == 1:
+        gates.append(can_kill_enemy(b, Enemies.KEESE, EnemyDistance.CLOSE, True, 4))
 
     # Build each branch from only that age's usable weapons. Combining a generic
     # "child reachable" with an independently adult-reachable Bow was unsound.
@@ -96,6 +114,16 @@ def enemy_drop_rule(world, entry):
             "sword_or_boomerang": sword | rang,
             "fire": fire, "fire_or_melee": fire | melee, "bow": bow,
         }.get(entry.combat)
+        if entry.encounter_gate == "anubis" and entry.scene_id == 6 and entry.room in (17, 27):
+            # The flame curtain is an alternative to supplying one's own fire.
+            # Room 17 uses a floor plate, room 27 a crystal or thrown pot.
+            from .SwitchDoors import effect_name
+            flag = 58 if entry.room == 17 else 57
+            curtain = SwitchHas(effect_name((6, flag))) if o.switch_flag_item.value else True_()
+            if entry.room == 27:
+                curtain &= world._extreme_room_compiler.expr(
+                    'CanHitSwitch() || HasItem(RG_POWER_BRACELET)', entry.region_token)
+            combat |= curtain
         if combat is None:
             raise OptionError(f"Unknown enemy combat rule {entry.combat!r} for {entry.name}")
         if entry.encounter_gate == "peahat_larva":

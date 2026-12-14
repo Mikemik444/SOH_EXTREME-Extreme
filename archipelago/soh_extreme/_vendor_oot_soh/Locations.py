@@ -9,11 +9,9 @@ class SohLocation(Location):
     game = "SOH-EXTREME"
 
     def can_reach(self, state: CollectionState) -> bool:
-        can_reach = False
-        # check if we can reach this as either age
-        for age in (Ages.CHILD, Ages.ADULT):
-            can_reach |= self.can_reach_as_age(state, age)
-        return can_reach
+        # This is an existential query. Keep the age-specific method for
+        # split chests and transitions. Trackers request each age directly.
+        return self.can_reach_as_age(state, Ages.CHILD) or self.can_reach_as_age(state, Ages.ADULT)
 
     def can_reach_as_age(self, state: CollectionState, age: Ages) -> bool:
         """Evaluate the same region and location rules for one reachable age."""

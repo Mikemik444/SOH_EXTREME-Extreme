@@ -6,6 +6,7 @@
 
 #include "z_bg_ddan_jd.h"
 #include "objects/object_ddan_objects/object_ddan_objects.h"
+#include "soh/OTRGlobals.h" // Randomizer_GetSettingValue; required by GCC C builds.
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED)
 

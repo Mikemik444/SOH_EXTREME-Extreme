@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_spot03_taki.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_spot03_object/object_spot03_object.h"
 #include "soh/ResourceManagerHelpers.h"
 
@@ -92,7 +93,8 @@ void BgSpot03Taki_HandleWaterfallState(BgSpot03Taki* this, PlayState* play) {
             }
         }
     } else if (this->state == WATERFALL_OPENED) {
-        this->timer--;
+        // An entry pulse must still provide passage after walking up the river.
+        if (!Archipelago_HasSongEffect(this->switchFlag)) this->timer--;
         if (this->timer < 0) {
             this->state = WATERFALL_CLOSING;
         }

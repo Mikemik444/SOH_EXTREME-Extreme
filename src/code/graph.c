@@ -5,6 +5,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef __linux__
+#include <signal.h>
+#endif
 
 #include <libultraship/bridge/gfxdebuggerbridge.h>
 #include <libultraship/bridge/windowbridge.h>
@@ -506,8 +509,29 @@ static void RunFrame() {
     exit(0);
 }
 
+#ifdef __linux__
+// libultraship's default shutdown handler calls exit() from the signal
+// handler, tearing down Ship::Context while the audio worker is still live.
+// Let main() stop the worker and flush pending saves on the normal path.
+static volatile sig_atomic_t sShutdownRequested = 0;
+static void Graph_RequestShutdown(int signalNumber) {
+    (void)signalNumber;
+    sShutdownRequested = 1;
+}
+#endif
+
 void Graph_ThreadEntry(void* arg0) {
+#ifdef __linux__
+    signal(SIGTERM, Graph_RequestShutdown);
+    signal(SIGINT, Graph_RequestShutdown);
+    signal(SIGQUIT, Graph_RequestShutdown);
+#endif
     while (WindowIsRunning()) {
+#ifdef __linux__
+        if (sShutdownRequested) {
+            break;
+        }
+#endif
         RunFrame();
     }
 }

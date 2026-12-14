@@ -129,12 +129,11 @@ void RegionTable_Init_ZoraRiver() {
         LOCATION(RC_ZR_NEAR_DOMAIN_GOSSIP_STONE,             true),
     }, {
         //Exits
-        // Child crossing from ZR Front requires the deep-dive route (Silver Scale),
-        // Boulder Soul + a blast/smash method, or Hover Boots (if usable).
-        // Grab + Cucco Soul is for the heart pieces after reaching upper ZR.
-        ENTRANCE(RR_ZR_FRONT,            logic->IsAdult || logic->HasItem(RG_SILVER_SCALE) ||
-                                         ((LogicHasBoulderSoul(RCAREA_ZORAS_RIVER, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash())) ||
-                                         logic->CanUse(RG_HOVER_BOOTS)),
+        // The exit to ZR Front is DOWNSTREAM: Link can drop down from the upper
+        // river into the lower approach without clearing the uphill boulders.
+        // EXTREME voids water contact without Swim when Swim is shuffled.
+        // The opposite (ZR Front -> Zora River) route remains obstacle-gated.
+        ENTRANCE(RR_ZR_FRONT,            logic->HasItem(RG_BRONZE_SCALE)),
         ENTRANCE(RR_ZR_ATOP_LADDER,      CanReachZrUpperPath()),
         ENTRANCE(RR_ZR_PILLAR,           (logic->IsChild && logic->HasAnimalSoul(RG_ANIMAL_SOUL_CUCCO) && logic->HasItem(RG_POWER_BRACELET)) || logic->CanUse(RG_HOVER_BOOTS) || (logic->IsAdult && (ctx->GetTrickOption(RT_ZR_LOWER) || logic->BunnyHood()))),
         ENTRANCE(RR_ZR_FROM_SHORTCUT,    logic->HasItem(RG_SILVER_SCALE) || logic->CanUse(RG_IRON_BOOTS)),

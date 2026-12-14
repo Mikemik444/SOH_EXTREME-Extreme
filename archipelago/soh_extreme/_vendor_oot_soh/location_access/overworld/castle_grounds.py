@@ -80,6 +80,13 @@ def set_region_rules(world: "SohWorld") -> None:
         (Locations.HC_NEAR_GUARDS_TREE_4, lambda b: climb & can_bonk_trees(b)),
         (Locations.HC_NEAR_GUARDS_TREE_5, lambda b: climb & can_bonk_trees(b)),
         (Locations.HC_NEAR_GUARDS_TREE_6, lambda b: climb & can_bonk_trees(b)),
+        # The two native HC NL Tree checks are deliberately NO-LOGIC ONLY:
+        # native RegionTable_Init_CastleGrounds gives both a false access rule.
+        # They are present in the AP pool only with true_no_logic enabled.
+        # add_locations intentionally lifts this authored restriction only in
+        # that explicit no-logic mode; never make them reachable in logic seeds.
+        (Locations.HC_NL_TREE_1, lambda b: False_()),
+        (Locations.HC_NL_TREE_2, lambda b: False_()),
     ])
     connect_regions(Regions.HC_PAST_GATE, world, [
         (Regions.HYRULE_CASTLE_GROUNDS, lambda b: True_()),
@@ -150,8 +157,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.HC_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.HC_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
-         (Has('Song Effect: Hyrule Castle Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
+         lambda bundle: (Has('Song Effect: Hyrule Castle Great Fairy Fountain') if world.options.song_check_locations.value
+                         else can_use(Items.ZELDAS_LULLABY, bundle)))
     ])
     # Connections
     connect_regions(Regions.HC_GREAT_FAIRY_FOUNTAIN, world, [
@@ -231,8 +238,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.OGC_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.OGC_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
-         (Has("Song Effect: Outside Ganon's Castle Great Fairy Fountain") if world.options.song_check_locations.value else True_()))
+         lambda bundle: (Has("Song Effect: Outside Ganon's Castle Great Fairy Fountain") if world.options.song_check_locations.value
+                         else can_use(Items.ZELDAS_LULLABY, bundle)))
     ])
     # Connections
     connect_regions(Regions.OGC_GREAT_FAIRY_FOUNTAIN, world, [

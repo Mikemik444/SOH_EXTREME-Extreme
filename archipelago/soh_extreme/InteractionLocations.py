@@ -68,7 +68,7 @@ SCENE_LABELS = {
     7: 'Shadow Temple', 8: 'Bottom of the Well',
     11: 'Gerudo Training Ground', 13: "Ganon's Castle",
     67: 'Temple of Time', 72: 'Kakariko Windmill',
-    83: 'Graveyard', 84: "Zora's River", 93: 'Desert Colossus',
+    83: 'Graveyard', 84: "Zora's River", 98: 'Goron City',
 }
 
 # An effect is stored as one scene/flag even when multiple physical switches
@@ -88,7 +88,7 @@ SWITCH_EFFECT_NAMES_BY_KEY = {
     key: switch_effect_name(*key) for key in _effect_keys
 }
 # Manual-only items share the same descriptive name structure, but their
-# existing physical switch must be pressed after the item is obtained.
+# switches return to vanilla behavior after one entry pulse.
 MANUAL_SWITCH_EFFECT_NAMES_BY_KEY = {
     key: switch_effect_name(*key) for key in _manual_effect_keys
 }
@@ -158,6 +158,14 @@ for idx,a in enumerate(_song_actors):
 NAME_TO_ID = {c.name:c.id for c in CHECKS}
 NAME_TO_ID.update({c.opposite_name:c.opposite_id for c in CHECKS if c.opposite_id})
 EFFECT_ITEMS = SWITCH_EFFECT_ITEMS | SONG_EFFECT_ITEMS
+# Keep the shared namespace intact for old seeds and shared mode.
+AGE_SWITCH_ITEMS = {
+    f"{name} [{age}]": code + offset
+    for name, code in SWITCH_EFFECT_ITEMS.items()
+    for age, offset in (("Child", 10_000), ("Adult", 20_000))
+}
+assert len(set(AGE_SWITCH_ITEMS.values()) | set(EFFECT_ITEMS.values())) == len(AGE_SWITCH_ITEMS) + len(EFFECT_ITEMS)
+
 
 assert len(NAME_TO_ID) == len(set(NAME_TO_ID.values()))
 assert len(EFFECT_ITEMS) == len(set(EFFECT_ITEMS.values()))
@@ -166,6 +174,9 @@ def active_checks(world):
     enabled_song = bool(world.options.song_check_locations.value)
     enabled_switch = bool(world.options.switch_sends_check.value)
     active = set(world.passthrough.get('extreme_active_locations', ())) if world.using_ut else None
+    if active is not None and world.options.switch_sends_check.value == 2:
+        from .AgeInteractions import ADULT_OFFSET
+        active.update({i - ADULT_OFFSET for i in active if i >= ADULT_OFFSET})
     return tuple(c for c in CHECKS if (c.category == 'song' and enabled_song or
                                        c.category == 'switch' and enabled_switch) and
                  (active is None or c.id in active or c.opposite_id in active))
@@ -173,7 +184,7 @@ def active_checks(world):
 def active_effect_items(world):
     names = []
     if world.options.switch_flag_item.value:
-        names.extend(SWITCH_EFFECT_ITEMS)
+        names.extend(AGE_SWITCH_ITEMS if world.options.switch_flag_item.value == 2 else SWITCH_EFFECT_ITEMS)
     if world.options.song_check_locations.value:
         names.extend(SONG_EFFECT_ITEMS)
     return names

@@ -73,12 +73,20 @@ def set_region_rules(world: "SohWorld") -> None:
         (Locations.LH_GS_TREE, lambda bundle: is_adult(bundle) &
          can_use(Items.LONGSHOT, bundle) &
          can_get_nighttime_gs(bundle)),
+        # All three underwater rupees can be reached on the lake bed using
+        # Iron Boots. Keep the shallow/deep Scale alternatives, actual Child
+        # access, and the EXTREME Swim requirement. can_use(IRON_BOOTS) also
+        # enforces the one-copy cross-age equipment unlock for Child Link.
         (Locations.LH_UNDERWATER_FRONT_RUPEE, lambda bundle: is_child(bundle) &
-         has_item(Items.BRONZE_SCALE, bundle)),
+         can_swim(bundle) &
+         (has_item(Items.BRONZE_SCALE, bundle) |
+          can_use(Items.IRON_BOOTS, bundle))),
         (Locations.LH_UNDERWATER_MIDDLE_RUPEE, lambda bundle: is_child(bundle) &
+         can_swim(bundle) &
          (has_item(Items.SILVER_SCALE, bundle) |
           can_use(Items.IRON_BOOTS, bundle))),
         (Locations.LH_UNDERWATER_BACK_RUPEE, lambda bundle: is_child(bundle) &
+         can_swim(bundle) &
          (has_item(Items.SILVER_SCALE, bundle) |
           can_use(Items.IRON_BOOTS, bundle))),
         (Locations.LH_BEAN_SPROUT_FAIRY1, lambda bundle: is_child(bundle) &

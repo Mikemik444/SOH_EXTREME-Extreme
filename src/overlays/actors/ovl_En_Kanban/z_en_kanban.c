@@ -5,6 +5,7 @@
  */
 
 #include "z_en_kanban.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_kanban/object_kanban.h"
 #include "vt.h"
@@ -310,6 +311,8 @@ void EnKanban_Update(Actor* thisx, PlayState* play2) {
                         }
                     }
                     this->partFlags &= ~sCutFlags[this->cutType];
+                    // A hit only counts once a non-empty piece has actually detached.
+                    Archipelago_OnSignBroken(&this->actor);
                     if (!(this->partFlags & ALL_PARTS)) {
                         this->zTargetTimer = 10;
                     }

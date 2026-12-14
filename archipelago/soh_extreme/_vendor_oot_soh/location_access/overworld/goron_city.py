@@ -23,6 +23,14 @@ class LocalEvents(StrEnum):
     GC_STOP_ROLLING_GORON_AS_ADULT = "GC Stop Rolling Goron As Adult"
 
 
+def can_break_shop_wall(bundle) -> Rule:
+    # Only the Child room has Bg_Breakwall at the shop. The nearby
+    # Bomb Flowers can be carried or ignited, as in native RR_GC_SHOP.
+    return is_child(bundle) & (blast_or_smash(bundle) | has_item(Items.GORONS_BRACELET, bundle)
+                               | has_item(LocalEvents.GC_CHILD_FIRE_LIT, bundle)
+                               | can_use(Items.FAIRY_BOW, bundle))
+
+
 def set_region_rules(world: "SohWorld") -> None:
     # Goron City
     # Events
@@ -38,7 +46,8 @@ def set_region_rules(world: "SohWorld") -> None:
         (EventLocations.GC_WOODS_WARP, LocalEvents.GC_WOODS_WARP_OPEN, lambda bundle: can_detonate_upright_bomb_flower(
             bundle) | can_use(Items.MEGATON_HAMMER, bundle) | has_item(LocalEvents.GC_CHILD_FIRE_LIT, bundle)),
         (EventLocations.GC_DARUNIAS_DOOR_AS_CHILD, LocalEvents.GC_DARUNIAS_DOOR_OPENED_AS_CHILD,
-         lambda bundle: is_child(bundle) & can_use(Items.ZELDAS_LULLABY, bundle)),
+         lambda bundle: is_child(bundle) & (Has('Song Effect: Goron City Room 3')
+             if world.options.song_check_locations.value else can_use(Items.ZELDAS_LULLABY, bundle))),
         (EventLocations.GC_STOP_ROLLING_GORON_AS_ADULT, LocalEvents.GC_STOP_ROLLING_GORON_AS_ADULT, lambda bundle: is_adult(bundle) & can_interact_npc(bundle, "Goron") & (has_item(Items.GORONS_BRACELET, bundle) | has_explosives(bundle) | can_use(
             Items.FAIRY_BOW, bundle) | (can_do_trick(Tricks.GC_LINK_GORON_DINS, bundle) & (can_use(Items.DINS_FIRE, bundle) | (can_do_trick(Tricks.BLUE_FIRE_MUD_WALLS, bundle) & can_use(Items.BOTTLE_WITH_BLUE_FIRE, bundle))))))
     ])
@@ -80,8 +89,8 @@ def set_region_rules(world: "SohWorld") -> None:
             bundle) | has_item(Items.GORONS_BRACELET, bundle)),
         (Regions.GC_WOODS_WARP, lambda bundle: has_item(
             LocalEvents.GC_WOODS_WARP_OPEN, bundle)),
-        (Regions.GC_SHOP, lambda bundle: (is_adult(bundle) & has_item(LocalEvents.GC_STOP_ROLLING_GORON_AS_ADULT, bundle)) | (is_child(bundle) & (
-            blast_or_smash(bundle) | has_item(Items.GORONS_BRACELET, bundle) | has_item(LocalEvents.GC_CHILD_FIRE_LIT, bundle) | can_use(Items.FAIRY_BOW, bundle)))),
+        (Regions.GC_SHOP, lambda bundle: can_break_shop_wall(bundle) | (
+            is_adult(bundle) & has_item(LocalEvents.GC_STOP_ROLLING_GORON_AS_ADULT, bundle))),
         (Regions.GC_DARUNIAS_CHAMBER, lambda bundle: (is_adult(bundle) & has_item(LocalEvents.GC_STOP_ROLLING_GORON_AS_ADULT,
          bundle)) | (is_child(bundle) & has_item(LocalEvents.GC_DARUNIAS_DOOR_OPENED_AS_CHILD, bundle))),
         (Regions.GC_GROTTO_PLATFORM, lambda bundle: is_adult(bundle) & ((can_use(Items.SONG_OF_TIME, bundle) & ((effective_health_at_least(bundle, 3)) | can_use(Items.GORON_TUNIC, bundle) | can_use(Items.LONGSHOT, bundle) | can_use(Items.NAYRUS_LOVE, bundle))) | 

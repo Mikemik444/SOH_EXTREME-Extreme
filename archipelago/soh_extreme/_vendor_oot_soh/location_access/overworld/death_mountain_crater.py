@@ -50,7 +50,13 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DMC_LADDER_REGION_NEARBY, lambda bundle: fire_timer_at_least(bundle, 16) | hearts_at_least(bundle, 3)),
         # TODO Implement Dungeon Shuffle Option to replace False
         (Regions.DMC_CENTRAL_NEARBY, lambda bundle: is_adult(bundle) & can_use(Items.GORON_TUNIC, bundle) & can_use(Items.DISTANT_SCARECROW, bundle) & (effective_health_at_least(bundle, 3) | (can_use(Items.BOTTLE_WITH_FAIRY, bundle) & False_() | can_use(Items.NAYRUS_LOVE, bundle)))),
-        (Regions.DMC_LOWER_NEARBY, lambda bundle: False_()),
+        # RR_DMC_UPPER_ENTRY -> RR_DMC_CENTRAL via the pots. Child can
+        # cross both gaps with Bunny Hood and climb the pad landing. Check
+        # the whole crossing here so heat time does not reset at the pots.
+        (Regions.DMC_CENTRAL_LOCAL, lambda bundle: can_use_bunny_hood(bundle)
+         & can_climb(bundle) & (fire_timer_at_least(bundle, 64) | hearts_at_least(bundle, 12))),
+        (Regions.DMC_LOWER_NEARBY, lambda bundle: can_use_bunny_hood(bundle)
+         & (fire_timer_at_least(bundle, 32) | hearts_at_least(bundle, 6))),
         (Regions.DMC_DISTANT_PLATFORM, lambda bundle: (fire_timer_at_least(bundle, 48) | hearts_at_least(bundle, 2)) | hearts_at_least(bundle, 3)),
     ])
 
@@ -168,8 +174,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.DMC_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.DMC_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
-         (Has('Song Effect: Death Mountain Crater Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
+         lambda bundle: (Has('Song Effect: Death Mountain Crater Great Fairy Fountain') if world.options.song_check_locations.value
+                         else can_use(Items.ZELDAS_LULLABY, bundle)))
     ])
     # Connections
     connect_regions(Regions.DMC_GREAT_FAIRY_FOUNTAIN, world, [

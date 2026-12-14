@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_haka_ship.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_haka_objects/object_haka_objects.h"
 
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
@@ -90,6 +91,10 @@ void BgHakaShip_ChildUpdatePosition(BgHakaShip* this, PlayState* play) {
 
 void BgHakaShip_WaitForSong(BgHakaShip* this, PlayState* play) {
     if (Flags_GetSwitch(play, this->switchFlag)) {
+        // Arm on entry, but never sail away before Link boards.
+        if (Archipelago_HasSongEffect(this->switchFlag) &&
+            !DynaPolyActor_IsPlayerOnTop(&this->dyna) &&
+            (!this->dyna.actor.child || !DynaPolyActor_IsPlayerOnTop((DynaPolyActor*)this->dyna.actor.child))) return;
         if (this->counter) {
             this->counter--;
         }

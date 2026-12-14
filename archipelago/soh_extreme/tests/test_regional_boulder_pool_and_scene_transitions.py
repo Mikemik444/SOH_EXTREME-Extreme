@@ -119,8 +119,8 @@ class SceneTransitionAgeTests(unittest.TestCase):
         grave = (WORLD / '_vendor_oot_soh/location_access/overworld/graveyard.py').read_text('utf-8')
         helper = (WORLD / '_vendor_oot_soh/LogicHelpers.py').read_text('utf-8')
         # The root song route deliberately bypasses the normal Closed Forest exit,
-        # but Bolero requires a usable Goron Tunic, including the Child unlock.
-        self.assertIn('can_play_song(Items.BOLERO_OF_FIRE, bundle)\n         & can_use(Items.GORON_TUNIC, bundle)', root)
+        # Bolero permits a short Child visit or a usable Goron Tunic.
+        self.assertIn('can_play_song(Items.BOLERO_OF_FIRE, bundle)\n         & (can_use(Items.GORON_TUNIC, bundle) | (is_child(bundle) & hearts_at_least(bundle, 3)))', root)
         self.assertIn('Has("Progressive Cross-Age Equipment", 1)', helper)
         self.assertIn('can_use(Items.HOOKSHOT, bundle)', crater)
         self.assertIn('can_climb(bundle)) | can_use(Items.HOOKSHOT, bundle)', crater)

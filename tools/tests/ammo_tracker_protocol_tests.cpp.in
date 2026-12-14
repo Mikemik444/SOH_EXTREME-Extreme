@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <unordered_map>
 #include "soh/Network/Archipelago/TrackerMirror.h"
 
 struct WireCase { const char* name; const char* payload; bool valid; uint32_t ammo, owned, refills; };
@@ -53,7 +54,19 @@ namespace SohExtreme {
 static std::string MakeTrackerWorkerBootstrap(const std::string&, const std::string&, const std::string&,
                                               uint32_t, const std::string&) { return "test bootstrap"; }
 }
+// Protocol cases use server-only IDs without a native scene mapping.
+using RandomizerCheck = int;
+constexpr int RC_UNKNOWN_CHECK = 0;
+#define CVAR_RANDOMIZER_SETTING(name) name
+namespace Rando::StaticData {
+struct Location { std::string GetName() const { return {}; } };
+static const Location* GetLocation(RandomizerCheck) { return nullptr; }
+}
+namespace SohExtreme {
+static int64_t AgeChestLocation(RandomizerCheck, int, bool) { return 0; }
+}
 struct TestWorker {
+    void Stop() { running = false; }
     bool running = true;
     bool IsRunning(std::string&) { return running; }
     bool Start(const std::string&, const std::string&, std::string&) { running = true; return true; }
@@ -79,6 +92,13 @@ class ArchipelagoClient {
     double ammoRefillUntil = 0;
     std::mutex queueMutex;
     TestWorker finderWorker;
+    void RestartFinderWorker();
+    std::set<int64_t> finderActiveSortedCache;
+    uint64_t activeManifestRevision = 1, finderActiveSortedRevision = 0;
+    SohExtreme::TrackerRequestPacer finderRequestPacer;
+    std::unordered_map<int64_t, int> apLocationToRc;
+    std::unordered_map<std::string, int64_t> authoritativeLocationNameIndex;
+    int32_t GetFinderNativeCheck(int64_t) const { return RC_UNKNOWN_CHECK; }
     SohExtreme::TrackerMirrorState finderMirror;
     bool IsAuthenticated() const { return authenticated; }
     bool IsGameplaySessionActive() const { return gameplay; }

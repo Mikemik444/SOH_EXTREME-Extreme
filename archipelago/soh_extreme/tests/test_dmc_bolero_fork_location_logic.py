@@ -87,6 +87,7 @@ class CraterPhysicalLocationTest(unittest.TestCase):
             'add_locations': lambda *args: None,
             'can_use': can_use,
             'can_climb': can_climb,
+            'can_use_bunny_hood': lambda b: not age['adult'] and 'Bunny Hood' in age['inventory'],
             'is_adult': lambda bundle: age['adult'],
             'is_child': lambda bundle: not age['adult'],
             'has_item': lambda item, bundle: age['bean'] and item == 'DMC_BEAN_PLANTED',
@@ -119,7 +120,15 @@ class CraterPhysicalLocationTest(unittest.TestCase):
             self.assertEqual(to_pots(None), is_adult)
             self.assertEqual(to_summit(None), is_adult)
 
-    def test_bolero_warp_requires_song_and_goron_tunic(self):
+    def test_upper_crater_child_crossing_needs_hood_and_landing_climb(self):
+        routes, state = self._make_rules()
+        crossing = routes['DMC_UPPER_LOCAL', 'DMC_CENTRAL_LOCAL']
+        for hood in (False, True):
+            for climb in (False, True):
+                state['inventory'] = {'Bunny Hood' if hood else '', 'Climb' if climb else ''}
+                self.assertEqual(crossing(None), hood and climb)
+
+    def test_bolero_warp_requires_song_and_heat_protection(self):
         # Exercise the actual AP root rules, not a duplicate approximation.
         source = WORLD / '_vendor_oot_soh/location_access/root.py'
         tree = ast.parse(source.read_text(encoding='utf8'))
@@ -144,8 +153,9 @@ class CraterPhysicalLocationTest(unittest.TestCase):
             'can_use': lambda item, bundle: item in inventory,
             'starting_age': lambda bundle: True,
             'has_item': lambda item, bundle: False,
-            'is_child': lambda bundle: False,
-            'is_adult': lambda bundle: True,
+            'is_child': lambda bundle: 'Child' in inventory,
+            'is_adult': lambda bundle: 'Child' not in inventory,
+            'hearts_at_least': lambda bundle, amount: hearts >= amount,
             'True_': lambda: True,
         }
         world = types.SimpleNamespace(options=types.SimpleNamespace(
@@ -153,7 +163,14 @@ class CraterPhysicalLocationTest(unittest.TestCase):
         exec(compile(ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[])),
                      str(source), 'exec'), namespace)
         namespace['set_region_rules'](world)
+        hearts = 3
         bolero = edges['ROOT_EXITS', 'BOLERO_OF_FIRE_WARP']
+        inventory.update(('Child', 'BOLERO_OF_FIRE'))
+        self.assertTrue(bolero(None))
+        hearts = 2
+        self.assertFalse(bolero(None))
+        hearts = 3
+        inventory.clear()
         inventory.add('BOLERO_OF_FIRE')
         self.assertFalse(bolero(None), 'Bolero alone must not allow the crater warp')
         inventory.clear()
@@ -166,12 +183,12 @@ class CraterPhysicalLocationTest(unittest.TestCase):
         self.assertTrue(edges['ROOT_EXITS', 'MINUET_OF_FOREST_WARP'](None),
                         'Other warp songs must not need Goron Tunic')
 
-    def test_native_bolero_warp_requires_goron_tunic(self):
+    def test_native_bolero_warp_requires_heat_protection(self):
         root = (NATIVE / 'location_access/root.cpp').read_text(encoding='utf8')
         entry = re.search(r'ENTRANCE\(RR_BOLERO_OF_FIRE_WARP,\s*([^\n]+)', root)
         self.assertIsNotNone(entry)
         self.assertIn('logic->CanUse(RG_BOLERO_OF_FIRE)', entry.group(1))
-        self.assertIn('logic->CanUse(RG_GORON_TUNIC)', entry.group(1))
+        self.assertIn('logic->CanUse(RG_GORON_TUNIC) || (logic->IsChild && logic->Health() >= 3 * 16)', entry.group(1))
 
     def test_native_pad_to_pots_considers_climb_and_cannot_succeed_naked(self):
         source = (NATIVE / 'logic.cpp').read_text(encoding='utf8')

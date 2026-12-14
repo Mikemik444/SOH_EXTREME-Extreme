@@ -13,7 +13,7 @@ SCENE_FALLBACKS = {
     "hakaana_ouke": 65,   # Royal Family's Tomb
     "spot02": 83,        # Graveyard
     "spot03": 84,        # Zora's River
-    "spot18": 93,        # Gerudo Fortress
+    "spot18": 98,        # Goron City
     "tokinoma": 67,      # Temple of Time
 }
 

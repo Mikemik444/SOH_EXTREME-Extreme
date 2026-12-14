@@ -383,7 +383,7 @@ std::string TrackerExitError(int code) {
         case 20: return "AP tracker startup data was invalid.";
         case 21: return "The SOH-EXTREME APWorld is missing its bundled tracker engine.";
         case 22: return "The AP tracker could not authenticate. Check the server, slot and password.";
-        case 23: return "Universal Tracker could not reconstruct this slot. See its tracker log.";
+        case 23: return "The AP evaluator could not reconstruct this slot. See its tracker log.";
         default: return "The AP tracker stopped (exit " + std::to_string(code) + ").";
     }
 }
@@ -403,7 +403,7 @@ std::string TrackerWorker::DetectRuntimePath() {
 #endif
 }
 
-bool TrackerWorker::Start(const std::string& runtimeHint, const std::string& bootstrapJson, std::string& error) {
+bool TrackerWorker::Start(const std::string& runtimeHint, const std::string& bootstrapJson, std::string& error, bool native) {
     Stop();
     if (bootstrapJson.empty() || bootstrapJson.size() > 16000 || bootstrapJson.find('\n') != std::string::npos) {
         error = "Invalid AP tracker startup configuration."; return false;
@@ -453,7 +453,8 @@ bool TrackerWorker::Start(const std::string& runtimeHint, const std::string& boo
         startup.StartupInfo.hStdOutput = startup.StartupInfo.hStdError = nullOut.value;
         startup.lpAttributeList = attrs;
         const auto executable = runtime.wstring();
-        std::wstring command = L"\"" + executable + L"\" \"SOH-EXTREME Universal Tracker\" -- --game-owned --nogui";
+        const wchar_t* component = native ? L"SOH-EXTREME Game Finder" : L"SOH-EXTREME Universal Tracker";
+        std::wstring command = L"\"" + executable + L"\" \"" + component + L"\" -- --game-owned --nogui";
         PROCESS_INFORMATION process{};
         // Never invoke cmd.exe/ShellExecute or expose password/server/slot in the
         // command line. Only the private inherited pipe carries credentials.
@@ -531,7 +532,7 @@ bool TrackerWorker::Start(const std::string& runtimeHint, const std::string& boo
         }
         std::vector<std::string> args{program};
         if (pythonScript) { args.push_back("-u"); args.push_back(runtime.string()); }
-        args.insert(args.end(), {"SOH-EXTREME Universal Tracker", "--", "--game-owned", "--nogui"});
+        args.insert(args.end(), {native ? "SOH-EXTREME Game Finder" : "SOH-EXTREME Universal Tracker", "--", "--game-owned", "--nogui"});
         std::vector<char*> argv;
         for (auto& arg : args) argv.push_back(arg.data());
         argv.push_back(nullptr);
@@ -581,7 +582,7 @@ bool TrackerWorker::IsRunning(std::string& error) {
         case 20: error = "AP tracker startup data was invalid."; break;
         case 21: error = "The SOH-EXTREME APWorld is missing its bundled tracker engine. Reinstall the complete SOH-EXTREME APWorld."; break;
         case 22: error = "The AP tracker could not authenticate. Check the game's server, slot and password."; break;
-        case 23: error = "Universal Tracker could not reconstruct this slot. See Archipelago's SOH-EXTREME-InGameTracker log."; break;
+        case 23: error = "The AP evaluator could not reconstruct this slot. See Archipelago's SOH-EXTREME-InGameTracker log."; break;
         default: error = "The AP tracker stopped (exit " + std::to_string(code) + "). See SOH-EXTREME-InGameTracker.log for the actual error."; break;
     }
     Stop();

@@ -4,10 +4,18 @@ The native pickup actor retains grabbedRupeesCounter even when its rupee
 is an AP check. Same ID on replay => no duplicate item. The stage-1 Silver
 Scale prize is the existing vanilla AP check, not a new duplicate.
 """
+from dataclasses import dataclass
 from ._vendor_oot_soh.Enums import Regions, Items, Locations
 from ._vendor_oot_soh import LogicHelpers as H
 from rule_builder.rules import Has, CanReachLocation
 from Options import OptionError
+
+@dataclass
+class PreviousDivingRound(CanReachLocation, game="SOH-EXTREME"):
+    """Recheck prior rounds after age and inventory change inside Zora's Domain."""
+    class Resolved(CanReachLocation.Resolved):
+        force_recalculate = True
+
 
 BASE = 9822000
 CLEAR_2 = 9822101
@@ -59,8 +67,8 @@ def install_rules(world):
     # Scale item: it can be placed elsewhere by Archipelago. CanReachLocation
     # expresses the logical ability to complete the preceding round; it does
     # not claim that the player has already completed it in the live tracker.
-    second_round = rule & CanReachLocation(str(Locations.ZD_DIVING_MINIGAME))
-    third_round = second_round & CanReachLocation('Diving Game: Stage 2 Complete')
+    second_round = rule & PreviousDivingRound(str(Locations.ZD_DIVING_MINIGAME))
+    third_round = second_round & PreviousDivingRound('Diving Game: Stage 2 Complete')
     for name in world._extreme_diving_rupees:
         if name.startswith('Diving Game: Stage 1 '):
             requirement = rule

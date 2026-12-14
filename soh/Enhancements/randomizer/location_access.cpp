@@ -1,4 +1,8 @@
 #include "location_access.h"
+#include "AgeChestLookup.h"
+#include "soh/util.h"
+#include <libultraship/bridge/consolevariablebridge.h>
+extern "C" bool Archipelago_IsCurrentSaveActive(void);
 
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/Enhancements/randomizer/SeedContext.h"
@@ -12,6 +16,8 @@
 
 #include "3drando/shops.hpp"
 extern "C" {
+#include "variables.h"
+#include "macros.h"
 extern PlayState* gPlayState;
 }
 
@@ -414,10 +420,18 @@ bool LocationAccess::ConditionsMet(Region* parentRegion, bool calculatingAvailab
     // have any access at all just because this is being run
     bool conditionsMet = false;
 
-    if ((parentRegion->childDay && canCollectAtAgeTime(logic->IsChild, logic->AtDay)) ||
-        (parentRegion->childNight && canCollectAtAgeTime(logic->IsChild, logic->AtNight)) ||
-        (parentRegion->adultDay && canCollectAtAgeTime(logic->IsAdult, logic->AtDay)) ||
-        (parentRegion->adultNight && canCollectAtAgeTime(logic->IsAdult, logic->AtNight))) {
+    // ReachabilitySearch can visit both ages. A split AP chest has one
+    // native RC, so prove only the reward that RC represents in this save
+    // right now. Leave world generation and shared interactions unchanged.
+    const bool split = calculatingAvailableChecks && SohExtreme::FindAgeChest(location).apBase &&
+        Archipelago_IsCurrentSaveActive() && SohExtreme::AgeChestLocation(
+            location, CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), true);
+    const bool childAllowed = !split || LINK_IS_CHILD;
+    const bool adultAllowed = !split || LINK_IS_ADULT;
+    if ((childAllowed && parentRegion->childDay && canCollectAtAgeTime(logic->IsChild, logic->AtDay)) ||
+        (childAllowed && parentRegion->childNight && canCollectAtAgeTime(logic->IsChild, logic->AtNight)) ||
+        (adultAllowed && parentRegion->adultDay && canCollectAtAgeTime(logic->IsAdult, logic->AtDay)) ||
+        (adultAllowed && parentRegion->adultNight && canCollectAtAgeTime(logic->IsAdult, logic->AtNight))) {
         conditionsMet = true;
     }
 

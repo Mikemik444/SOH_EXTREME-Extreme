@@ -96,7 +96,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.SPIRIT_TEMPLE_CHILD_CLIMB, world, [
         (Regions.SPIRIT_TEMPLE_CENTRAL_CHAMBER, lambda bundle: (has_explosives(bundle) &
-            extreme_requirement(bundle, "shuffle_boulder_soul", "Boulder Soul")) | (
+            extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul")) | (
             OptionFilter(SunlightArrows, True) & can_use(Items.LIGHT_ARROW, bundle)))
     ])
 
@@ -104,7 +104,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.SPIRIT_TEMPLE_EARLY_ADULT, world, [
         (Locations.SPIRIT_TEMPLE_COMPASS_CHEST, lambda bundle: can_use(
-            Items.HOOKSHOT, bundle) & can_use(Items.ZELDAS_LULLABY, bundle)),
+            Items.HOOKSHOT, bundle) & (Has('Song Effect: Spirit Temple Room 14') if world.options.song_check_locations.value else can_use(Items.ZELDAS_LULLABY, bundle))),
         (Locations.SPIRIT_TEMPLE_EARLY_ADULT_RIGHT_CHEST, lambda bundle: (can_use_any([Items.FAIRY_BOW, Items.HOOKSHOT, Items.FAIRY_SLINGSHOT, Items.BOOMERANG, Items.BOMBCHUS_5], bundle) | (can_use(
             Items.BOMB_BAG, bundle) & is_adult(bundle) & can_do_trick(Tricks.SPIRIT_LOWER_ADULT_SWITCH, bundle))) & (can_use(Items.HOVER_BOOTS, bundle) | can_jump_slash_except_hammer(bundle))),
         (Locations.SPIRIT_TEMPLE_FIRST_MIRROR_LEFT_CHEST,
@@ -129,9 +129,9 @@ def set_region_rules(world: "SohWorld") -> None:
             small_keys(Items.SPIRIT_TEMPLE_SMALL_KEY, 5, bundle) & has_explosives(bundle) & can_use(Items.STICKS, bundle)) | (small_keys(Items.SPIRIT_TEMPLE_SMALL_KEY, 3, bundle) & (can_use(Items.FIRE_ARROW, bundle) | (can_do_trick(Tricks.SPIRIT_MAP_CHEST, bundle) & can_use(Items.FAIRY_BOW, bundle))) & can_use(Items.SILVER_GAUNTLETS, bundle))),
         (Locations.SPIRIT_TEMPLE_SUN_BLOCK_ROOM_CHEST, lambda bundle: sun_block_chest(bundle)),
         (Locations.SPIRIT_TEMPLE_STATUE_ROOM_HAND_CHEST, lambda bundle: small_keys(Items.SPIRIT_TEMPLE_SMALL_KEY,
-         3, bundle) & can_use(Items.SILVER_GAUNTLETS, bundle) & can_use(Items.ZELDAS_LULLABY, bundle)),
+         3, bundle) & can_use(Items.SILVER_GAUNTLETS, bundle) & (Has('Song Effect: Spirit Temple Room 5') if world.options.song_check_locations.value else can_use(Items.ZELDAS_LULLABY, bundle))),
         (Locations.SPIRIT_TEMPLE_STATUE_ROOM_NORTHEAST_CHEST, lambda bundle: small_keys(Items.SPIRIT_TEMPLE_SMALL_KEY, 3, bundle) & can_use(Items.SILVER_GAUNTLETS, bundle)
-         & can_use(Items.ZELDAS_LULLABY, bundle) & (can_use_any([Items.HOOKSHOT, Items.HOVER_BOOTS], bundle) | can_do_trick(Tricks.SPIRIT_LOBBY_JUMP, bundle))),
+         & (Has('Song Effect: Spirit Temple Room 5') if world.options.song_check_locations.value else can_use(Items.ZELDAS_LULLABY, bundle)) & (can_use_any([Items.HOOKSHOT, Items.HOVER_BOOTS], bundle) | can_do_trick(Tricks.SPIRIT_LOBBY_JUMP, bundle))),
         (Locations.SPIRIT_TEMPLE_GS_HALL_AFTER_SUN_BLOCK_ROOM, lambda bundle: (has_explosives(bundle) & can_use(Items.BOOMERANG, bundle) & can_use(Items.HOOKSHOT, bundle)) | (can_use(Items.BOOMERANG, bundle) & small_keys(
             Items.SPIRIT_TEMPLE_SMALL_KEY, 5, bundle) & has_explosives(bundle)) | (can_use(Items.HOOKSHOT, bundle) & can_use(Items.SILVER_GAUNTLETS, bundle) & small_keys(Items.SPIRIT_TEMPLE_SMALL_KEY, 2, bundle))),
         (Locations.SPIRIT_TEMPLE_GS_LOBBY, lambda bundle: ((has_explosives(bundle) | small_keys(Items.SPIRIT_TEMPLE_SMALL_KEY, 2, bundle)) & can_do_trick(Tricks.SPIRIT_LOBBY_GS, bundle) & can_use(Items.BOOMERANG, bundle) & (can_use(Items.HOOKSHOT, bundle) | can_use(Items.HOVER_BOOTS, bundle) | can_do_trick(Tricks.SPIRIT_LOBBY_JUMP, bundle))) | (can_do_trick(
@@ -200,8 +200,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Spirit Temple Beyond Final Locked Door
     # Locations
     add_locations(Regions.SPIRIT_TEMPLE_BEYOND_FINAL_LOCKED_DOOR, world, [
-        (Locations.SPIRIT_TEMPLE_BOSS_KEY_CHEST, lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) & ((take_damage(bundle)
-         & can_do_trick(Tricks.FLAMING_CHESTS, bundle)) | (can_use(Items.FAIRY_BOW, bundle) & can_use(Items.HOOKSHOT, bundle)))),
+        (Locations.SPIRIT_TEMPLE_BOSS_KEY_CHEST, lambda bundle: (Has('Song Effect: Spirit Temple Room 24') if world.options.song_check_locations.value else can_use(Items.ZELDAS_LULLABY, bundle)) & ((take_damage(bundle)
+         & can_do_trick(Tricks.FLAMING_CHESTS, bundle)) | ((True_() if world.options.switch_flag_item.value else can_use(Items.FAIRY_BOW, bundle)) & can_use(Items.HOOKSHOT, bundle)))),
         (Locations.SPIRIT_TEMPLE_TOPMOST_CHEST, lambda bundle: (can_use(Items.MIRROR_SHIELD, bundle) & (can_jump_slash(bundle) | has_explosives(bundle) | (can_do_trick(Tricks.HOOKSHOT_EXTENSION,
          bundle) & (can_use_any([Items.FAIRY_BOW, Items.FAIRY_SLINGSHOT, Items.HOOKSHOT], bundle))))) | (OptionFilter(SunlightArrows, True) & can_use(Items.LIGHT_ARROW, bundle))),
         (Locations.SPIRIT_TEMPLE_ADULT_CLIMB_LEFT_HEART,

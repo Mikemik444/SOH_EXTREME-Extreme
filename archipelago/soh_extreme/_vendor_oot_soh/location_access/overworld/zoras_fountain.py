@@ -167,8 +167,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.ZF_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.ZF_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
-         (Has("Song Effect: Zora's Fountain Great Fairy Fountain") if world.options.song_check_locations.value else True_()))
+         lambda bundle: (Has("Song Effect: Zora's Fountain Great Fairy Fountain") if world.options.song_check_locations.value
+                         else can_use(Items.ZELDAS_LULLABY, bundle)))
     ])
     # Connections
     connect_regions(Regions.ZF_GREAT_FAIRY_FOUNTAIN, world, [

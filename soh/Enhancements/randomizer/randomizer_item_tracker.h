@@ -54,7 +54,7 @@ bool HasEquipment(ItemTrackerItem);
 #define IM_COL_PURPLE IM_COL32(180, 90, 200, 255)
 #define IM_COL_LIGHT_YELLOW IM_COL32(255, 255, 130, 255)
 
-static std::array<const char*, 19> itemTrackerWindowIDs = { "Item Tracker",
+static std::array<const char*, 25> itemTrackerWindowIDs = { "Item Tracker",
                                                             "Inventory Items Tracker",
                                                             "Equipment Items Tracker",
                                                             "Misc Items Tracker",
@@ -72,6 +72,12 @@ static std::array<const char*, 19> itemTrackerWindowIDs = { "Item Tracker",
                                                             "Silver Rupee Tracker",
                                                             "Fishing Pole Tracker",
                                                             "Personal Notes",
+                                                            "Song Notes Tracker",
+                                                            "Switch Flags Tracker",
+                                                            "Song Effects Tracker",
+                                                            "Abilities Tracker",
+                                                            "Bean Soul Tracker",
+                                                            "Jabber Nut Tracker",
                                                             "Total Checks" };
 void ItemTracker_LoadFromPreset(const nlohmann::json& trackerInfo);
 

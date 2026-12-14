@@ -1,5 +1,5 @@
 #pragma once
-// The game owns a windowless UT host. It is a read-only Tracker client, never
+// The game owns a windowless AP evaluator. It is a read-only Tracker client, never
 // a second game/item consumer. No Windows types leak into game headers.
 #include <memory>
 #include <string>
@@ -11,7 +11,7 @@ class TrackerWorker {
     ~TrackerWorker();
     TrackerWorker(const TrackerWorker&) = delete;
     TrackerWorker& operator=(const TrackerWorker&) = delete;
-    bool Start(const std::string& runtimeHint, const std::string& bootstrapJson, std::string& error);
+    bool Start(const std::string& runtimeHint, const std::string& bootstrapJson, std::string& error, bool native = true);
     bool IsRunning(std::string& error);
     void Stop();
     const std::string& RuntimePath() const;

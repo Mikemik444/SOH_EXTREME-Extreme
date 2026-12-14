@@ -1,6 +1,6 @@
 from dataclasses import dataclass, fields
 from Options import Toggle, Choice, Range, OptionGroup, OptionSet
-from ._vendor_oot_soh.Options import SohOptions, soh_option_groups
+from ._vendor_oot_soh.Options import AgeInteractionChoice, FirstInteraction, SohOptions, soh_option_groups
 from .EntranceOptions import *
 from .SongNotes import SONG_NOTE_KEYS, normalize_song_selection
 
@@ -176,9 +176,9 @@ class ShuffleBeanSouls(Toggle):
 class SongCheckLocations(Toggle):
     """Each eligible physical song-effect spot will be a separate AP check.
 
-    A shuffled effect receipt will replay the corresponding effect when entering
-    its room, without replaying the song. Requires the matching EXTREME
-    native client and APWorld from the same source revision.
+    Owned effects activate on scene entry. Play the correct song at the spot
+    to send its separate check, in either order. Walk up to an unlocked
+    Water Temple emblem to select that level. Board the boat to start it.
     """
     display_name = "Song Check Locations"
     default = 0
@@ -192,8 +192,10 @@ class ShuffleDivingGameRupees(Toggle):
     display_name = "Shuffle Diving Game Rupees (3 Stages)"
     default = 0
 
-class SwitchSendsCheck(Toggle):
-    """Standing on a floor plate submits its On AP location without activating it.
+class SwitchSendsCheck(FirstInteraction):
+    """False disables physical switch checks. True shares each check across ages.
+    Age-dependent gives Child and Adult separate checks for reachable actions.
+    Standing on a floor plate submits its On AP location without activating it.
 
     True two-position toggles need separate activation checks for both states.
     Timed and toggle switches also have checks, and are physically usable only
@@ -202,12 +204,14 @@ class SwitchSendsCheck(Toggle):
     display_name = "Switch Sends Check"
     default = 0
 
-class SwitchFlagItem(Toggle):
-    """Shuffle one unlock item per scene/switch flag, for every cataloged switch.
+class SwitchFlagItem(FirstInteraction):
+    """False uses ordinary switches. True gives each scene flag one shared item.
+    Age-dependent gives each age its own unlock for the dungeons it can enter.
+    This does not change Switch Sends Check.
 
-    Permanent flags automatically activate on room entry and immediately on
-    receipt in that room. Timed, toggle and blue/pressure switches remain
-    manual after receipt and never automatically set their room flags.
+    Owned switches activate on scene entry or receipt in that scene. Timers,
+    toggles and pressure plates then behave normally. Activation alone
+    never sends a check. Enable Switch Sends Check for physical checks.
     """
     display_name = "Switch Flag Item"
     default = 0
@@ -228,9 +232,11 @@ class AgeDependentChests(Choice):
     option_dungeons = 3
     default = 0
 
-class GossipStoneReadChecks(Toggle):
-    """Add one independent AP reward for first talking to each uniquely identifiable
-    Gossip Stone (38 total). This is separate from fairy drops and NPC Speech.
+class GossipStoneReadChecks(FirstInteraction):
+    """False disables reads. True shares each read. Age-dependent gives a
+    separate reward for each age that can reach the same stone.
+    Add one independent AP reward for first talking to each uniquely identifiable
+    Gossip Stone (40 total). This is separate from fairy drops and NPC Speech.
     Hints themselves remain normal. Stones lacking reliable actor identity are
     intentionally excluded to prevent misreported checks.
     """
@@ -278,9 +284,10 @@ class SceneTransitionChecks(Choice):
     alias_yes = 1
     default = 0
 
-class NpcSpeechSanity(Toggle):
+class NpcSpeechSanity(FirstInteraction):
     """The first conversation with each catalogued NPC is an Archipelago check.
-    Later conversations behave normally. Moving characters and transformed
+    False disables checks. True shares the first talk. Age-dependent gives
+    each reachable age its own first talk. Moving characters and transformed
     versions share one check; a shopkeeper has one check, not one per shelf.
     NPC Soul, the NPC's language, and physical access apply when shuffled.
     Changing this option or upgrading a legacy speech seed requires generation
@@ -389,7 +396,10 @@ class ExtremeTrapFillerReplacement(Range):
 # Native location families added by the SOH-EXTREME Ship fork but not present in
 # the stock Archipelago-SoH option dataclass.  These are first-class AP options
 # so an AP save never inherits an invisible local randomizer value.
-class ShuffleRocks(Toggle):
+class ShuffleRocks(FirstInteraction):
+    """False disables small rock checks. True gives one reward per rock.
+    Age-dependent gives a reward at each reachable age. Boulders are separate.
+    """
     display_name = "Shuffle Rocks"
 class ShuffleBoulders(Choice):
     """Which boulder locations become checks (separate from Boulder Souls)."""
@@ -405,12 +415,28 @@ class ShuffleIcicles(Toggle):
     display_name = "Shuffle Icicles / Stalagmites"
 class ShuffleRedIce(Toggle):
     display_name = "Shuffle Red Ice"
-class ShuffleSigns(Choice):
+class BreakableSignChecks(FirstInteraction):
+    """Receive a check when a piece breaks off a wooden sign.
+    False disables break checks. True shares each reward. Age-dependent
+    gives each reachable age its own reward. Independent of Shuffle Signs.
+    """
+    display_name = "Breakable Sign Checks"
+
+
+class ShuffleSigns(AgeInteractionChoice):
+    """False / off disables signs. True / all shuffles every sign.
+    Age-dependent gives each reachable age a reward for reading the sign.
+    The one-time Royal Tomb opening stays shared. Dungeon and overworld
+    scopes keep one shared reward per sign.
+    """
     display_name = "Shuffle Signs"
     option_off = 0
     option_dungeons = 1
     option_overworld = 2
     option_all = 3
+    option_age_dependent = 4
+    alias_false = 0
+    alias_true = 3
     default = 0
 class ShuffleBeggar(Toggle):
     display_name = "Shuffle Market Beggar"
@@ -455,6 +481,7 @@ class SohExtremeOptions(SohOptions):
     shuffle_icicles: ShuffleIcicles
     shuffle_red_ice: ShuffleRedIce
     shuffle_signs: ShuffleSigns
+    breakable_sign_checks: BreakableSignChecks
     shuffle_beggar: ShuffleBeggar
     shuffle_chest_minigame: ShuffleChestMinigame
     shuffle_wonder_items: ShuffleWonderItems
@@ -523,7 +550,7 @@ extreme_option_groups = list(_base_option_groups) + [
     ENTRANCE_GROUP,
     OptionGroup("SOH-EXTREME Fork Location Shuffles", [
         ShuffleRocks, ShuffleBoulders, ShuffleBushes, ShuffleIcicles, ShuffleRedIce,
-        ShuffleSigns, ShuffleBeggar, ShuffleChestMinigame, ShuffleWonderItems,
+        ShuffleSigns, BreakableSignChecks, ShuffleBeggar, ShuffleChestMinigame, ShuffleWonderItems,
         ShuffleSilver, ShuffleButterflyFairies,
     ]),
     OptionGroup("SOH-EXTREME Abilities & Souls", [

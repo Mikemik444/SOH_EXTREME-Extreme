@@ -9,8 +9,7 @@ import json
 from importlib.resources import files
 from Options import OptionError
 from rule_builder.rules import Has
-from .EnemyRoomLogic import NativeEnemyRegions, event_item
-from .RegionalObjectSouls import soul_for_area
+from .EnemyRoomLogic import NativeEnemyRegions, NativeRoomCompiler, event_item
 from ._vendor_oot_soh import LogicHelpers as H
 from ._vendor_oot_soh.Enums import Items, Regions
 
@@ -62,8 +61,19 @@ def install_rules(world):
                 flag=('LOGIC_DEKU_TREE_1F_BROKE_WEB' if row['room']==0
                       else 'LOGIC_DEKU_TREE_B1_BROKE_WEB')
                 rule=Has(event_item(flag))
+            elif row['id'] == 9821003:
+                rule=H.can_burn_deku_scrub_web(bundle)
+            elif row['id'] == 9821004:
+                rule=H.can_clear_deku_torch_web(bundle)
+            elif row['room'] == 2:
+                # The Slingshot Room has no lit torch. An unlit stick or a
+                # normal arrow alone cannot ignite its hanging web.
+                rule=H.has_fire_source(bundle)
             else:
                 rule=H.has_fire_source_with_torch(bundle)
+                # The two back-lobby exits have their own permanently lit torch.
+                if row['id'] in (9821005, 9821006):
+                    rule=rule | H.can_use(Items.FAIRY_BOW,bundle)
         elif row['method']=='blast_or_smash':
             # Deku Tree B1: this is a real Bg_Breakwall behind the torch/web
             # approach, not a loose Rock or Boulder Soul actor. Match the
@@ -71,17 +81,26 @@ def install_rules(world):
             rule=(H.has_fire_source_with_torch(bundle) |
                   H.can_use(Items.FAIRY_BOW,bundle)) & H.blast_or_smash(bundle)
         elif row['method']=='dmt_bombstone':
-            # This is Bg_Spot16_Bombstone, NOT a generic bombable wall.
-            # Keep the real source obstacle's Normal Boulder Soul, including
-            # the Death Mountain Trail regional variant, alongside explosives.
-            rule=H.has_explosives(bundle)
-            mode=world.options.shuffle_boulder_soul.value
-            if mode:
-                rule=rule & Has(soul_for_area('Normal Boulder Soul', mode,
-                                             'Death Mountain Trail'))
-        else:
-            # Physical breakable wall/floor checks allow the Megaton Hammer
-            # wherever the game lets that actor be destroyed by hammer impact.
-            # Keep the separate DMT entrance boulder rule above explosives-only.
+            # Reaching the open entrance as Adult never breaks the Child actor.
+            rule=H.can_break_dc_entrance_boulder(bundle)
+        elif row['id'] == 9820028:
+            # Adult has a sliding shutter opened by the rolling Goron.
+            # Opening it cannot report the Child wall destruction.
+            from ._vendor_oot_soh.location_access.overworld.goron_city import can_break_shop_wall
+            rule=can_break_shop_wall(bundle)
+        elif row['actor'] == 89:
+            # Bg_Breakwall accepts explosion or hammer swing (0x48).
             rule=H.blast_or_smash(bundle)
+        else:
+            # The other wall actors test for an explosive actor or 0x08.
+            rule=H.has_explosives(bundle)
+            if row['id'] == 9820015:
+                # Destroy the floor on the main side before diving to the
+                # cage. Use the same low-water logic as native room travel,
+                # including shuffled water effects and door settings.
+                low=NativeRoomCompiler(world).expr('logic->WaterLevel(WL_LOW)',row['region'])
+                rule=rule & low
+            elif row['scene'] == 97:
+                # Same approach as the Gossip Stone behind the cracked wall.
+                rule=rule & (H.fire_timer_at_least(bundle,16) | H.hearts_at_least(bundle,3))
         world.set_rule(location,rule)

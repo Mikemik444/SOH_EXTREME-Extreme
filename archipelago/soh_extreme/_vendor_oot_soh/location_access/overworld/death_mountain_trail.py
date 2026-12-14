@@ -73,8 +73,9 @@ def set_region_rules(world: "SohWorld") -> None:
                 (has_item(LocalEvents.DMT_BEAN_PLANTED, bundle) & has_item(Items.GORONS_BRACELET, bundle))
                 | (can_use(Items.HOVER_BOOTS, bundle) & can_do_trick(Tricks.DMT_CLIMB_HOVERS, bundle)))))
             & (is_adult(bundle) | has_item(Items.HYLIAN_SHIELD, bundle) | can_use(Items.NAYRUS_LOVE, bundle))),
-        (Regions.DODONGOS_CAVERN_ENTRYWAY, lambda bundle: has_explosives(
-            bundle) | has_item(Items.GORONS_BRACELET, bundle) | is_adult(bundle)),
+        # Physical opening 4. ER and age-split transitions inherit this exact edge.
+        (Regions.DODONGOS_CAVERN_ENTRYWAY, lambda bundle:
+         is_adult(bundle) | can_break_dc_entrance_boulder(bundle)),
         # The cow grotto is on the rockfall approach, BELOW the summit climb.
         # Preserve the explosives and rock soul needed to clear that approach
         # and the covering boulder. The shared grotto rule also requires Shovel.
@@ -186,8 +187,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.DMT_GREAT_FAIRY_FOUNTAIN, world, [
         (Locations.DMT_GREAT_FAIRY_REWARD,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle) &
-         (Has('Song Effect: Death Mountain Trail Great Fairy Fountain') if world.options.song_check_locations.value else True_()))
+         lambda bundle: (Has('Song Effect: Death Mountain Trail Great Fairy Fountain') if world.options.song_check_locations.value
+                         else can_use(Items.ZELDAS_LULLABY, bundle)))
     ])
     # Connections
     connect_regions(Regions.DMT_GREAT_FAIRY_FOUNTAIN, world, [

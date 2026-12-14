@@ -12,6 +12,13 @@ The script requires an Ubuntu/Debian distribution with `apt-get` and
 missing packages and fetched build dependencies. It checks dependencies known
 to be needed, but future/optional CMake requirements may still need additions.
 
+For Windows with Ubuntu WSL2, run `BUILD_LINUX_WSL.cmd` in this checkout.
+Install rsync in Ubuntu if missing. The helper mirrors local build inputs into
+a generated directory under `~/.cache/soh-extreme` and copies the verified
+tarball back to `artifacts/linux/`. Changes in the generated mirror are
+overwritten by subsequent runs. The helper leaves your Git clones alone.
+Use LF line endings for shell scripts.
+
 ## macOS (Intel or Apple Silicon)
 
 Run `bash build-macos.sh` in the repository root. The script checks Xcode
@@ -26,18 +33,14 @@ may request administrator authorization. Native architecture is used.
 - Linux: `artifacts/linux/`, build cache: `build-linux/`
 - macOS: `artifacts/macos/`, build cache: `build-macos/`
 
-The asset archive `soh.o2r` and executable are copied only on successful
-build. `soh_extreme.apworld` is copied if present; it is **not generated** by
-these scripts. Runtime libraries and additional assets might still be needed.
+The Linux build produces `SOH-EXTREME-linux-<architecture>.tar.gz` with
+the executable, libAPCpp.so, soh.o2r, extractor resources, a matching
+soh_extreme.apworld built from the current source, and a launcher. The
+packager checks dynamic linking and writes SHA256SUMS. Extract it, place
+your own compatible oot.o2r or oot.otr alongside launch.sh, then run
+`./launch.sh`. See `tools/linux-README.txt` for tracker setup. Rebuild
+locally if your distribution lacks the required runtime library versions.
+Set SOH_LINUX_BUILD_DIR to an absolute path to override the build cache.
 
-## Known status / limitations
-
-Both scripts use the repository's existing native CMake targets. They do not
-prove that all current C++ code is portable to Linux/macOS. Platform-specific
-compile/link errors or third-party dependency issues may still need source
-changes. The scripts automatically normalize CRLF line endings in vendored
-libultraship patch files to prevent the ImGui patch error previously seen on
-WSL Windows-drive checkouts. The original Windows `build.cmd` is unchanged.
-
-For a cloned repository, merge `.gitattributes` with any custom rules in your
-existing file. It preserves LF for patches and shell scripts.
+The macOS script copies an existing APWorld if present. Additional runtime
+libraries may be required. The Windows build.cmd is unchanged.

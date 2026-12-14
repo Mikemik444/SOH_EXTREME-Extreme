@@ -20,8 +20,29 @@ TAG_ALIASES = {"Deku Tree": "Great_Deku_Tree", "Hyrule Market": "Hyrule_Market",
  "Zora's River": "Zoras_River", "Zora's Domain": "Zoras_Domain",
  "Zora's Fountain": "Zoras_Fountain", "Gerudo Training Ground": "Gerudo_Training_Ground"}
 
-def active_souls(kind, mode):
-    """Only create region-scoped Boulder Souls where that obstacle exists.
+@lru_cache(maxsize=1)
+def npc_soul_areas():
+    """Physical speakers, including non-shuffled scrubs and story actors."""
+    from types import SimpleNamespace
+    from .NpcSpeech import CATALOG
+    from ._vendor_oot_soh.Enums import Regions
+
+    # Keep actors such as Ruto and Nabooru even where the one-shot speech
+    # reward is excluded. Their roles in the dungeon still exist.
+    areas = {area_from_region(Regions[route["region"]])
+             for conversation in CATALOG for route in conversation["routes"]}
+    tags = (LocTag.Scrub | LocTag.Shop | LocTag.Merchant | LocTag.Trade_Location |
+            LocTag.Shooting_Minigame | LocTag.House_of_Skulltula_Reward)
+    for name, info in location_data_table.items():
+        if (info.tags or LocTag(0)) & tags:
+            areas.add(area_for_location(SimpleNamespace(name=name, parent_region=SimpleNamespace(name=""))))
+    # Sheik's Serenade reward has no repeatable NPC speech entry.
+    areas.add("Ice Cavern")
+    return frozenset(areas)
+
+
+def active_souls(kind, mode, *, revision=1):
+    """Create regional Souls only where their physical interaction exists.
 
     The physical census is independent of Boulder Sanity: turning boulder
     checks off must not remove Souls needed to traverse boulder-gated routes.
@@ -33,7 +54,10 @@ def active_souls(kind, mode):
     if mode in (2, 3):
         areas = (boulder_soul_areas(kind) if kind in BOULDER_SOUL_KINDS else
                  rock_soul_areas() if kind == "Rock Soul" else
-                 pot_soul_areas() if kind == "Pot Soul" else AREA_NAMES)
+                 pot_soul_areas() if kind == "Pot Soul" else
+                 npc_soul_areas() if kind == "NPC Soul" and revision else AREA_NAMES)
+        if not revision and kind == "Normal Boulder Soul":
+            areas = areas - {"Spirit Temple"}
         regional = tuple(f"{kind} - {area}" for area in AREA_NAMES if area in areas)
         return ((kind,) + regional) if mode == 3 else regional
     raise ValueError(f"Unknown {kind} mode: {mode}")
@@ -81,6 +105,11 @@ def boulder_soul_areas(kind):
             if ENDPOINT_SOUL_KINDS.get(entry['id']) == kind:
                 areas.add(area_from_region(entry['source']))
 
+    if kind == "Normal Boulder Soul":
+        # Bg_Jya_Bombchuiwa seals the child-climb sunlight shaft. This
+        # vanilla route is gated even though the actor has no sanity check.
+        areas.add("Spirit Temple")
+
     if kind == "Golden Boulder Soul":
         # The Golden-Gauntlets moveable obstruction at the fairy fountain and
         # the one inside Ganon's Castle are not in ForkLocations (not checks).
@@ -118,6 +147,7 @@ def pot_soul_areas():
     return frozenset(areas)
 
 
+@lru_cache(maxsize=1)
 def rock_soul_areas():
     """Areas containing real small rocks or rock-covered entrances.
 
@@ -208,6 +238,10 @@ def area_for_location(location, fork_location=None):
             return 'Gerudo Fortress'
     region = str(fork_location.region if fork_location is not None else location.parent_region.name).upper()
     normalized_region = region.replace("_", " ").replace("'", "")
+    # Unlike location tags ("Zoras_River"), the parent of the unshuffled
+    # Magic Bean Salesman event is the singular stock "Zora River".
+    if normalized_region == "ZORA RIVER":
+        return "Zora's River"
     # Ganon's Tower, its stairs/pot room and Ganondorf's lair belong to the
     # Ganon's Castle Soul area.  The fork uses RR_GANONS_TOWER_* rather than
     # RR_GANONS_CASTLE_* for these physical rooms.

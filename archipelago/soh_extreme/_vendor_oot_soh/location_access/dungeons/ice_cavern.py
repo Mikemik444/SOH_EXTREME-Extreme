@@ -4,10 +4,11 @@ if TYPE_CHECKING:
     from ... import SohWorld
 
 
-class EventLocations(StrEnum):
-    ICE_CAVERN_MAP_ROOM_BLUE_FIRE_ACCESS = "Ice Cavern Map Room Blue Fire Access"
-    ICE_CAVERN_COMPASS_ROOM_BLUE_FIRE_ACCESS = "Ice Cavern Compass Room Blue Fire Access"
-    ICE_CAVERN_BLOCK_ROOM_BLUE_FIRE_ACCESS = "Ice Cavern Block Room Blue Fire Access"
+# NativeRoomCompiler installs the three Blue Fire refills in the Map Room,
+# Compass Room and Block Room Nooks, with their exact door and puzzle routes.
+# Duplicate events on the broader stock regions could bypass those routes.
+def block_ledge(bundle):
+    return can_grab(bundle) | (is_adult(bundle) & can_ground_jump(bundle))
 
 
 def set_region_rules(world: "SohWorld") -> None:
@@ -61,11 +62,6 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
 
     # Ice Cavern Map Room
-    # Events
-    add_events(Regions.ICE_CAVERN_MAP_ROOM, world, [
-        (EventLocations.ICE_CAVERN_MAP_ROOM_BLUE_FIRE_ACCESS,
-         Events.CAN_ACCESS_BLUE_FIRE, lambda bundle: True_())
-    ])
     # Locations
     add_locations(Regions.ICE_CAVERN_MAP_ROOM, world, [
         (Locations.ICE_CAVERN_MAP_CHEST, lambda bundle: blue_fire(bundle)),
@@ -81,11 +77,6 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
 
     # Ice Cavern Compass Room
-    # Events
-    add_events(Regions.ICE_CAVERN_COMPASS_ROOM, world, [
-        (EventLocations.ICE_CAVERN_COMPASS_ROOM_BLUE_FIRE_ACCESS,
-         Events.CAN_ACCESS_BLUE_FIRE, lambda bundle: True_())
-    ])
     # Locations
     add_locations(Regions.ICE_CAVERN_COMPASS_ROOM, world, [
         (Locations.ICE_CAVERN_COMPASS_CHEST,
@@ -101,27 +92,30 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
 
     # Ice Cavern Main
-    # Events
-    add_events(Regions.ICE_CAVERN_BLOCK_ROOM, world, [
-        (EventLocations.ICE_CAVERN_BLOCK_ROOM_BLUE_FIRE_ACCESS,
-         Events.CAN_ACCESS_BLUE_FIRE, lambda bundle: True_())
-    ])
     # Locations
     add_locations(Regions.ICE_CAVERN_BLOCK_ROOM, world, [
         (Locations.ICE_CAVERN_GS_PUSH_BLOCK_ROOM, lambda bundle: hookshot_or_boomerang(bundle) | (can_do_trick(Tricks.ICE_BLOCK_GS, bundle) & is_adult(
             bundle) & can_use(Items.HOVER_BOOTS, bundle) & can_get_enemy_drop(bundle, Enemies.GOLD_SKULLTULA, EnemyDistance.SHORT_JUMPSLASH))),
-        (Locations.ICE_CAVERN_SLIDING_BLOCK_ROOM_RUPEE1, lambda bundle: can_use(
-            Items.SONG_OF_TIME, bundle) | can_use(Items.BOOMERANG, bundle)),
-        (Locations.ICE_CAVERN_SLIDING_BLOCK_ROOM_RUPEE2, lambda bundle: can_use(
-            Items.SONG_OF_TIME, bundle) | can_use(Items.BOOMERANG, bundle)),
-        (Locations.ICE_CAVERN_SLIDING_BLOCK_ROOM_RUPEE3, lambda bundle: can_use(
-            Items.SONG_OF_TIME, bundle) | can_use(Items.BOOMERANG, bundle))
+        (Locations.ICE_CAVERN_SLIDING_BLOCK_ROOM_RUPEE1, lambda bundle: can_use(Items.BOOMERANG, bundle) | (block_ledge(bundle) & can_use(Items.SONG_OF_TIME, bundle))),
+        (Locations.ICE_CAVERN_SLIDING_BLOCK_ROOM_RUPEE2, lambda bundle: can_use(Items.BOOMERANG, bundle) | (block_ledge(bundle) & can_use(Items.SONG_OF_TIME, bundle))),
+        (Locations.ICE_CAVERN_SLIDING_BLOCK_ROOM_RUPEE3, lambda bundle: can_use(Items.BOOMERANG, bundle) | (block_ledge(bundle) & can_use(Items.SONG_OF_TIME, bundle)))
     ])
     # Connections
     connect_regions(Regions.ICE_CAVERN_BLOCK_ROOM, world, [
         (Regions.ICE_CAVERN_HUB, lambda bundle: can_clear_stalagmite(bundle)),
-        (Regions.ICE_CAVERN_BEFORE_FINAL_ROOM, lambda bundle: blue_fire(bundle) & (
-            can_grab(bundle) | (is_adult(bundle) & can_ground_jump(bundle))))
+        # The nooks contain two silver pickups. Only the second exit
+        # crosses the shutter and inherits SILVER_EDGE_REQUIREMENTS.
+        (Regions.ICE_CAVERN_BLOCK_ROOM_NOOKS, block_ledge),
+        (Regions.ICE_CAVERN_AFTER_BLOCK_ROOM, block_ledge)
+    ])
+    connect_regions(Regions.ICE_CAVERN_BLOCK_ROOM_NOOKS, world, [
+        (Regions.ICE_CAVERN_BLOCK_ROOM, lambda bundle: True_())
+    ])
+    # The twelve Near End icicles are beyond the shutter but before
+    # the next red ice barricade. Keep reverse traversal separate.
+    connect_regions(Regions.ICE_CAVERN_AFTER_BLOCK_ROOM, world, [
+        (Regions.ICE_CAVERN_BLOCK_ROOM, lambda bundle: True_()),
+        (Regions.ICE_CAVERN_BEFORE_FINAL_ROOM, lambda bundle: blue_fire(bundle))
     ])
 
     # Ice Cavern Before Final Room
@@ -134,7 +128,7 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Connections
     connect_regions(Regions.ICE_CAVERN_BEFORE_FINAL_ROOM, world, [
-        (Regions.ICE_CAVERN_BLOCK_ROOM, lambda bundle: blue_fire(bundle)),
+        (Regions.ICE_CAVERN_AFTER_BLOCK_ROOM, lambda bundle: blue_fire(bundle)),
         (Regions.ICE_CAVERN_FINAL_ROOM, lambda bundle: True_())
     ])
 

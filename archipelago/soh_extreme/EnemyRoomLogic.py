@@ -372,7 +372,13 @@ class NativeRoomCompiler:
             return {'==':lambda:a==v,'!=':lambda:a!=v,'>=':lambda:a>=v,'<=':lambda:a<=v,'>':lambda:a>v,'<':lambda:a<v}[op]()
         if kind!='call':raise OptionError('Unknown native AST node '+repr(n))
         name,args=n[1:]
-        if name=='Lambda':return self.node(args[0],rr)
+        if name=='Lambda':
+            # Apply the torch requirement inside the permanent action. Keep
+            # the original exported expression as the old slot's action ID.
+            if (rr == 'RR_DEKU_TREE_BASEMENT_LOWER' and
+                    args[0] == parse('HasFireSourceWithTorch() || CanUse(RG_FAIRY_BOW)')):
+                return H.can_burn_deku_scrub_web(b)
+            return self.node(args[0],rr)
         if name=='AnyAgeTime':return self.latch(rr,args[0])
         if name in ('RegionChild','RegionAdult'):
             if len(args)!=1 or args[0][0]!='name' or args[0][1] not in GRAPH:
@@ -399,6 +405,18 @@ class NativeRoomCompiler:
 
     def call(self,name,a,rr,raw=()):
         b=self.bundle(rr);o=self.world.options
+        # Only substitute actions whose effect has already been applied on
+        # scene entry. InteractionLogic evaluates the physical song separately.
+        if name == 'CanUse' and a[0] == 'RG_ZELDAS_LULLABY' and o.song_check_locations.value:
+            effect = {
+                'RR_SHADOW_TEMPLE_DOCK': 'Shadow Temple Room 21',
+                'RR_SPIRIT_TEMPLE_INNER_LEFT_HAND': 'Spirit Temple Room 5',
+                'RR_SPIRIT_TEMPLE_SAND_PIT': 'Spirit Temple Room 14',
+                'RR_SPIRIT_TEMPLE_4F_CENTRAL': 'Spirit Temple Room 24',
+                'RR_GANONS_CASTLE_LIGHT_TRIAL_TRIFORCE_ROOM': "Ganon's Castle Room 9",
+            }.get(rr)
+            if effect:
+                return Has('Song Effect: ' + effect)
         if name=='CanOpenLargeChest':
             return Has('Open Chest', 2 if o.shuffle_open_chest.value==2 else 1) if o.shuffle_open_chest.value else True_()
         if name=='CanRead':return H.extreme_requirement(b,'shuffle_sign_soul','Sign Soul')
@@ -423,6 +441,13 @@ class NativeRoomCompiler:
         if name in SIMPLE_HELPERS:return getattr(H,SIMPLE_HELPERS[name])(b,*a)
         if name in FORMULAS:return self.expr(FORMULAS[name],rr)
         if name=='Get':
+            # Room-local consumers already establish scene entry. Requiring
+            # the source room as well would put its own route behind the item.
+            switch = self._scene_switch(a[0])
+            if switch is not None:
+                return switch
+            if a[0] == 'LOGIC_BOTW_LOWERED_WATER' and o.song_check_locations.value:
+                return Has('Song Effect: Bottom of the Well Room 0')
             if a[0]=='LOGIC_SPIRIT_SUN_BLOCK_TORCH':return False # declared but never set in the supplied native source
             if a[0] not in self.flags and a[0] not in RESOURCES:
                 raise OptionError('Undefined native local event '+a[0])
@@ -494,7 +519,10 @@ class NativeRoomCompiler:
             return H.can_use_bunny_hood(b)
         if name=='SmallKeys':return H.small_keys(Items[KEYS[a[0]]],a[1],b)
         if name=='WaterLevel':
-            formulas = SHUFFLED_WATER_FORMULAS if o.shuffle_dungeon_doors.value else WATER_FORMULAS
+            # Vanilla COULD_* shortcuts assume that playing the song also
+            # changes the water. Shuffled effects invalidate that assumption.
+            formulas = (SHUFFLED_WATER_FORMULAS if o.shuffle_dungeon_doors.value or
+                        o.song_check_locations.value else WATER_FORMULAS)
             return self.expr(formulas[a[0]],rr)
         if name=='CanGroundJumpslash':
             return self.expr('Trick(RT_GROUND_JUMP_HARD) && CanStandingShield() && CanJumpslash() && (CanUse(RG_BOMB_BAG)'+(' || HasItem(RG_GORONS_BRACELET)' if a and a[0] else '')+')',rr)
@@ -565,22 +593,36 @@ class NativeRoomCompiler:
             return normal
         raise OptionError('Unknown native enemy room helper '+name)
 
+    def _scene_switch(self, token):
+        """An owned scene flag is active before the source room is visited."""
+        if not self.world.options.switch_flag_item.value:
+            return None
+        keys = {
+            'LOGIC_DC_LIFT_PLATFORM': ((1, 10),),
+            'LOGIC_DC_STAIRS_ROOM_DOOR': ((1, 25),),
+            'LOGIC_FOREST_DRAINED_WELL': ((3, 38),),
+            'LOGIC_FIRE_LOOP_SWITCH': ((4, 9),),
+            'LOGIC_WATER_TRIAL_RUSTED_SWITCH': ((13, 28),),
+            'LOGIC_SHADOW_TRIAL_LATE_CHEST': ((13, 5),),
+            'LOGIC_SHADOW_TRIAL_RUSTED_SWITCH': ((13, 27),),
+            'LOGIC_FOREST_OPEN_BOSS_HALLWAY': ((3, 16), (3, 17), (3, 18)),
+            'LOGIC_SPIRIT_CHILD_SWITCH_BRIDGE': ((6, 3),),
+            'LOGIC_SPIRIT_4F_SWITCH': ((6, 19),),
+            'LOGIC_SPIRIT_STATUE_SOUTH_DOOR': ((6, 7),),
+            'LOGIC_GTG_UNLOCKED_DOOR_BEHIND_HEAVY_BLOCK': ((11, 15),),
+        }.get(token)
+        if not keys:
+            return None
+        from .SwitchDoors import effect_name
+        return And(*(H.SwitchHas(effect_name(key)) for key in keys))
+
     def _effect_gated_event(self, token, expression, rr):
-        """Match the native room's event to the *item that physically sets it*.
-
-        A shuffled permanent flag or song effect cannot be simulated with the
-        vanilla CanUse(song)/CanHitSwitch action after the patch blocks that
-        action. Unlike a global dungeon gate, this keeps the event at its true
-        physical activation site, so crossing shuffled dungeon doors cannot
-        grant it from an unrelated entrance.
-        """
+        """Keep the exported event and its consumers on the same item rule."""
         w = self.world
-        from .InteractionLocations import CHECKS, SONG_EFFECT_ITEMS, SWITCH_EFFECT_ITEMS, SWITCH_EFFECT_NAMES_BY_KEY
-
-        # Resolve the same permanent item names advertised by Archipelago and
-        # the native client.  Do not hard-code old pre-rename item labels here:
-        # a missing match would otherwise make a shuffled route impossible.
+        from .InteractionLocations import CHECKS, SONG_EFFECT_ITEMS
         if w.options.song_check_locations.value:
+            if token == 'LOGIC_BOTW_LOWERED_WATER':
+                return Has('Song Effect: Bottom of the Well Room 0')
             water_room = {'LOGIC_WATER_LOW': 17, 'LOGIC_WATER_MIDDLE': 1,
                           'LOGIC_WATER_HIGH': 0}.get(token)
             if water_room is not None:
@@ -590,40 +632,73 @@ class NativeRoomCompiler:
                 if len(names) != 1 or next(iter(names)) not in SONG_EFFECT_ITEMS:
                     raise OptionError(f'Missing unique water control effect for room {water_room}')
                 song = next(iter(names))
-                prerequisite = (Has(event_item('LOGIC_WATER_LOW'))
-                                if token == 'LOGIC_WATER_MIDDLE' else True_())
-                # A checked-but-not-yet-unlocked spot cannot perform its
-                # physical Zelda's Lullaby action. The high emblem's exported
-                # native event was unconditional, so also require the song.
-                return (self.expr(expression, rr) & prerequisite & Has(song) &
-                        self.expr('logic->CanUse(RG_ZELDAS_LULLABY)', rr))
+                # Reaching an owned emblem changes the water without a song.
+                # Keep the low/mid approach requirement for the pillar.
+                if token == 'LOGIC_WATER_MIDDLE':
+                    return Has(song) & self.expr('WaterLevel(WL_LOW_OR_MID)', rr)
+                return Has(song)
 
-        if w.options.switch_flag_item.value:
-            switches = {
-                'LOGIC_FOREST_OPEN_BOSS_HALLWAY': ((3,16),(3,17),(3,18)),
-                'LOGIC_SPIRIT_CHILD_SWITCH_BRIDGE': ((6,3),),
-                'LOGIC_SPIRIT_4F_SWITCH': ((6,19),),
-            }.get(token)
-            if switches:
-                names = [SWITCH_EFFECT_NAMES_BY_KEY.get(key) for key in switches]
-                if any(name is None or name not in SWITCH_EFFECT_ITEMS for name in names):
-                    raise OptionError('Missing permanent switch effect for ' + token)
-                return And(*(Has(name) for name in names))
-        return self.expr(expression,rr)
+        if token == 'LOGIC_DEKU_TREE_B1_BROKE_WEB' and rr == 'RR_DEKU_TREE_BASEMENT_LOWER':
+            # Only the lower stick carry and bow trick need this flame.
+            # The upper platform's separate direct fire event stays intact.
+            return H.deku_basement_torch(self.bundle(rr)) & self.expr(expression, rr)
+
+        if token == 'LOGIC_GTG_SILVER_LAVA' and rr == 'RR_GERUDO_TRAINING_GROUND_LAVA_ROOM' and w.options.switch_flag_item.value:
+            # Only the local, unshuffled puzzle requires collecting the fire-ring rupee.
+            from .SwitchDoors import effect_name
+            return self.expr(expression, rr) & H.SwitchHas(effect_name((11, 60)))
+        switch = self._scene_switch(token)
+        return switch if switch is not None else self.expr(expression,rr)
 
     def _effect_gated_exit(self, source, edge):
         """Gate ALL cataloged switch shutters, not one hardcoded Forest door.
 
-        Keep the native physical predicate (including Grab and combat). The
-        switch effect only adds the item's permission for the door to open;
-        manual/blue switches still must be physically operated in the game.
+        Replace pure switch actions. Retain traversal, combat, pressure and
+        timed routes where the initial pulse can expire before crossing.
         """
         rule = self.expr(edge['condition'], source)
         if self.world.options.switch_flag_item.value:
-            from .SwitchDoors import item_for_pair
+            from .SwitchDoors import effect_name
+            pair = (source, edge['target'])
+            if pair == ('RR_SPIRIT_TEMPLE_SHORTCUT', 'RR_SPIRIT_TEMPLE_FOYER'):
+                return self.expr('CanUse(RG_SILVER_GAUNTLETS)', source) & H.SwitchHas(effect_name((6, 11)))
+            if set(pair) == {'RR_DEKU_TREE_BASEMENT_WATER_ROOM_FRONT', 'RR_DEKU_TREE_BASEMENT_WATER_ROOM_BACK'}:
+                # The timed water drop is separate from the explicit log skip.
+                return self.expr('Trick(RT_DEKU_B1_BACKFLIP_OVER_SPIKED_LOG)', source) | (rule & H.SwitchHas(effect_name((0, 62))))
+            # Received corridor orientations replace the eye action. Keep
+            # each physical key threshold and keep the default side free.
+            if pair == ('RR_FOREST_TEMPLE_BLOCK_PUSH_ROOM_TOP', 'RR_FOREST_TEMPLE_NW_HALLWAY_STRAIGHTENED'):
+                return self.expr('SmallKeys(SCENE_FOREST_TEMPLE, 2)', source) & H.SwitchHas(effect_name((3, 32)))
+            if pair == ('RR_FOREST_TEMPLE_FROZEN_EYE_ROOM', 'RR_FOREST_TEMPLE_NE_HALLWAY_TWISTED'):
+                return self.expr('SmallKeys(SCENE_FOREST_TEMPLE, 5)', source) & H.SwitchHas(effect_name((3, 33)))
+            # Gate the jet or flame method alone. Movement and independent
+            # fire sources remain usable without the control item.
+            if set(pair) == {'RR_WATER_TEMPLE_BLOCK_U_BEND', 'RR_WATER_TEMPLE_OUTSIDE_DRAGON_ROOM'}:
+                other = edge['condition'].replace('logic->CanHitSwitch()', 'false').replace(
+                    'logic->CanHitSwitch(ED_BOOMERANG)', 'false')
+                return self.expr(other, source) | (rule & H.SwitchHas(effect_name((5, 61))))
+            if source == 'RR_SPIRIT_TEMPLE_1F_ANUBIS' and edge['target'] in (
+                    'RR_SPIRIT_TEMPLE_RUPEE_BRIDGE_NORTH', 'RR_SPIRIT_TEMPLE_SWITCH_BRIDGE_NORTH'):
+                fire = self.expr('AnyAgeTime([]{return logic->CanKillEnemy(RE_ANUBIS);})', source)
+                return fire | (rule & H.SwitchHas(effect_name((6, 57))))
+            if (source == 'RR_DODONGOS_CAVERN_SECOND_SLINGSHOT_ROOM' and
+                    edge['target'] == 'RR_DODONGOS_CAVERN_BOMB_ROOM_UPPER'):
+                # Only the normal eye route operates the two flame curtains.
+                bypass = self.expr(edge['condition'].replace('logic->CanHitEyeTargets()', 'false'), source)
+                return bypass | (rule & H.SwitchHas(effect_name((1, 57))) & H.SwitchHas(effect_name((1, 58))))
+            if source == 'RR_WATER_TEMPLE_JET_LIFT_2F' and edge['target'] == 'RR_WATER_TEMPLE_JET_LIFT_3F':
+                from .SwitchDoors import effect_name
+                rule &= H.SwitchHas(effect_name((5, 59)))
+            from .SwitchDoors import GATE_BY_PAIR, item_for_pair
             name = item_for_pair(source, edge['target'])
             if name is not None:
-                rule &= Has(name)
+                # Flag-only shutters, including toggles that start on. The
+                # route to the shutter is still required by the parent room.
+                key = GATE_BY_PAIR.get((source, edge['target']))
+                if key in {(0, 4), (1, 25), (3, 37), (4, 60), (6, 7), (6, 14),
+                           (6, 19), (11, 15), (11, 25), (13, 26), (13, 27), (13, 28)}:
+                    return H.SwitchHas(name)
+                rule &= H.SwitchHas(name)
         return rule
 
     def install(self):

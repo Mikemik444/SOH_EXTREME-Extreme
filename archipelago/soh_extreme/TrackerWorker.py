@@ -1,9 +1,9 @@
-"""Private, windowless Universal Tracker host owned by a running SoH game.
+"""Private, windowless check evaluator owned by a running SoH game.
 
 The game starts this through the installed AP runtime. Credentials arrive only
 through an inherited anonymous pipe; no user launcher action or console is used.
-UT still obtains the authoritative slot data and received-item stream from AP
-and performs its own evaluation. This module does not duplicate world rules.
+Both modes obtain the authoritative slot data and receipt stream from AP.
+The built-in mode uses NativeFinder directly. Only UT mode loads a UT engine.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import time
 from urllib.parse import urlsplit
 
 MAX_CONFIG = 16001
+NATIVE_COMPONENT = "SOH-EXTREME Game Finder"
 WORKER_COMPONENT = "SOH-EXTREME Universal Tracker"
 
 
@@ -24,7 +25,9 @@ def parse_config(raw: bytes) -> dict:
     if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_CONFIG:
         raise ValueError("Invalid startup payload size")
     config = json.loads(raw.decode("utf-8"))
-    if not isinstance(config, dict) or set(config) != {"server", "slot_name", "password", "slot", "nonce"}:
+    fields = {"server", "slot_name", "password", "slot", "nonce"}
+    if (not isinstance(config, dict) or set(config) not in (fields, fields | {"native"})
+            or type(config.get("native", False)) is not bool):
         raise ValueError("Invalid startup payload fields")
     for key, maximum in (("server", 4096), ("slot_name", 128), ("password", 4096), ("nonce", 32)):
         value = config[key]
@@ -132,13 +135,23 @@ def make_managed_context(base, config):
 
 async def run_managed(config, ut):
     from .TrackerClient import make_context_class
-    context_type = make_managed_context(make_context_class(ut.TrackerGameContext), config)
+    if config.get("native"):
+        from CommonClient import server_loop
+        from .NativeFinder import native_context_class
+        base = native_context_class()
+        if config.get("finder_transport"):
+            base.finder_transport = "SOHExtremeFinder"
+    else:
+        base = ut.TrackerGameContext
+        server_loop = ut.server_loop
+    context_type = make_managed_context(make_context_class(base), config)
     ctx = context_type(config["server"], config["password"] or None, print_count=False, print_list=False)
     ctx.auth = config["slot_name"]
     tasks = []
     try:
-        ctx.run_generator()
-        ctx.server_task = asyncio.create_task(ut.server_loop(ctx), name="managed UT connection")
+        if not config.get("native"):
+            ctx.run_generator()
+        ctx.server_task = asyncio.create_task(server_loop(ctx), name="game check connection")
         tasks.append(ctx.server_task)
 
         async def lifetime():
@@ -153,11 +166,11 @@ async def run_managed(config, ut):
                 if getattr(ctx, "disconnected_intentionally", False):
                     ctx.worker_exit_code = ctx.worker_exit_code or 22
                     ctx.exit_event.set()
-        tasks.append(asyncio.create_task(lifetime(), name="managed UT lifetime"))
+        tasks.append(asyncio.create_task(lifetime(), name="game check evaluator lifetime"))
         await ctx.exit_event.wait()
         return ctx.worker_exit_code
     except Exception:
-        logging.getLogger("Client").exception("Managed Universal Tracker failed")
+        logging.getLogger("Client").exception("Managed check evaluator failed")
         return 23
     finally:
         watcher = getattr(ctx, "watcher_task", None)
@@ -177,12 +190,21 @@ async def run_managed(config, ut):
         await ctx.shutdown()
 
 
-def run_worker(*args):
+def launch_native(*args):
+    # A mismatched or older bootstrap must never silently select UT.
+    return run_worker(*args, native_only=True)
+
+
+def run_worker(*args, native_only=False):
     # No commands, credentials, arbitrary scripts, or eval come from argv.
     if list(args) != ["--game-owned", "--nogui"]:
         raise SystemExit(20)
     try:
         config = read_config()
+        if native_only and not config.get("native"):
+            raise ValueError("Missing built-in finder mode")
+        if native_only:
+            config["finder_transport"] = True
     except (ValueError, OSError, UnicodeError):
         raise SystemExit(20) from None
     if sys.stdout is None:
@@ -193,6 +215,9 @@ def run_worker(*args):
     # Utils was imported by the Launcher before dispatch. A GUI-frozen launcher
     # with no sys.stdout would otherwise consider its own GUI enabled.
     Utils.gui_enabled = False
+    if config.get("native"):
+        Utils.init_logging("SOH-EXTREME-InGameTracker", exception_logger="Client")
+        raise SystemExit(asyncio.run(run_managed(config, None)))
     try:
         from .BundledTracker import load_tracker_client
         ut = load_tracker_client()
@@ -216,6 +241,9 @@ def launch_tracker(*args):
 
 def register_worker():
     from worlds.LauncherComponents import Component, Type, components
+    if not any(component.display_name == NATIVE_COMPONENT for component in components):
+        components.append(Component(NATIVE_COMPONENT, func=launch_native, component_type=Type.HIDDEN,
+                                    description="Game-owned built-in check finder"))
     if not any(component.display_name == WORKER_COMPONENT for component in components):
         components.append(Component(WORKER_COMPONENT, func=launch_tracker, component_type=Type.CLIENT,
                                     description="Track your connected SOH-EXTREME slot; no player YAML is required"))

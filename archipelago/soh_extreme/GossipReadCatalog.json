@@ -342,6 +342,24 @@
       "fairy": "MARKET_TOT_RIGHT_GOSSIP_STONE_FAIRY",
       "name": "Gossip Stone Read: Temple of Time Path Rightmost",
       "id": 9780037
+    },
+    {
+      "rc": "RC_ZF_JABU_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_ZORAS_FOUNTAIN",
+      "params": 15362,
+      "fairy": "ZF_JABU_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Zora's Fountain Near Jabu-Jabu",
+      "id": 9780038
+    },
+    {
+      "rc": "RC_ZF_FAIRY_GOSSIP_STONE",
+      "quest": "BOTH",
+      "scene": "SCENE_ZORAS_FOUNTAIN",
+      "params": 14849,
+      "fairy": "ZF_FAIRY_GOSSIP_STONE_FAIRY",
+      "name": "Gossip Stone Read: Zora's Fountain Near Great Fairy",
+      "id": 9780039
     }
   ]
 }

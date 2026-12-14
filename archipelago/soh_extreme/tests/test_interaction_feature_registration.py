@@ -104,7 +104,7 @@ class SongSwitchImplementationContracts(unittest.TestCase):
         self.assertTrue(all(c.effect_id >= 9505100 for c in toggles))
         self.assertTrue(all(c.opposite_name.endswith(' Off') for c in toggles))
         self.assertIn('name == c.opposite_name',self.logic)
-        self.assertIn('action &= Has(c.effect_item)',self.logic)
+        self.assertIn('action &= H.SwitchHas(c.effect_item)',self.logic)
 
     def test_actor_hooks_are_wired_into_gameplay(self):
         self.assertIn('Archipelago_OnSongInteraction(&this->actor)', self.native_song)
@@ -133,6 +133,12 @@ class SongSwitchImplementationContracts(unittest.TestCase):
         self.assertEqual(len(self.IL.active_effect_items(opts(song=True))), 20)
         self.assertEqual(len(self.IL.active_effect_items(opts(flags=True))), 74)
         self.assertEqual(len(self.IL.active_effect_items(opts())),0)
+        split = self.IL.active_effect_items(opts(flags=2))
+        self.assertEqual(len(set(split)),148)
+        self.assertTrue(set(split).isdisjoint(self.IL.EFFECT_ITEMS))
+        for name, code in self.IL.SWITCH_EFFECT_ITEMS.items():
+            self.assertEqual(self.IL.AGE_SWITCH_ITEMS[name + " [Child]"], code + 10000)
+            self.assertEqual(self.IL.AGE_SWITCH_ITEMS[name + " [Adult]"], code + 20000)
 
     def test_progression_gates_cover_original_actions(self):
         native_room=(WORLD/'EnemyRoomLogic.py').read_text()

@@ -125,7 +125,22 @@ def audit_check_sources(here: Path = HERE) -> SourceAudit:
     audit = SourceAudit()
     graph: dict = _load("EnemyRoomGraph.json", here)
     stock = _enum_names(here)
-    all_regions = set(graph) | stock | {"RR_" + n for n in stock}
+    # The enemy graph is only the subset materialized for defeat locations.
+    # It intentionally omits many legitimate native/MQ/micro-room tokens.
+    # The generated 2,605-edge native logic graph is the canonical list of
+    # declared physical regions used by fork checks, speech, and entrances.
+    native_tree = ast.parse((here / "NativeLogic.py").read_text(encoding="utf-8"))
+    native_assignment = next((node for node in native_tree.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "NATIVE_REGION_EDGES"), None)
+    if native_assignment is None:
+        raise ValueError("NativeLogic.py does not define NATIVE_REGION_EDGES")
+    native_edges = ast.literal_eval(native_assignment.value)
+    native_regions = {region for edge in native_edges for region in edge}
+    all_regions = set(graph) | stock | {"RR_" + n for n in stock} | native_regions
+    audit.counts["native_logic_regions"] = len(native_regions)
+    audit.counts["native_logic_edges"] = len(native_edges)
     descriptions: dict = _load("CheckDescriptions.json", here)
     enemy_map: dict = _load("EnemyRoomMap.json", here)
     external: list = _load("EntranceCatalog.json", here)
@@ -252,9 +267,23 @@ def audit_check_sources(here: Path = HERE) -> SourceAudit:
     audit.require(len(web) == 1 and web[0]["region"] == "RR_DEKU_TREE_SLINGSHOT_ROOM",
                   "Deku Tree Room 2 Web 2 is incorrectly accessible before the Deku Scrub")
     for row in speeches:
-        audit.require(bool(row.get("routes")), f"NPC speech {row['id']}: no physical route")
-        for route in row.get("routes", []):
-            region_known(route["region"], f"NPC speech {row['id']}")
+        routes = row.get("routes", [])
+        if routes:
+            for route in routes:
+                region_known(route["region"], f"NPC speech {row['id']}")
+        elif row.get("native_rc"):
+            # Native Deku Scrubs use their source check's physical parent,
+            # not mobile-NPC waypoint routes. Their conversations are governed
+            # by NpcSpeech.scrub_conversation_parent() and conversation_rule().
+            # Never count a valid native source as an unmodelled free pickup.
+            audit.require(isinstance(row.get("anchor"), int),
+                          f"NPC speech {row['id']}: no native reward/actor anchor")
+            region = row.get("native_region")
+            audit.require(bool(region), f"NPC speech {row['id']}: no native region")
+            if region:
+                region_known(region, f"NPC speech {row['id']}")
+        else:
+            audit.require(False, f"NPC speech {row['id']}: no physical route or native actor")
     for row in wallmasters:
         region_known(row["region"], "Wallmaster pickup")
     audit.counts["wallmaster_placement_sites"] = len(wallmasters)
@@ -279,11 +308,16 @@ def audit_check_sources(here: Path = HERE) -> SourceAudit:
     for row in placements:
         audit.require(len(row.get("pos", ())) == 3,
                       f"{row['scene_name']} room {row['room']}: missing 3-D actor position")
-        key = (row["scene_id"], row["room"], row["actor_index"], row["category"])
+        # Two shared Great Fairy scene templates can have the same actor index
+        # and no numeric scene_id. The template resource identity, not None,
+        # distinguishes these distinct physical scenes.
+        identity = (row["scene_id"] if row["scene_id"] is not None
+                    else row["resource"])
+        key = (identity, row["room"], row["actor_index"], row["category"])
         audit.require(not observed[key], f"duplicate song/switch actor source {key}")
         observed[key].append(row)
 
-    # Only three Dodongo switches have position-verified region corrections.
+    # Preserve the three original Dodongo actor identity checks.
     # Other anchors are NOT declared proven merely because their nearest enemy
     # or door shares the scene. Report the remaining review workload honestly.
     physical_verified = {
@@ -298,6 +332,17 @@ def audit_check_sources(here: Path = HERE) -> SourceAudit:
                           f"Dodongo switch {key}: physical actor moved; re-audit region")
     audit.counts["verified_dodongo_switch_anchors"] = len(physical_verified)
 
+    # Validate authored overrides even if their shuffle option is off.
+    anchors = _literal_named_assignment(here, 'InteractionLogic.py', '_PHYSICAL_SWITCH_ANCHORS')
+    song_anchors = _literal_named_assignment(here, 'InteractionLogic.py', '_PHYSICAL_SONG_ANCHORS')
+    audit.counts['explicit_switch_regions'] = len(anchors)
+    audit.counts['explicit_song_regions'] = len(song_anchors)
+    for ident, (scene, room, index, flag, region, position) in (anchors | song_anchors).items():
+        category = 'switch' if ident in anchors else 'song'
+        hits = [a for a in placements if a['category'] == category and
+                (a['scene_id'], a['room'], a['actor_index'], a['switch_flag'], tuple(a['pos'])) ==
+                (scene, room, index, flag, position)]
+        audit.require(len(hits) == 1 and region in graph, f'Invalid interaction override {ident}: {region}')
     # Report persistent switches duplicated into multiple *physical* rooms.
     by_flag_pos: dict[tuple, list] = defaultdict(list)
     for row in switches:
@@ -321,7 +366,9 @@ def audit_check_sources(here: Path = HERE) -> SourceAudit:
     for door in doors:
         if door.get("position") is not None:
             door_by_scene_room[(door["source_scene"], door["room_from"])].append(door["position"])
-    for row in switches:
+    for ordinal, row in enumerate(switches):
+        if 9760000 + ordinal in anchors:
+            continue
         key = (row["scene_id"], row["room"])
         candidates = enemy_by_scene_room[key] or door_by_scene_room[key]
         if not candidates:

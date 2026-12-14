@@ -126,7 +126,7 @@ ROUTES = {
 # These small gaps are physical doorway approaches not separate native regions.
 # A condition is never inferred from proximity or destination reachability.
 CONDITIONS = {
-    (1,18,1): ('IsAdult || (HasItem(RG_POWER_BRACELET) && HasItem(RG_CLIMB)) || CanUse(RG_HOOKSHOT)',
+    (1,18,1): ('IsAdult || (HasItem(RG_POWER_BRACELET) && HasItem(RG_CLIMB))',
                'The ladder behind the Armos leads to the bridge-side door.'),
     (5,24,1): ('CanHitSwitch(ED_BOMB_THROW)', 'The high-emblem ledge is immediately outside the jet-lift switch door.'),
     (2,21,0): ('true', 'Crossing into the Big Octo arena precedes the Ruto/platform fight.'),

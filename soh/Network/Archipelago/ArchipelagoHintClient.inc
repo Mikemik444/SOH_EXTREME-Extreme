@@ -215,7 +215,7 @@ void ArchipelagoClient::ServiceHintBridge() {
         data["slot"] = AP_GetPlayerID();
         data["request"] = ++hintRequest;
         AP_Bounce bounce{};
-        std::vector<std::string> tags{"SOHExtremeUT"};
+        std::vector<std::string> tags{finderWorkerNative ? "SOHExtremeFinder" : "SOHExtremeUT"};
         bounce.tags = &tags;
         bounce.data = data.dump();
         AP_SendBounce(bounce);

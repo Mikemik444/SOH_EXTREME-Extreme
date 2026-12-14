@@ -49,8 +49,10 @@ class SourceConsistencyAudit(unittest.TestCase):
                    'Minuet of Forest Warp', 'Bolero of Fire Warp',
                    'Serenade of Water Warp', 'Requiem of Spirit Warp',
                    'Nocturne of Shadow Warp', 'Prelude of Light Warp'}
-        self.assertEqual(len(names), 451, 'New region names must be reviewed for regional Soul ownership')
+        self.assertEqual(len(names), 453, 'New region names must be reviewed for regional Soul ownership')
         self.assertTrue(virtual <= set(names))
+        for room in ('Ice Cavern Block Room Nooks', 'Ice Cavern After Block Room'):
+            self.assertEqual(lookup(room), 'Ice Cavern')
         self.assertEqual(len(namespace['AREA_NAMES']), 32)
         for name in names:
             if name in virtual:

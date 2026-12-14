@@ -168,6 +168,9 @@ class GerudoPhysicalAgeTests(unittest.TestCase):
             arg.annotation = None
         class FakeH:
             @staticmethod
+            def extreme_requirement(bundle, setting, item):
+                return as_rule(lambda s: not getattr(bundle[1].options, setting).value or item in s['items'])
+            @staticmethod
             def is_adult(bundle): return as_rule(lambda s: s['age'] == 'adult')
             @staticmethod
             def is_child(bundle): return as_rule(lambda s: s['age'] == 'child')

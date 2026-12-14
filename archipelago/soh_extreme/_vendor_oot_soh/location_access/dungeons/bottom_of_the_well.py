@@ -39,7 +39,8 @@ def set_region_rules(world: "SohWorld") -> None:
         (EventLocations.BOTTOM_OF_THE_WELL_NUT_POT,
          Events.CAN_FARM_NUTS, lambda bundle: True_()),
         (EventLocations.BOTTOM_OF_THE_WELL_LOWERED_WATER, LocalEvents.LOWERED_WATER_INSIDE_BOTTOM_OF_THE_WELL,
-         lambda bundle: can_use(Items.ZELDAS_LULLABY, bundle))
+         lambda bundle: (Has('Song Effect: Bottom of the Well Room 0') if world.options.song_check_locations.value
+                         else can_use(Items.ZELDAS_LULLABY, bundle)))
     ])
     # Locations
     add_locations(Regions.BOTTOM_OF_THE_WELL_PERIMETER, world, [

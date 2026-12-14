@@ -41,11 +41,10 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.CHILD_SPAWN, lambda bundle: is_child(bundle)),
         (Regions.ADULT_SPAWN, lambda bundle: is_adult(bundle)),
         (Regions.MINUET_OF_FOREST_WARP, lambda bundle: can_play_song(Items.MINUET_OF_FOREST, bundle)),
-        # Bolero lands in the active Death Mountain Crater heat zone. This
-        # route requires a wearable Goron Tunic, not just the song, so a
-        # Bolero-only start cannot bypass DMC heat protection in AP logic.
+        # The native pad-to-central route allows a short three-heart
+        # child visit. Adult still needs a wearable tunic to warp here.
         (Regions.BOLERO_OF_FIRE_WARP, lambda bundle: can_play_song(Items.BOLERO_OF_FIRE, bundle)
-         & can_use(Items.GORON_TUNIC, bundle)),
+         & (can_use(Items.GORON_TUNIC, bundle) | (is_child(bundle) & hearts_at_least(bundle, 3)))),
         (Regions.SERENADE_OF_WATER_WARP, lambda bundle: can_play_song(Items.SERENADE_OF_WATER, bundle)),
         (Regions.NOCTURNE_OF_SHADOW_WARP, lambda bundle: can_play_song(Items.NOCTURNE_OF_SHADOW, bundle)),
         (Regions.REQUIEM_OF_SPIRIT_WARP, lambda bundle: can_play_song(Items.REQUIEM_OF_SPIRIT, bundle)),

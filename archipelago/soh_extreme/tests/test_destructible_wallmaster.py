@@ -31,8 +31,8 @@ def _option_scopes():
 
 class DestructibleTests(unittest.TestCase):
     def test_stable_unique_physical_actor_ids_and_sources(self):
-        self.assertEqual(len(CATALOG), 35)
-        self.assertEqual(sum(r['kind'] == 'wall' for r in CATALOG), 27)
+        self.assertEqual(len(CATALOG), 36)
+        self.assertEqual(sum(r['kind'] == 'wall' for r in CATALOG), 28)
         self.assertEqual(sum(r['kind'] == 'boulder' for r in CATALOG), 1)
         self.assertEqual(sum(r['kind'] == 'web' for r in CATALOG), 7)
         self.assertEqual(len({r['id'] for r in CATALOG}), len(CATALOG))
@@ -79,11 +79,27 @@ class DestructibleTests(unittest.TestCase):
                          (96,0,463,-1610,677,-735))
         source=(ROOT/'src/overlays/actors/ovl_Bg_Spot16_Bombstone/z_bg_spot16_bombstone.c').read_text()
         self.assertIn('MegaSoul_CanUseBoulderAtActor(&this->actor)',source)
-        self.assertIn('Archipelago_OnDestructibleDestroyed(&this->actor);',source)
+        self.assertIn('Archipelago_ReportLocation(9820029LL);',source)
         self.assertLess(source.index('Flags_SetEventChkInf(EVENTCHKINF_BOMBED_DODONGOS_CAVERN_ENTRANCE)'),
-                        source.index('Archipelago_OnDestructibleDestroyed(&this->actor);'))
+                        source.index('Archipelago_ReportLocation(9820029LL);'))
         rules=(WORLD/'DestructibleChecks.py').read_text()
-        self.assertIn("soul_for_area('Normal Boulder Soul', mode",rules)
+        branch = rules.split("elif row['method']=='dmt_bombstone':", 1)[1].split("elif ", 1)[0]
+        self.assertIn('H.can_break_dc_entrance_boulder(bundle)', branch)
+        helpers = (WORLD / '_vendor_oot_soh/LogicHelpers.py').read_text()
+        rule = helpers.split('def can_break_dc_entrance_boulder(', 1)[1].split('\ndef ', 1)[0]
+        self.assertIn('is_child(bundle)', rule)
+        self.assertIn('extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul")', rule)
+
+    def test_real_hit_can_report_after_a_permanent_switch_receipt(self):
+        source = (ROOT/'src/overlays/actors/ovl_Obj_Switch/z_obj_switch.c').read_text()
+        branch = source[source.index('if (((this->dyna.actor.params >> 4) & 7) == 0 &&'):]
+        guard, body = branch.split('{', 1)
+        self.assertIn('ObjSwitch_EyeIsHit(this)', guard)
+        self.assertIn('this->jntSph.col.base.acFlags & AC_HIT', guard)
+        self.assertIn('this->disableAcTimer <= 0', guard)
+        self.assertIn('Flags_GetSwitch(play,', guard)
+        self.assertEqual(body.split('}', 1)[0].strip(),
+                         'Archipelago_OnSwitchInteraction(&this->dyna.actor, true);')
 
     def test_options_select_only_requested_scope(self):
         enabled = _option_scopes()
@@ -107,7 +123,7 @@ class DestructibleTests(unittest.TestCase):
         self.assertFalse(enabled(w,examples['dungeon']))
         self.assertTrue(enabled(w,examples['web']))
 
-    def test_destroy_handlers_report_only_after_physical_switch(self):
+    def test_destroy_handlers_report_at_physical_destruction(self):
         handlers={
             'Bg_Breakwall':'ovl_Bg_Breakwall/z_bg_breakwall.c',
             'Bg_Ydan_Sp':'ovl_Bg_Ydan_Sp/z_bg_ydan_sp.c',
@@ -123,7 +139,14 @@ class DestructibleTests(unittest.TestCase):
             with self.subTest(actor=actor):
                 self.assertTrue(calls)
                 for pos in calls:
-                    self.assertIn('Flags_SetSwitch(play,', src[max(pos-175,0):pos])
+                    if actor == 'Bg_Ydan_Sp' and pos > src.index('void BgYdanSp_WallWebIdle(BgYdanSp* this, PlayState* play) {'):
+                        # Wall fire changes the home position. Both committed
+                        # ignition paths must report the original coordinates.
+                        block = src[pos:src.index('}', pos)]
+                        self.assertLess(block.index('home.pos'), block.index('BgYdanSp_BurnWeb(this, play);'))
+                        self.assertRegex(src[pos:pos+210], r'^[^;]+;\s*(?:Math_Vec3f_Copy\(&)?this->dyna.actor.home.pos')
+                    else:
+                        self.assertIn('Flags_SetSwitch(play,', src[max(pos-175,0):pos])
                 self.assertIn('ArchipelagoC.h',src)
         web=(ROOT/'src/overlays/actors/ovl_Bg_Ydan_Sp/z_bg_ydan_sp.c').read_text()
         burn=web.split('void BgYdanSp_FloorWebIdle(BgYdanSp* this, PlayState* play) {',1)[1]

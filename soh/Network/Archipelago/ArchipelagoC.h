@@ -24,13 +24,22 @@ bool Archipelago_IsAuthenticatedForFileSelect(void);
 bool Archipelago_IsCurrentSaveActive(void);
 // Save identity, independent of connection/enabled state, for physical seed rules.
 bool Archipelago_IsCurrentSaveFile(void);
+// Return -1 for shared flags, 0 for available, 1 for collected or inactive.
+int32_t Archipelago_AgeCheckObtained(int32_t rc);
+int32_t Archipelago_AgeFlagObtained(int32_t flag);
 // Exact scene/room/position/params actor interaction hooks.
 bool Archipelago_OnSwitchInteraction(const struct Actor* actor, bool set);
 bool Archipelago_OnSongInteraction(const struct Actor* actor);
 // An effect receipt must not make its still-unchecked song spot disappear.
 bool Archipelago_HasPendingSongCheck(const struct Actor* actor);
+// Apply after saved scene flags have been restored, before room actors spawn.
+void Archipelago_ApplySceneInteractionEffects(void);
+bool Archipelago_HasSongEffect(int32_t flag);
+bool Archipelago_HasSwitchEffect(const struct Actor* actor);
 void Archipelago_ApplyInteractionEffectForActor(const struct Actor* actor);
 bool Archipelago_ShouldAllowSwitchFlag(int16_t sceneNum, int32_t flag);
+uint32_t Archipelago_FilterSavedSwitches(int16_t sceneNum, uint32_t saved);
+void Archipelago_OnSignBroken(struct Actor* actor);
 // Keep existing final ammo until its own renewable source is reachable.
 // Positive grants and empty/unowned inventory retain ordinary behavior.
 int32_t Archipelago_AdjustAmmoChange(int32_t item, int32_t currentAmmo, int32_t change);

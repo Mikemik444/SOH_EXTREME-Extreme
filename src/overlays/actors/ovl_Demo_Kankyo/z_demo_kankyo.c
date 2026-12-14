@@ -414,7 +414,7 @@ void DemoKankyo_UpdateDoorOfTime(DemoKankyo* this, PlayState* play) {
     if (this->unk_150[0].unk_18 >= 102.0f) {
         Audio_PlayActorSound2(&this->actor, NA_SE_EV_STONEDOOR_STOP);
         Flags_SetEventChkInf(EVENTCHKINF_OPENED_THE_DOOR_OF_TIME);
-        Actor_Kill(this->actor.child);
+        if (this->actor.child != NULL) Actor_Kill(this->actor.child);
         DemoKankyo_SetupAction(this, DemoKankyo_KillDoorOfTimeCollision);
     }
 }
@@ -425,6 +425,13 @@ void DemoKankyo_KillDoorOfTimeCollision(DemoKankyo* this, PlayState* play) {
 
 void DemoKankyo_Update(Actor* thisx, PlayState* play) {
     DemoKankyo* this = (DemoKankyo*)thisx;
+    // A live event receipt can bypass the entire opening cutscene.
+    if (thisx->params == DEMOKANKYO_DOOR_OF_TIME && Flags_GetEventChkInf(EVENTCHKINF_OPENED_THE_DOOR_OF_TIME)) {
+        play->roomCtx.unk_74[1] = 0xFF;
+        if (thisx->child != NULL) Actor_Kill(thisx->child);
+        Actor_Kill(thisx);
+        return;
+    }
     this->actionFunc(this, play);
 }
 

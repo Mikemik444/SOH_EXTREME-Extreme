@@ -14,6 +14,7 @@
 #include "randomizer_check_tracker.h"
 #include "RegionalSanity.h"
 #include "CheckFinderState.h"
+#include "AgeChestLookup.h"
 #include "soh/Enhancements/nametag.h"
 #include "soh/Network/Archipelago/ArchipelagoClient.h"
 #include "soh/Network/Archipelago/DestructibleChecks.h"
@@ -158,16 +159,6 @@ static bool IsEnemyDefeatVisible(const EnemyDefeatFinderEntry& entry) {
     return RAND_GET_OPTION(RSK_SHUFFLE_ENEMY_DROPS).Get() &&
            Archipelago_IsCurrentSaveActive() && Archipelago_IsLocationActive(entry.locationId) &&
            entry.area >= RCAREA_KOKIRI_FOREST && entry.area < RCAREA_INVALID;
-}
-
-static bool IsFinderRowEnabled(int64_t id) {
-    if (RAND_GET_OPTION(RSK_SHUFFLE_ENEMY_DROPS).Get()) return true;
-    static const std::set<int64_t> enemyIds = [] {
-        std::set<int64_t> ids;
-        for (const auto& entry : kEnemyDefeatFinderEntries) ids.insert(entry.locationId);
-        return ids;
-    }();
-    return !enemyIds.contains(id);
 }
 
 static bool EnemyFinderMelee(Rando::Logic* enemyLogic) {
@@ -521,7 +512,7 @@ bool onlyShowAvailable = false;
 static bool NativeCheckLogicRequested() {
     return CVarGetInteger(CVAR_TRACKER_CHECK("EnableAvailableChecks"), 0) != 0 ||
         (Archipelago_IsCurrentSaveActive() &&
-         CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) == 0);
+         CVarGetInteger(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"), 0) == 0);
 }
 
 SceneID DungeonSceneLookupByArea(RandomizerCheckArea area) {
@@ -638,6 +629,17 @@ uint16_t GetTotalChecksGotten() {
     return totalChecksGotten;
 }
 
+// The native collected bit is shared by both ages. Only the AP receipt
+// for the current reward can mark a split chest done in the finder.
+static bool FinderObtained(RandomizerCheck rc, Rando::ItemLocation* item) {
+    if (SohExtreme::FindAgeChest(rc).apBase && Archipelago_IsCurrentSaveActive()) {
+        const auto id = SohExtreme::AgeChestLocation(rc,
+            CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), LINK_IS_CHILD);
+        if (id) return Archipelago_IsLocationReported(id);
+    }
+    return item->HasObtained();
+}
+
 bool IsCheckHidden(RandomizerCheck rc) {
     Rando::ItemLocation* itemLocation = OTRGlobals::Instance->gRandoContext->GetItemLocation(rc);
     RandomizerCheckStatus status = itemLocation->GetCheckStatus();
@@ -664,7 +666,7 @@ void RecalculateAreaTotals(RandomizerCheckArea rcArea) {
 
         Rando::ItemLocation* itemLoc = OTRGlobals::Instance->gRandoContext->GetItemLocation(rc);
 
-        if (itemLoc->GetIsSkipped() || itemLoc->HasObtained()) {
+        if (itemLoc->GetIsSkipped() || FinderObtained(rc, itemLoc)) {
             areaChecksGotten[rcArea]++;
         }
 
@@ -1959,6 +1961,48 @@ static SohExtreme::TrackerScene FinderRowScene(int64_t id, const ArchipelagoClie
         }
         return FinderScene(scene, area, route.grotto);
     }
+    // The AP interaction catalogue is keyed by actor placement. Both
+    // directions of a toggle belong to the same physical switch.
+    struct FinderInteraction {
+        int scene, room, actor, params, x, y, z;
+        int64_t onId, offId, effectId;
+        int flag, songType, fountainSlot, automatic;
+    };
+    static const std::map<int64_t, const FinderInteraction*> interactions = [] {
+        static constexpr FinderInteraction entries[] = {
+#include "soh/Network/Archipelago/InteractionCatalog.inc"
+        };
+        std::map<int64_t, const FinderInteraction*> result;
+        for (const auto& entry : entries) {
+            result.emplace(entry.onId, &entry);
+            if (entry.offId) result.emplace(entry.offId, &entry);
+        }
+        return result;
+    }();
+    if (const auto found = interactions.find(id); found != interactions.end()) {
+        const auto& row = *found->second;
+        auto area = Rando::TryGetAreaFromScene(static_cast<uint8_t>(row.scene));
+        // Match FinderCurrentScene's physical instances, independent of
+        // the shuffled source entrance or the player's current scene.
+        if (row.scene == SCENE_GREAT_FAIRYS_FOUNTAIN_MAGIC) {
+            if (row.fountainSlot == 1) area = RCAREA_DEATH_MOUNTAIN_TRAIL;
+            else if (row.fountainSlot == 2) area = RCAREA_DEATH_MOUNTAIN_CRATER;
+            else if (row.fountainSlot == 3) area = RCAREA_HYRULE_CASTLE;
+        } else if (row.scene == SCENE_GREAT_FAIRYS_FOUNTAIN_SPELLS) {
+            if (row.fountainSlot == 1) area = RCAREA_ZORAS_FOUNTAIN;
+            else if (row.fountainSlot == 2) area = RCAREA_HYRULE_CASTLE;
+            else if (row.fountainSlot == 3) area = RCAREA_DESERT_COLOSSUS;
+        } else if (row.scene == SCENE_WINDMILL_AND_DAMPES_GRAVE) {
+            area = RCAREA_KAKARIKO_VILLAGE;
+        }
+        return FinderScene(row.scene, area);
+    }
+    // DivingRupeeChecks uses 16-ID strides with 5, 10 and 15 actual
+    // pickups. Do not claim the gaps or the vanilla first prize.
+    if ((id >= 9822000 && id < 9822005) || (id >= 9822016 && id < 9822026) ||
+        (id >= 9822032 && id < 9822047) || id == 9822101 || id == 9822102) {
+        return FinderScene(SCENE_ZORAS_DOMAIN, RCAREA_ZORAS_DOMAIN);
+    }
     // Actor-destruction checks use the physical source dungeon, never the
     // destination of an entrance shuffle. Group only the actually active IDs.
     if ((id >= 9820000 && id < 9821000) || (id >= 9821000 && id < 9822000)) {
@@ -1970,14 +2014,14 @@ static SohExtreme::TrackerScene FinderRowScene(int64_t id, const ArchipelagoClie
     // New first-talk Gossip Stone checks use stable RC hint-stone identities.
     // The same native scene/grotto overrides as the existing hint catalogue
     // keep them out of "Other checks" and group them by their physical area.
-    if (id >= 9780000 && id < 9780038) {
+    if (id >= 9780000 && id < 9780040) {
         static constexpr RandomizerCheck readStones[] = {
 #include "soh/Network/Archipelago/GossipReadFinder.inc"
         };
         // The four Temple of Time path stones have SCENE_ID_MAX in native
         // HintStone metadata. Their actual actor scene is the exterior;
         // explicitly group them under Market / the ToT exterior in the tracker.
-        if (id >= 9780034) {
+        if (id >= 9780034 && id < 9780038) {
             const int scene = age == 1 ? SCENE_TEMPLE_OF_TIME_EXTERIOR_RUINS
                                        : (time == 1 ? SCENE_TEMPLE_OF_TIME_EXTERIOR_NIGHT
                                                     : SCENE_TEMPLE_OF_TIME_EXTERIOR_DAY);
@@ -2310,11 +2354,9 @@ static bool DrawFinderDropdown(const std::string& label, const Key& key, bool au
 }
 
 static void SetUniversalTrackerMode(bool enabled) {
-    // This option selects the presentation, not the worker lifecycle or the
-    // separate normal-tracker availability setting.  Previously switching to
-    // the classic tracker disabled EnableAvailableChecks and lost the native
-    // tracker state; switching back triggered extra searches and stale views.
-    CVarSetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), enabled ? 1 : 0);
+    // ServiceFinderWorker switches evaluators and isolates their replies.
+    // Leave the non-AP availability preference alone.
+    CVarSetInteger(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"), enabled ? 1 : 0);
     if (Archipelago_IsCurrentSaveActive()) {
         if (enabled) ArchipelagoClient::GetInstance().RefreshFinderMirror();
         else RecalculateAvailableChecks(); // The normal AP tracker also needs live proof.
@@ -2329,6 +2371,31 @@ static void SetUniversalTrackerMode(bool enabled) {
 // silently promoted to accessible. This is display-only, never AP fill proof.
 static std::set<int64_t> nativeFinderProven;
 static uint64_t nativeFinderProofRevision = 0;
+
+// Call for a hovered check label, before creating its tooltip. Submit the
+// displayed AP address (including its age), never the shuffled destination.
+static const char* TrackerCheckAction(int64_t id) {
+    auto& client = ArchipelagoClient::GetInstance();
+    if (!client.IsGameplaySessionActive() || !client.IsAuthenticated() || !client.IsLocationActive(id)) {
+        return nullptr;
+    }
+    if (client.IsLocationReported(id)) return "Already collected";
+    if (client.IsLocationSubmitted(id)) return "Waiting for Archipelago confirmation";
+
+    if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyDown(ImGuiKey_LeftShift)) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            // Same pending/report/retry and remote-item feedback as a physical check.
+            client.SendLocation(id, true);
+            if (client.IsLocationSubmitted(id)) return "Sent to Archipelago";
+        }
+    }
+    return "Left Ctrl + Left Shift + left-click to collect this check on the server";
+}
+
+static void DrawTrackerCheckAction(int64_t id) {
+    if (const char* prompt = TrackerCheckAction(id)) ImGui::SetTooltip("%s", prompt);
+}
 
 static void DrawNativeFinderFallback(bool showDiagnostics,
                                      const SohExtreme::TrackerSnapshot* evaluated = nullptr) {
@@ -2349,11 +2416,13 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
     }
     if (showDiagnostics) {
         ImGui::Separator();
-        ImGui::TextWrapped("Independent native reachability (read-only). Known native checks are "
+        ImGui::TextWrapped("Independent native reachability. Known native checks are "
                            "evaluated against the live inventory. Unsupported AP checks remain "
                            "Unverified; this is not a replacement for the APWorld rules.");
     }
+    static bool cached = false;
     if (!mappingReady) {
+        cached = false;
         if (showDiagnostics)
             ImGui::TextWrapped("Synchronizing the active AP check IDs before native evaluation...");
         nativeFinderProven.clear();
@@ -2362,7 +2431,6 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
     }
     struct LocalRow { int64_t id; std::string name; };
     static std::map<std::string, std::vector<LocalRow>> available;
-    static bool cached = false;
     static int cachedFile = -1;
     static size_t cachedActive = 0;
     static uint64_t cachedApplied = ~uint64_t{0};
@@ -2382,11 +2450,12 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
     const uint64_t apRevision = apSnapshot ? apSnapshot->revision : 0;
     const std::string apNonce = apSnapshot ? apSnapshot->nonce : std::string();
     if (apRevision != observedSnapshotRevision || apNonce != observedNonce) {
+        if (apNonce != observedNonce) cached = false;
         uint64_t fingerprint = 14695981039346656037ULL;
         if (apSnapshot != nullptr && apSnapshot->version.find("manifest-only") == std::string::npos) {
             for (const auto& row : apSnapshot->rows) {
                 if (row.state == 1) {
-                    fingerprint ^= static_cast<uint64_t>(row.id);
+                    fingerprint ^= static_cast<uint64_t>(row.id) * 4ULL + SohExtreme::TrackerRowAgeMask(row);
                     fingerprint *= 1099511628211ULL;
                 }
             }
@@ -2396,6 +2465,13 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
         observedNonce = apNonce;
     }
     const size_t checkedCount = apSnapshot ? apSnapshot->checked.size() : 0;
+    // Stale display data cannot supply native proof. Refresh when the
+    // evaluator becomes current again even if its list of IDs is unchanged.
+    static bool wasStale = false;
+    const bool stale = nativeStatus.find("STALE") != std::string::npos ||
+        nativeStatus.find("unavailable") != std::string::npos;
+    if (stale != wasStale) cached = false;
+    wasStale = stale;
     const uint32_t age = LINK_IS_ADULT ? 1u : 0u;
     if (!cached || cachedFile != gSaveContext.fileNum || cachedActive != activeCount ||
         cachedApplied != appliedCount || cachedLogicFingerprint != observedLogicFingerprint ||
@@ -2413,7 +2489,7 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
         for (const auto& location : Rando::StaticData::GetLocationTable()) {
             const auto rc = location.GetRandomizerCheck();
             auto* item = ctx->GetItemLocation(rc);
-            if (!item || !item->IsAvailable() || item->HasObtained()) continue;
+            if (!item || !item->IsAvailable() || FinderObtained(rc, item)) continue;
             const int64_t id = client.GetApLocationForCheck(static_cast<int32_t>(rc));
             if (id <= 0 || !client.IsLocationActive(id) || client.IsLocationReported(id) ||
                 !Archipelago_IsCheckMappedActive(static_cast<int32_t>(rc))) continue;
@@ -2470,8 +2546,11 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
             if (ImGui::CollapsingHeader(header.c_str())) {
                 for (const auto& row : rows) {
                     ImGui::TextWrapped("%s", row.name.c_str());
-                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Native logic estimate - AP location %lld",
-                        static_cast<long long>(row.id));
+                    if (ImGui::IsItemHovered()) {
+                        const char* prompt = TrackerCheckAction(row.id);
+                        ImGui::SetTooltip("Native logic estimate - AP location %lld%s%s",
+                            static_cast<long long>(row.id), prompt ? "\n" : "", prompt ? prompt : "");
+                    }
                 }
             }
         }
@@ -2479,7 +2558,7 @@ static void DrawNativeFinderFallback(bool showDiagnostics,
     ImGui::EndChild();
 }
 
-static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
+static void DrawAPCheckBrowser(bool embeddedClassic = false) {
     if (embeddedClassic) {
         ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
         if (!ImGui::CollapsingHeader("Extended AP checks (all regions and scenes)###SOHExtremeClassicAPBrowser"))
@@ -2489,7 +2568,8 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
     auto& client = ArchipelagoClient::GetInstance();
     std::string status;
     const auto* snapshot = client.GetFinderSnapshot(status);
-    if (!embeddedClassic) {
+    const bool builtIn = CVarGetInteger(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"), 0) == 0;
+    if (!embeddedClassic || builtIn) {
         // Keep the normal UI focused on actual checks. Verbose protocol and
         // worker status belong in Diagnostics, not a multi-line banner that
         // pushes the region browser below the visible window.
@@ -2500,12 +2580,15 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
              status.find("Updating") != std::string::npos ||
              status.find("Synchronizing") != std::string::npos ||
              status.find("expired") != std::string::npos);
+        // Keep button positions and list height fixed during an item refresh.
+        ImGui::TextUnformatted(builtIn ? "Built-in APWorld logic" : "Universal Tracker");
+        ImGui::SameLine();
+        const float statusX = ImGui::GetCursorPosX();
         ImGui::TextColored(hasEvaluated && !recalculating ? ImVec4(0.49f, 0.84f, 0.54f, 1.0f)
                                                         : ImVec4(1.0f, 0.77f, 0.32f, 1.0f),
-                           "%s", hasEvaluated ? (recalculating ? "AP logic: updating (last-known view)"
-                                                            : "AP logic: connected")
-                                                 : "AP logic: starting / unavailable");
-        ImGui::SameLine();
+                           "%s", !hasEvaluated ? "Waiting" : recalculating ? "Updating" : "Ready");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", status.c_str());
+        ImGui::SameLine(statusX + ImGui::CalcTextSize("Updating  ").x);
         if (ImGui::SmallButton("Refresh")) client.RefreshFinderMirror();
         ImGui::SameLine();
         if (ImGui::SmallButton("Restart worker")) {
@@ -2518,36 +2601,44 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
             ImGui::TextWrapped("%s", status.c_str());
             if (!client.GetFinderRuntimePath().empty())
                 ImGui::TextWrapped("Runtime: %s", client.GetFinderRuntimePath().c_str());
-            ImGui::TextWrapped("The game and worker must BOTH subscribe to the SOHExtremeUT tag. "
-                               "Restart SoH after installing this fix, then reconnect the AP save.");
+            if (builtIn)
+                ImGui::TextWrapped("Uses the installed SOH-EXTREME APWorld and applied save inventory. "
+                                   "Universal Tracker is not required.");
+            else
+                ImGui::TextWrapped("The game and Universal Tracker must both subscribe to SOHExtremeUT.");
         }
     }
     // A temporary stale evaluation is NOT a worker disconnect. Native
     // fallback is appropriate only when no evaluated AP snapshot exists.
     const bool nativeFallback = snapshot == nullptr || snapshot->producer.empty() ||
         snapshot->version.find("manifest-only") != std::string::npos;
-    if (nativeFallback || CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) == 0) {
-        // A missing AP evaluator should not turn the entire window into error
-        // text. Keep native proof conservative, with details folded away.
-        DrawNativeFinderFallback(false, snapshot);
-    }
-    // Rendering-only supplement: a failed worker must not erase the real
-    // physical layout or the native rules we *can* prove. Copy only after an
-    // AP state/native-proof revision, not every frame with thousands of rows.
+    // Display the server's entire unchecked manifest. Local randomizer
+    // switches and the legacy SoH subset cannot remove AP locations.
     static SohExtreme::TrackerSnapshot localDisplay;
     static const SohExtreme::TrackerSnapshot* cachedSource = nullptr;
     static uint64_t cachedRevision = ~uint64_t{0};
-    static uint64_t cachedProofRevision = ~uint64_t{0};
     static std::string cachedNonce;
     static size_t cachedChecked = static_cast<size_t>(-1);
     static size_t cachedRows = static_cast<size_t>(-1);
     if (snapshot != nullptr) {
-        const uint64_t proof = nativeFallback ? nativeFinderProofRevision : 0;
-        if (cachedSource != snapshot || cachedRevision != snapshot->revision ||
-            cachedProofRevision != proof || cachedNonce != snapshot->nonce ||
+        const auto viewRevision = snapshot->viewRevision ? snapshot->viewRevision : snapshot->revision;
+        if (cachedSource != snapshot || cachedRevision != viewRevision ||
+            cachedNonce != snapshot->nonce ||
             cachedChecked != snapshot->checked.size() ||
             cachedRows != snapshot->rows.size()) {
             localDisplay = *snapshot;
+            if (localDisplay.rows.size() + localDisplay.checked.size() < localDisplay.active.size()) {
+                std::set<int64_t> present;
+                for (const auto& row : localDisplay.rows) present.insert(row.id);
+                for (const auto id : localDisplay.active) {
+                    if (localDisplay.checked.count(id) || present.count(id)) continue;
+                    SohExtreme::TrackerRow missing{};
+                    missing.id = id;
+                    missing.name = "AP location " + std::to_string(id);
+                    missing.state = 3;
+                    localDisplay.rows.push_back(std::move(missing));
+                }
+            }
             for (auto& row : localDisplay.rows) {
                 // Use the stable physical-source catalog for old worker/seed
                 // versions which only report an opaque AP location number.
@@ -2574,21 +2665,21 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
                         }
                     }
                 }
-                if (nativeFallback && row.state == 3 && nativeFinderProven.count(row.id))
-                    row.state = 1;
             }
             cachedSource = snapshot;
-            cachedRevision = snapshot->revision;
-            cachedProofRevision = proof;
+            cachedRevision = viewRevision;
+            // The scene groups point at the normalized local rows. Only a
+            // real presentation change should invalidate those pointers.
+            localDisplay.revision = viewRevision;
             cachedNonce = snapshot->nonce;
             cachedChecked = snapshot->checked.size();
             cachedRows = snapshot->rows.size();
         }
+        localDisplay.received = snapshot->received;
         snapshot = &localDisplay;
     }
-    if (nativeFallback && embeddedClassic)
-        ImGui::TextDisabled("Native-proven: %u  |  Other checks: Unverified (not accessible proof)",
-                            static_cast<unsigned>(nativeFinderProven.size()));
+    if (builtIn && nativeFallback)
+        ImGui::TextWrapped("%s", status.c_str());
     if (snapshot == nullptr) {
         if (embeddedClassic) {
             ImGui::TextWrapped("The current AP save has not received its active check list yet: %s",
@@ -2602,10 +2693,8 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
             if (ImGui::Button("Confirm this is the same AP game")) client.ConfirmLegacyReconnect();
         }
         ImGui::Separator();
-        ImGui::TextWrapped("The game starts Universal Tracker's evaluator automatically. "
-            "No tracker window or special launcher is required. Keep the self-contained "
-            "SOH-EXTREME APWorld installed in Archipelago. "
-            "Game and APWorld release numbers do not need to match.");
+        ImGui::TextWrapped("The game starts the selected evaluator automatically. "
+            "Keep the matching SOH-EXTREME APWorld installed in Archipelago.");
         if (ImGui::CollapsingHeader("Archipelago runtime location")) {
             static char path[2048] = {};
             static bool initialized = false;
@@ -2640,19 +2729,18 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         }
         return;
     }
-    // V2 defaults to current-age checks. Using a new preference key also
-    // corrects old installs that persisted the previous (unsafe) default OFF.
-    // Players may still uncheck it to inspect the other age deliberately.
-    bool currentAgeOnly = CVarGetInteger(CVAR_TRACKER_CHECK("CurrentAgeOnlyV2"), 1) != 0;
+    // Each mode owns its filters. New built-in sessions start with both ages.
+    const char* ageKey = builtIn ? CVAR_TRACKER_CHECK("BuiltInAgeOnly") :
+                                   CVAR_TRACKER_CHECK("CurrentAgeOnlyV2");
+    bool currentAgeOnly = CVarGetInteger(ageKey, builtIn ? 0 : 1) != 0;
     if (ImGui::Checkbox("Current age only", &currentAgeOnly)) {
-        CVarSetInteger(CVAR_TRACKER_CHECK("CurrentAgeOnlyV2"), currentAgeOnly);
+        CVarSetInteger(ageKey, currentAgeOnly);
         Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
     }
     const bool filterAge = currentAgeOnly && gPlayState != nullptr;
     const bool adult = LINK_IS_ADULT;
     size_t normal = 0, glitched = 0, unknown = 0, inaccessible = 0, unknownAge = 0;
     for (const auto& row : snapshot->rows) {
-        if (!IsFinderRowEnabled(row.id)) continue;
         if (filterAge && !SohExtreme::TrackerRowMatchesAge(row, adult)) continue;
         if (filterAge && SohExtreme::TrackerRowAgeMask(row) == 0) ++unknownAge;
         if (row.state == 1) ++normal;
@@ -2676,8 +2764,8 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         ImGui::SetTooltip("Unknown means no evaluated APWorld rule, not reachable or blocked.");
     if (unknownAge != 0 && filterAge && ImGui::IsItemHovered())
         ImGui::SetTooltip("Some checks have no age-specific classification in this seed.");
-    if (snapshot->received > client.GetAppliedItemCount()) {
-        ImGui::TextWrapped("AP has delivered %llu items; %llu are applied to this save. "
+    if (!builtIn && snapshot->received > client.GetAppliedItemCount() && ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("AP has delivered %llu items; %llu are applied to this save. "
             "This list uses the AP received inventory, as Universal Tracker does.",
             static_cast<unsigned long long>(snapshot->received),
             static_cast<unsigned long long>(client.GetAppliedItemCount()));
@@ -2691,17 +2779,27 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
             RandomizerCheckObjects::GetRCAreaName(static_cast<RandomizerCheckArea>(current.area)) : "Unknown region";
         ImGui::TextDisabled("Location: %s / %s", currentArea.c_str(), current.name.c_str());
     }
-    static bool currentFirst = true;
-    static bool onlyCurrent = false;
-    static bool showInaccessible = true;
-    static ImGuiTextFilter filter;
-    static std::map<int, bool> regionDropdownChoices;
-    static std::map<std::pair<int, int>, bool> sceneDropdownChoices;
+    struct BrowserView {
+        bool currentFirst = true;
+        bool onlyCurrent = false;
+        bool showInaccessible = true;
+        ImGuiTextFilter filter;
+        std::map<int, bool> regionDropdownChoices;
+        std::map<std::pair<int, int>, bool> sceneDropdownChoices;
+    };
+    static BrowserView nativeView, universalView;
+    auto& [currentFirst, onlyCurrent, showInaccessible, filter, regionDropdownChoices,
+           sceneDropdownChoices] = builtIn ? nativeView : universalView;
     ImGui::Checkbox("Current area first", &currentFirst);
     ImGui::SameLine();
     ImGui::Checkbox("Only this scene", &onlyCurrent);
-    ImGui::Checkbox("Show inaccessible checks", &showInaccessible);
-    if (ImGui::IsItemHovered())
+    bool onlyReachable = builtIn && CVarGetInteger(CVAR_TRACKER_CHECK("BuiltInReachableOnly"), 0) != 0;
+    if (builtIn && ImGui::Checkbox("Only show reachable checks", &onlyReachable)) {
+        CVarSetInteger(CVAR_TRACKER_CHECK("BuiltInReachableOnly"), onlyReachable ? 1 : 0);
+        Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+    }
+    if (!builtIn) ImGui::Checkbox("Show inaccessible checks", &showInaccessible);
+    if (!builtIn && ImGui::IsItemHovered())
         ImGui::SetTooltip("Shows APWorld checks whose actual rules currently deny access. "
                           "Unverified checks are always identified separately.");
     bool showRoomDoorNumbers = CVarGetInteger(CVAR_TRACKER_CHECK("ShowRoomDoorNumbers"), 0) != 0;
@@ -2726,7 +2824,6 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         uint64_t fingerprint = 0;
         uint64_t request = 0;
         uint64_t revision = 0;
-        uint64_t received = 0;
         uint32_t slot = 0;
         int scene = -1;
         int instance = 0;
@@ -2757,14 +2854,14 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
     fingerprint *= 1099511628211ULL;
     const std::string query = filter.InputBuf;
     const int night = IS_NIGHT ? 1 : 0;
-    const bool normalOnlyReachable =
-        CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) == 0 &&
-        CVarGetInteger(CVAR_TRACKER_CHECK("NormalOnlyReachable"), 0) != 0;
+    const bool normalOnlyReachable = onlyReachable && !nativeFallback;
+    if (onlyReachable && nativeFallback)
+        ImGui::TextWrapped("Waiting for logic. Unchecked locations are shown as unverified.");
     const bool refreshCache = cache.snapshot != snapshot ||
         cache.rowData != snapshot->rows.data() ||
         cache.fingerprint != fingerprint || cache.nonce != snapshot->nonce ||
         cache.request != snapshot->request || cache.revision != snapshot->revision ||
-        cache.received != snapshot->received || cache.slot != snapshot->slot ||
+        cache.slot != snapshot->slot ||
         cache.query != query || cache.scene != current.scene ||
         cache.instance != current.instance || cache.area != current.area ||
         cache.age != static_cast<int>(adult) || cache.night != night ||
@@ -2779,8 +2876,7 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
             [&](int64_t id) {
                 return FinderRowScene(id, client, current, adult ? 1 : 0, night);
             }, [&](const SohExtreme::TrackerRow& row, const SohExtreme::TrackerScene& rowScene) {
-                if (!IsFinderRowEnabled(row.id)) return false;
-                // Normal mode reuses the same authoritative AP logic but
+                // Normal mode evaluates the full seed directly and
                 // offers a compact reachability-only filter independent of
                 // Universal Tracker's presentation preferences.
                 if (normalOnlyReachable && row.state != 1) return false;
@@ -2807,7 +2903,6 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         cache.fingerprint = fingerprint;
         cache.request = snapshot->request;
         cache.revision = snapshot->revision;
-        cache.received = snapshot->received;
         cache.slot = snapshot->slot;
         cache.scene = current.scene;
         cache.instance = current.instance;
@@ -2823,10 +2918,24 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         cache.mappings = sceneMappingsReady;
     }
     const auto& regions = cache.regions;
+    size_t visible = 0;
+    for (const auto& group : cache.groups) visible += group.rows.size();
+    ImGui::Text("Showing %u of %u unchecked", static_cast<unsigned>(visible),
+                static_cast<unsigned>(snapshot->rows.size()));
+    if (onlyCurrent || currentAgeOnly || !showInaccessible || filter.IsActive() || onlyReachable) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Show all unchecked")) {
+            onlyCurrent = false;
+            showInaccessible = true;
+            filter.Clear();
+            CVarSetInteger(ageKey, 0);
+            if (builtIn) CVarSetInteger(CVAR_TRACKER_CHECK("BuiltInReachableOnly"), 0);
+            Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+        }
+    }
     // The reachable list is not a complete seed manifest: out-of-logic
     // locations may be absent from UT's evaluated rows. Preserve a separate,
-    // truthful read-only list of *every* active AP ID (including checked IDs).
-    // This does not alter generation, pickups, or location access rules.
+    // complete list of active AP IDs, including already collected checks.
     if (!embeddedClassic && ImGui::CollapsingHeader("Check ID ledger (advanced)###SOHExtremeAllSeedChecks")) {
         struct SeedLedgerRow {
             int64_t id;
@@ -2899,8 +3008,11 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
                         row.state == 3 ? "[Unverified]" : "[No evaluator result]";
                     ImGui::PushID(static_cast<int>(i));
                     ImGui::Text("%s %s", state, row.name.c_str());
-                    if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("AP location ID: %lld", static_cast<long long>(row.id));
+                    if (ImGui::IsItemHovered()) {
+                        const char* prompt = row.state == 5 ? "Already collected" : TrackerCheckAction(row.id);
+                        ImGui::SetTooltip("AP location ID: %lld%s%s", static_cast<long long>(row.id),
+                                          prompt ? "\n" : "", prompt ? prompt : "");
+                    }
                     ImGui::PopID();
                 }
             }
@@ -2908,9 +3020,9 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
         ImGui::EndChild();
     }
     ImGui::Separator();
-    if (ImGui::BeginChild(embeddedClassic ? "SOHExtremeClassicAPRegions" : "SOHExtremeUTRegions",
+    if (ImGui::BeginChild(embeddedClassic ? "SOHExtremeClassicAPRegions" : (builtIn ? "SOHExtremeNativeRegions" : "SOHExtremeUTRegions"),
                           ImVec2(0, embeddedClassic ? 320.0f : 0.0f), false)) {
-        if (regions.empty()) ImGui::TextUnformatted("No checks match this view. Logic may be unavailable or incomplete.");
+        if (regions.empty()) ImGui::TextUnformatted("No unchecked locations match these filters.");
         for (const auto& region : regions) {
             // Region headings and scene headings have independent ID scopes.
             // Adding/removing a parent or correcting its area as mappings arrive
@@ -2958,8 +3070,10 @@ static void DrawUniversalFinderMirror(bool embeddedClassic = false) {
                                                   ImVec4(0.77f, 0.79f, 0.83f, 1.0f);
                             ImGui::TextColored(color, "%s", line.c_str());
                             if (ImGui::IsItemHovered()) {
+                                const char* prompt = TrackerCheckAction(row->id);
                                 ImGui::BeginTooltip();
                                 ImGui::Text("AP location ID: %lld", static_cast<long long>(row->id));
+                                if (prompt) ImGui::TextUnformatted(prompt);
                                 ImGui::Text("Map region: %s", region.name.c_str());
                                 ImGui::TextUnformatted(SohExtreme::CleanTrackerLabel(row->region).c_str());
                                 if (row->id >= 11211290 && row->id <= 11211307) {
@@ -3077,16 +3191,16 @@ void CheckTrackerWindow::DrawElement() {
         }
 
         if (Archipelago_IsCurrentSaveActive()) {
-            bool useUniversalTracker = CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) != 0;
-            if (ImGui::Checkbox("Universal Tracker view (Archipelago)", &useUniversalTracker))
+            bool useUniversalTracker = CVarGetInteger(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"), 0) != 0;
+            if (ImGui::Checkbox("Use Universal Tracker (Archipelago)", &useUniversalTracker))
                 SetUniversalTrackerMode(useUniversalTracker);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("On: live Universal Tracker check browser.\n"
-                                  "Off: normal, region-organized AP check tracker using the same authoritative "
-                                  "seed reachability; optionally show the legacy SoH-only list.");
+                                  "Off: built-in finder using APWorld rules and applied items. "
+                                  "No Universal Tracker installation required.");
             ImGui::Separator();
             if (useUniversalTracker) {
-                DrawUniversalFinderMirror();
+                DrawAPCheckBrowser();
                 Trackers::EndFloatWindows();
                 return;
             }
@@ -3103,18 +3217,13 @@ void CheckTrackerWindow::DrawElement() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("The legacy SoH list cannot show custom AP-only check IDs. "
                                   "The full, region-organized AP list remains above it.");
-            bool onlyReachable = CVarGetInteger(CVAR_TRACKER_CHECK("NormalOnlyReachable"), 0) != 0;
-            if (ImGui::Checkbox("Only show reachable checks", &onlyReachable)) {
-                CVarSetInteger(CVAR_TRACKER_CHECK("NormalOnlyReachable"), onlyReachable ? 1 : 0);
-                Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
-            }
             ImGui::Separator();
             if (!showLegacy) {
-                DrawUniversalFinderMirror();
+                DrawAPCheckBrowser();
                 Trackers::EndFloatWindows();
                 return;
             }
-            DrawUniversalFinderMirror(true);
+            DrawAPCheckBrowser(true);
             // The original SoH-only table uses ItemLocation::IsAvailable.
             // Update that cache before drawing its rows, including after the
             // worker has evaluated newly received items or a changed scene.
@@ -3951,9 +4060,9 @@ bool CompareChecks(RandomizerCheck i, RandomizerCheck j) {
     Rando::Location* y = Rando::StaticData::GetLocation(j);
     auto itemI = OTRGlobals::Instance->gRandoContext->GetItemLocation(i);
     auto itemJ = OTRGlobals::Instance->gRandoContext->GetItemLocation(j);
-    bool iCollected = itemI->HasObtained();
+    bool iCollected = FinderObtained(i, itemI);
     bool iSaved = itemI->GetCheckStatus() == RCSHOW_SAVED;
-    bool jCollected = itemJ->HasObtained();
+    bool jCollected = FinderObtained(j, itemJ);
     bool jSaved = itemJ->GetCheckStatus() == RCSHOW_SAVED;
 
     if (!iCollected && jCollected) {
@@ -4079,6 +4188,7 @@ void DrawNpcSpeechLocation(const NpcSpeechFinderEntry& entry) {
     ImGui::PushStyleColor(ImGuiCol_Text, styleColor);
     ImGui::Text("%s", txt.c_str());
     ImGui::PopStyleColor();
+    if (!reported && ImGui::IsItemHovered()) DrawTrackerCheckAction(entry.locationId);
 }
 
 void DrawEnemyDefeatLocation(const EnemyDefeatFinderEntry& entry) {
@@ -4108,6 +4218,7 @@ void DrawEnemyDefeatLocation(const EnemyDefeatFinderEntry& entry) {
     ImGui::PushStyleColor(ImGuiCol_Text, styleColor);
     ImGui::Text("%s", entry.name);
     ImGui::PopStyleColor();
+    if (!reported && ImGui::IsItemHovered()) DrawTrackerCheckAction(entry.locationId);
 }
 
 void DrawLocation(RandomizerCheck rc) {
@@ -4227,7 +4338,7 @@ void DrawLocation(RandomizerCheck rc) {
     // Draw
     ImVec4 styleColor(mainColor.r / 255.0f, mainColor.g / 255.0f, mainColor.b / 255.0f, mainColor.a / 255.0f);
     if (enableAvailableChecks) {
-        if (itemLoc->HasObtained()) {
+        if (FinderObtained(loc->GetRandomizerCheck(), itemLoc)) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0));
         } else {
             ImGui::PushStyleColor(ImGuiCol_Text, styleColor);
@@ -4240,6 +4351,9 @@ void DrawLocation(RandomizerCheck rc) {
     ImGui::PushStyleColor(ImGuiCol_Text, styleColor);
     ImGui::Text("%s", txt.c_str());
     ImGui::PopStyleColor();
+    if (Archipelago_IsCurrentSaveActive() && ImGui::IsItemHovered()) {
+        DrawTrackerCheckAction(ArchipelagoClient::GetInstance().GetApLocationForCheck(rc));
+    }
 
     // Draw the extra info
     txt = "";
@@ -4436,7 +4550,7 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
         const bool freshAPLogic = verified != nullptr && !verified->producer.empty() &&
             verified->version.find("manifest-only") == std::string::npos &&
             trackerStatus.find("STALE") == std::string::npos &&
-            trackerStatus.find("Tracker worker unavailable") == std::string::npos &&
+            trackerStatus.find("unavailable") == std::string::npos &&
             trackerStatus.find("Updating") == std::string::npos &&
             trackerStatus.find("Synchronizing") == std::string::npos &&
             trackerStatus.find("expired") == std::string::npos;
@@ -4453,13 +4567,16 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
             for (const auto& row : verified->rows) {
                 if (row.state != 1 || verified->checked.count(row.id) ||
                     client.IsLocationReported(row.id)) continue;
+                if (!SohExtreme::TrackerRowMatchesAge(row, LINK_IS_ADULT)) continue;
                 reachableIds.insert(row.id);
                 const int32_t rc = client.GetFinderNativeCheck(row.id);
                 if (rc <= static_cast<int32_t>(RC_UNKNOWN_CHECK) ||
                     rc >= static_cast<int32_t>(RC_MAX) ||
-                    !Archipelago_IsCheckMappedActive(rc)) continue;
+                    !Archipelago_IsCheckMappedActive(rc) ||
+                    client.GetApLocationForCheck(rc) != row.id) continue;
                 auto* native = ctx->GetItemLocation(static_cast<RandomizerCheck>(rc));
-                if (native != nullptr && !native->HasObtained()) native->SetAvailable(true);
+                if (native != nullptr && !FinderObtained(static_cast<RandomizerCheck>(rc), native))
+                    native->SetAvailable(true);
             }
             for (const auto& speech : kNpcSpeechFinderEntries) {
                 if (reachableIds.contains(speech.locationId) &&
@@ -4476,6 +4593,20 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
             RecalculateAllAreaTotals();
             return;
         }
+    }
+    if (apSave && CVarGetInteger(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"), 0) == 0) {
+        // A partial vanilla search cannot prove AP-only gates. Clear both
+        // the legacy table and its counters until the full rules are ready.
+        auto ctx = Rando::Context::GetInstance();
+        if (!ctx) return;
+        for (const auto& location : Rando::StaticData::GetLocationTable())
+            if (auto* native = ctx->GetItemLocation(location.GetRandomizerCheck()))
+                native->SetAvailable(false);
+        availableNpcSpeechLocations.clear();
+        availableEnemyDefeatLocations.clear();
+        UpdateFilters();
+        RecalculateAllAreaTotals();
+        return;
     }
     if (apSave && !Archipelago_PrepareCheckFinderMappings()) {
         // Scouts are still arriving. ArchipelagoClient schedules a fresh pass as
@@ -4535,7 +4666,7 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
             continue;
         }
 
-        if (!itemLocation->HasObtained() || pendingNpcSpeech) {
+        if (!FinderObtained(rc, itemLocation) || pendingNpcSpeech) {
             targetLocations.emplace_back(rc);
         }
     }
@@ -4551,7 +4682,7 @@ void InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
         auto* itemLocation = ctx->GetItemLocation(rc);
         if (itemLocation != nullptr &&
             (!apSave || Archipelago_IsCheckMappedActive(static_cast<int32_t>(rc))) &&
-            !itemLocation->HasObtained()) {
+            !FinderObtained(rc, itemLocation)) {
             itemLocation->SetAvailable(true);
         }
     }
@@ -4979,16 +5110,16 @@ void RegisterCheckTrackerWidgets() {
                      .Tooltip("If enabled, will show a check's logic when hovering over it."));
     SohGui::GetSohMenu()->AddSearchWidget({ showLogicWidget, "Randomizer", "Check Tracker", "General Settings" });
 
-    apUniversalTrackerWidget = { .name = "Universal Tracker View (Archipelago)", .type = WidgetType::WIDGET_CVAR_CHECKBOX };
-    apUniversalTrackerWidget.CVar(CVAR_TRACKER_CHECK("UseUniversalTracker"))
+    apUniversalTrackerWidget = { .name = "Use Universal Tracker (Archipelago)", .type = WidgetType::WIDGET_CVAR_CHECKBOX };
+    apUniversalTrackerWidget.CVar(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"))
         .Options(CheckboxOptions()
                      .Color(THEME_COLOR)
-                     .DefaultValue(true)
-                     .Tooltip("Enabled: show the Universal Tracker layout. "
-                              "Disabled: show the normal AP check tracker with native reachability "
-                              "and the full AP seed; the original SoH-only table is optional."))
+                     .DefaultValue(false)
+                     .Tooltip("Enabled: run Universal Tracker. "
+                              "Disabled: evaluate the connected APWorld directly using items received in game. "
+                              "The original SoH-only table is optional."))
         .Callback([&](WidgetInfo& info) {
-            SetUniversalTrackerMode(CVarGetInteger(CVAR_TRACKER_CHECK("UseUniversalTracker"), 1) != 0);
+            SetUniversalTrackerMode(CVarGetInteger(CVAR_TRACKER_CHECK("UniversalTrackerOptIn"), 0) != 0);
         });
     SohGui::GetSohMenu()->AddSearchWidget(
         { apUniversalTrackerWidget, "Randomizer", "Check Tracker", "General Settings" });

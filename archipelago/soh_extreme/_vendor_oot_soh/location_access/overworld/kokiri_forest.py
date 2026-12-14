@@ -23,6 +23,16 @@ class LocalEvents(StrEnum):
     KF_BEAN_PLANTED = "KF Bean Planted"
 
 
+def bean_platform_rupee(bundle, *, from_forest: bool) -> Rule:
+    # Native RC_KF_BEAN_RUPEE_1, _2 and _6 have a lower Boomerang shot.
+    # The other four shots and the Hover Boots crossing start on the ledge.
+    boomerang = can_use(Items.BOOMERANG, bundle)
+    upper = can_reach_kf_upper_ledge(bundle)
+    return is_adult(bundle) & (has_item(LocalEvents.KF_BEAN_PLANTED, bundle)
+                               | (upper & (can_use(Items.HOVER_BOOTS, bundle) | boomerang))
+                               | (boomerang if from_forest else False_()))
+
+
 def set_region_rules(world: "SohWorld") -> None:
     # Kokiri Forest
     # Events
@@ -32,7 +42,7 @@ def set_region_rules(world: "SohWorld") -> None:
             & has_item(Items.DEKU_SHIELD, bundle))
          | OptionFilter(ClosedForest, ClosedForest.option_off)),
         (EventLocations.KF_GOSSIP_STONE_SONG_FAIRY, Events.CAN_ACCESS_FAIRIES,
-         lambda bundle: call_gossip_fairy_except_suns(bundle)),
+         lambda bundle: can_reach_kf_upper_ledge(bundle) & call_gossip_fairy_except_suns(bundle)),
         (EventLocations.KF_SOFT_SOIL, LocalEvents.KF_BEAN_PLANTED, lambda bundle: is_child(bundle) &
          can_use(Items.MAGIC_BEAN, bundle)),
     ])
@@ -57,9 +67,9 @@ def set_region_rules(world: "SohWorld") -> None:
          & has_item(LocalEvents.KF_BEAN_PLANTED, bundle)
          & can_use(Items.SONG_OF_STORMS, bundle)),
         (Locations.KF_GOSSIP_STONE_FAIRY,
-         lambda bundle: call_gossip_fairy_except_suns(bundle)),
+         lambda bundle: can_reach_kf_upper_ledge(bundle) & call_gossip_fairy_except_suns(bundle)),
         (Locations.KF_GOSSIP_STONE_BIG_FAIRY,
-         lambda bundle: can_use(Items.SONG_OF_STORMS, bundle)),
+         lambda bundle: can_reach_kf_upper_ledge(bundle) & can_use(Items.SONG_OF_STORMS, bundle)),
         (Locations.KF_BRIDGE_RUPEE, lambda bundle: is_child(bundle)),
         (Locations.KF_BEHIND_MIDOS_HOUSE_RUPEE, lambda bundle: is_child(bundle)),
         (Locations.KF_SOUTH_GRASS_WEST_RUPEE, lambda bundle: is_child(bundle)),
@@ -68,27 +78,13 @@ def set_region_rules(world: "SohWorld") -> None:
         (Locations.KF_NORTH_GRASS_EAST_RUPEE, lambda bundle: is_child(bundle)),
         (Locations.KF_BOULDER_MAZE_FIRST_RUPEE, lambda bundle: is_child(bundle)),
         (Locations.KF_BOULDER_MAZE_SECOND_RUPEE, lambda bundle: is_child(bundle)),
-        (Locations.KF_BEAN_PLATFORM_RUPEE1, lambda bundle: is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                 can_use(Items.BOOMERANG, bundle) |
-                                                                                 has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
-        (Locations.KF_BEAN_PLATFORM_RUPEE2, lambda bundle: is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                 can_use(Items.BOOMERANG, bundle) |
-                                                                                 has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
-        (Locations.KF_BEAN_PLATFORM_RUPEE3, lambda bundle: is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                 can_use(Items.BOOMERANG, bundle) |
-                                                                                 has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
-        (Locations.KF_BEAN_PLATFORM_RUPEE4, lambda bundle: is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                 can_use(Items.BOOMERANG, bundle) |
-                                                                                 has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
-        (Locations.KF_BEAN_PLATFORM_RUPEE5, lambda bundle: is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                 can_use(Items.BOOMERANG, bundle) |
-                                                                                 has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
-        (Locations.KF_BEAN_PLATFORM_RUPEE6, lambda bundle:  is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                  can_use(Items.BOOMERANG, bundle) |
-                                                                                  has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
-        (Locations.KF_BEAN_PLATFORM_RED_RUPEE, lambda bundle: is_adult(bundle) & (has_item(Items.HOVER_BOOTS, bundle) |
-                                                                                    can_use(Items.BOOMERANG, bundle) |
-                                                                                    has_item(LocalEvents.KF_BEAN_PLANTED, bundle))),
+        (Locations.KF_BEAN_PLATFORM_RUPEE1, lambda bundle: bean_platform_rupee(bundle, from_forest=True)),
+        (Locations.KF_BEAN_PLATFORM_RUPEE2, lambda bundle: bean_platform_rupee(bundle, from_forest=True)),
+        (Locations.KF_BEAN_PLATFORM_RUPEE3, lambda bundle: bean_platform_rupee(bundle, from_forest=False)),
+        (Locations.KF_BEAN_PLATFORM_RUPEE4, lambda bundle: bean_platform_rupee(bundle, from_forest=False)),
+        (Locations.KF_BEAN_PLATFORM_RUPEE5, lambda bundle: bean_platform_rupee(bundle, from_forest=False)),
+        (Locations.KF_BEAN_PLATFORM_RUPEE6, lambda bundle: bean_platform_rupee(bundle, from_forest=True)),
+        (Locations.KF_BEAN_PLATFORM_RED_RUPEE, lambda bundle: bean_platform_rupee(bundle, from_forest=False)),
         (Locations.KF_SARIAS_ROOF_EAST_HEART, lambda bundle: is_child(bundle)),
         (Locations.KF_SARIAS_ROOF_NORTH_HEART, lambda bundle: is_child(bundle)),
         (Locations.KF_SARIAS_ROOF_WEST_HEART, lambda bundle: is_child(bundle)),
@@ -184,7 +180,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.LOST_WOODS, lambda bundle: True_()),
         (Regions.LW_BRIDGE_FROM_FOREST, lambda bundle: OptionFilter(ClosedForest, [ClosedForest.option_deku_only, ClosedForest.option_off], operator="in") | is_adult(bundle) |
          has_item(Events.DEKU_TREE_COMPLETED, bundle)),
-        (Regions.KF_STORMS_GROTTO, lambda bundle: can_open_storms_grotto(bundle))
+        (Regions.KF_STORMS_GROTTO, lambda bundle: can_reach_kf_upper_ledge(bundle) & can_open_storms_grotto(bundle))
     ])
 
     # KF Outside Deku Tree

@@ -29,7 +29,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_NEAR_BOSS_ROOM] = Region("Fire Temple Near Boss Room", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_NEAR_BOSS_CHEST, logic->FireTimer() >= 16 && logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_NEAR_BOSS_CHEST, (logic->FireTimer() >= 16 && logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 8)),
         //It's plausible to get the pots with rang from the larger square platform, but it's a blind shot that likely needs a setup
         //and I've only been able to get the nearest 2, regardless it's a trick and probably a specific one like GY crate freestanding with rang
     }, {
@@ -118,7 +118,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_1F_CURVED_CAGE] = Region("Fire Temple 1F Curved Cage", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_BIG_LAVA_ROOM_LOWER_OPEN_DOOR_CHEST, logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_BIG_LAVA_ROOM_LOWER_OPEN_DOOR_CHEST, (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 1)),
     }, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_BIG_LAVA_ROOM, true),
@@ -136,7 +136,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_STRAIGHTFORWARD_CAGE] = Region("Fire Temple Straightforward Cage", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_BIG_LAVA_ROOM_BLOCKED_DOOR_CHEST, logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_BIG_LAVA_ROOM_BLOCKED_DOOR_CHEST, (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 2)),
     }, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_BIG_LAVA_ROOM, true),
@@ -178,7 +178,7 @@ void RegionTable_Init_FireTemple() {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_LAVA_GEYSER_2F,   logic->SmallKeys(SCENE_FIRE_TEMPLE, 4)),
         ENTRANCE(RR_FIRE_TEMPLE_SHORTCUT_CLIMB,   logic->Get(LOGIC_FIRE_OPENED_UPPER_SHORTCUT)),
-        ENTRANCE(RR_FIRE_TEMPLE_SHORTCUT_ROOM_3F, logic->IsAdult && logic->HasItem(RG_CLIMB) && ((logic->HasItem(RG_GORONS_BRACELET) || ctx->GetTrickOption(RT_FIRE_STRENGTH)) || logic->CanGroundJump()) && logic->CanHitSwitch(ED_BOMB_THROW)),
+        ENTRANCE(RR_FIRE_TEMPLE_SHORTCUT_ROOM_3F, (logic->IsAdult && logic->HasItem(RG_CLIMB) && ((logic->HasItem(RG_GORONS_BRACELET) || ctx->GetTrickOption(RT_FIRE_STRENGTH)) || logic->CanGroundJump()) && logic->CanHitSwitch(ED_BOMB_THROW)) && Archipelago_ShouldAllowSwitchFlag(4, 35)),
     });
 
     areaTable[RR_FIRE_TEMPLE_SHORTCUT_ROOM_3F] = Region("Fire Temple Shortcut Room 3F", SCENE_FIRE_TEMPLE, {}, {
@@ -193,7 +193,7 @@ void RegionTable_Init_FireTemple() {
         EVENT_ACCESS(LOGIC_FIRE_OPENED_UPPER_SHORTCUT, true),
     }, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_SHORTCUT_CHEST, logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_SHORTCUT_CHEST, (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 4)),
     }, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_SHORTCUT_ROOM,      true),
@@ -202,7 +202,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_BOULDER_MAZE_LOWER] = Region("Fire Temple Boulder Maze Lower", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_LOWER_CHEST, logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_LOWER_CHEST, (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 3)),
         LOCATION(RC_FIRE_TEMPLE_GS_BOULDER_MAZE,          logic->HasExplosives() && (logic->IsAdult || logic->HookshotOrBoomerang() || logic->CanGroundJumpslash())),
     }, {
         //Exits
@@ -214,7 +214,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_3F_CURVED_CAGE] = Region("Fire Temple 3F Curved Cage", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_SIDE_ROOM_CHEST, logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_SIDE_ROOM_CHEST, (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 5)),
     }, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_BOULDER_MAZE_LOWER, true),
@@ -275,7 +275,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_BOULDER_MAZE_UPPER] = Region("Fire Temple Boulder Maze Upper", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_UPPER_CHEST, logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_BOULDER_MAZE_UPPER_CHEST, (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 10)),
     }, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_SHORTCUT_CLIMB,       logic->HasExplosives()),
@@ -311,7 +311,7 @@ void RegionTable_Init_FireTemple() {
     //RANDOTODO find a better name
     areaTable[RR_FIRE_TEMPLE_5F_RUINS] = Region("Fire Temple 5F Ruins", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_SCARECROW_CHEST,  logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FIRE_TEMPLE_SCARECROW_CHEST,  (logic->HasItem(RG_OPEN_CHEST)) && Archipelago_ShouldAllowSwitchFlag(4, 56)),
         LOCATION(RC_FIRE_TEMPLE_GS_SCARECROW_TOP, logic->CanKillEnemy(RE_GOLD_SKULLTULA, ED_BOMB_THROW)),
     }, {
         //Exits
@@ -392,7 +392,7 @@ void RegionTable_Init_FireTemple() {
                                                      (logic->IsAdult && logic->CanStandingShield() && logic->CanUse(RG_BOMB_BAG) && ctx->GetTrickOption(RT_GROUND_JUMP_HARD) 
                                                       && (logic->CanJumpslash() || logic->CanUse(RG_HOVER_BOOTS)))),
         ENTRANCE(RR_FIRE_TEMPLE_SOT_CAGE_LOWER,      true),
-        ENTRANCE(RR_FIRE_TEMPLE_FIRE_MAZE_PAST_WALL, true),
+        ENTRANCE(RR_FIRE_TEMPLE_FIRE_MAZE_PAST_WALL, (true) && Archipelago_ShouldAllowSwitchFlag(4, 57)),
     });
 
     areaTable[RR_FIRE_TEMPLE_FIRE_MAZE_PAST_WALL] = Region("Fire Temple Fire Maze Past Wall", SCENE_FIRE_TEMPLE, {}, {
@@ -421,7 +421,7 @@ void RegionTable_Init_FireTemple() {
     areaTable[RR_FIRE_TEMPLE_SWITCH_CLIMB_4F] = Region("Fire Temple Switch Climb 4F", SCENE_FIRE_TEMPLE, {}, {}, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_ABOVE_3F_FLARE_DANCER, true),
-        ENTRANCE(RR_FIRE_TEMPLE_SWITCH_CLIMB_5F,       logic->CanHitSwitch(ED_BOMB_THROW) && logic->HasItem(RG_CLIMB)),
+        ENTRANCE(RR_FIRE_TEMPLE_SWITCH_CLIMB_5F,       (logic->CanHitSwitch(ED_BOMB_THROW) && logic->HasItem(RG_CLIMB)) && Archipelago_ShouldAllowSwitchFlag(4, 36)),
     });
 
     areaTable[RR_FIRE_TEMPLE_SWITCH_CLIMB_5F] = Region("Fire Temple Switch Climb 5F", SCENE_FIRE_TEMPLE, {}, {}, {
@@ -432,7 +432,7 @@ void RegionTable_Init_FireTemple() {
 
     areaTable[RR_FIRE_TEMPLE_NARROW_STAIRS] = Region("Fire Temple Narrow Stairs", SCENE_FIRE_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FIRE_TEMPLE_MEGATON_HAMMER_CHEST, logic->CanOpenLargeChest()),
+        LOCATION(RC_FIRE_TEMPLE_MEGATON_HAMMER_CHEST, (logic->CanOpenLargeChest()) && Archipelago_ShouldAllowSwitchFlag(4, 58)),
     }, {
         //Exits
         ENTRANCE(RR_FIRE_TEMPLE_SOT_CAGE_UPPER_DOOR, logic->TakeDamage()),

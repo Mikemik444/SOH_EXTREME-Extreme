@@ -20,6 +20,11 @@ BOULDER_BLOCKED_ENDPOINTS = frozenset({
     1792, 1795, 1797, 1798, 1801, 1807, 1808, 1812, 1817, 1818, 1823,
 })
 
+# These source edges already include the age-specific obstacle and the
+# unobstructed Adult route. Keep their physical soul in the region census,
+# but never stack an all-ages soul on their exits or transition checks.
+AGE_SPECIFIC_BOULDER_ENDPOINTS = frozenset({4})
+
 # Actor/obstacle-specific categories. Do NOT treat every obstructed opening
 # as a Normal Boulder: the Hammer-only red boulder and the small Rock at the
 # Gerudo Valley ledge have different items. These are physical SOURCE gates.

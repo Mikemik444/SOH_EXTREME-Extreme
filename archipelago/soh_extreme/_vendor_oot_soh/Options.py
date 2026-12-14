@@ -612,12 +612,32 @@ class ShuffleBossSouls(Choice):
     default = 0
 
 
-class ShuffleFountainFairies(Toggle):
+class AgeInteractionChoice(Choice):
+    """Also accept the hyphenated spelling in hand-written player files."""
+    @classmethod
+    def from_text(cls, text):
+        return super().from_text(text.strip().replace("-", "_"))
+
+
+class FirstInteraction(AgeInteractionChoice):
+    option_false = 0
+    option_true = 1
+    option_age_dependent = 2
+    alias_off = 0
+    alias_on = 1
+    alias_no = 0
+    alias_yes = 1
+    default = 0
+
+
+class ShuffleFountainFairies(FirstInteraction):
     """
-    Shuffle fairies in fountain locations.
+    False disables fountain checks. True shares each fairy between ages.
+    Age-dependent gives a separate reward for each age that can reach the fairy.
     This includes the sets of fairies found in Ganon's Castle and Desert Colossus.
     """
     display_name = "Shuffle Fairies in Fountains"
+    alias_dependent = 2
 
 
 class ShuffleStoneFairies(Toggle):
@@ -643,19 +663,24 @@ class ShuffleSongFairies(Toggle):
     display_name = "Shuffle Fairy Spots"
 
 
-class ShuffleGrass(Choice):
+class ShuffleGrass(AgeInteractionChoice):
     """
     Grass/Bushes will drop a randomized item the first time they're cut and collected.
     Off - Grass/Bushes will not be shuffled.
     Dungeons - Only shuffle grass/bushes that are within dungeons.
     Overworld - Only shuffle grass/bushes that are outside of dungeons.
-    All Grass/Bushes - Shuffle all grass/bushes.
+    True / all - Shuffle every named grass patch once.
+    False / off - Disable grass checks. Grass Souls are independent.
+    Age-dependent - Separate rewards for Child and Adult wherever both can collect.
     """
     display_name = "Shuffle Grass"
     option_off = 0
     option_dungeon = 1
     option_overworld = 2
     option_all = 3
+    option_age_dependent = 4
+    alias_false = 0
+    alias_true = 3
     default = 0
 
 

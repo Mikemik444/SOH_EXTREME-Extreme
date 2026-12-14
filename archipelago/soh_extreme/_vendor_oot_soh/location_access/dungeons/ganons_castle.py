@@ -13,7 +13,6 @@ class EventLocations(StrEnum):
     GANONS_CASTLE_SHADOW_TRIAL_AREA = "Ganon's Castle Shadow Trial Area"
     GANONS_CASTLE_SPIRIT_TRIAL_AREA = "Ganon's Castle Spirit Trial Area"
     GANONS_CASTLE_LIGHT_TRIAL_AREA = "Ganon's Castle Light Trial Area"
-    GANONS_CASTLE_BLUE_FIRE_ACCESS = "Ganon's Castle Blue Fire Access"
     GANONS_CASTLE_WATER_TRIAL_FAIRY_POT = "Ganon's Castle Water Trial Fairy Pot"
     GANONS_CASTLE_SPIRIT_TRIAL_NUT_POT = "Ganon's Castle Spirit Trial Nut Pot"
     GANON_DEFEATED = "Ganon Defeated"
@@ -123,21 +122,22 @@ def set_region_rules(world: "SohWorld") -> None:
     # Ganon's Castle Water Trial
     # Events
     add_events(Regions.GANONS_CASTLE_WATER_TRIAL, world, [
-        (EventLocations.GANONS_CASTLE_BLUE_FIRE_ACCESS,
-         Events.CAN_ACCESS_BLUE_FIRE, lambda bundle: True_()),
+        # NativeRoomCompiler grants Blue Fire at the actual fountain after
+        # clearing the stalagmites. Entering the trial alone cannot grant it.
         (EventLocations.GANONS_CASTLE_WATER_TRIAL_FAIRY_POT, Events.CAN_ACCESS_FAIRIES,
          lambda bundle: blue_fire(bundle) & can_kill_enemy(bundle, Enemies.FREEZARD)),
-        (EventLocations.GANONS_CASTLE_WATER_TRIAL_AREA, LocalEvents.GANONS_CASTLE_WATER_TRIAL_CLEARED, lambda bundle: (
-            blue_fire(bundle) & is_adult(bundle) & can_use(Items.MEGATON_HAMMER, bundle) & can_use(Items.LIGHT_ARROW, bundle)))
+        (EventLocations.GANONS_CASTLE_WATER_TRIAL_AREA, LocalEvents.GANONS_CASTLE_WATER_TRIAL_CLEARED, lambda bundle:
+            (SwitchHas("Unlocked Switch: Ganon's Castle Room 3 (Flag 28)") if world.options.switch_flag_item.value else can_use(Items.MEGATON_HAMMER, bundle)) & (
+            blue_fire(bundle) & is_adult(bundle) & can_use(Items.LIGHT_ARROW, bundle)))
     ])
     # Locations
     add_locations(Regions.GANONS_CASTLE_WATER_TRIAL, world, [
         (Locations.GANONS_CASTLE_WATER_TRIAL_LEFT_CHEST, lambda bundle: True_()),
         (Locations.GANONS_CASTLE_WATER_TRIAL_RIGHT_CHEST, lambda bundle: True_()),
         (Locations.GANONS_CASTLE_WATER_TRIAL_POT1, lambda bundle: can_break_pots(bundle)
-         & blue_fire(bundle) & is_adult(bundle) & can_use(Items.MEGATON_HAMMER, bundle)),
+         & blue_fire(bundle) & is_adult(bundle) & (SwitchHas("Unlocked Switch: Ganon's Castle Room 3 (Flag 28)") if world.options.switch_flag_item.value else can_use(Items.MEGATON_HAMMER, bundle))),
         (Locations.GANONS_CASTLE_WATER_TRIAL_POT2, lambda bundle: can_break_pots(bundle)
-         & blue_fire(bundle) & is_adult(bundle) & can_use(Items.MEGATON_HAMMER, bundle)),
+         & blue_fire(bundle) & is_adult(bundle) & (SwitchHas("Unlocked Switch: Ganon's Castle Room 3 (Flag 28)") if world.options.switch_flag_item.value else can_use(Items.MEGATON_HAMMER, bundle))),
         (Locations.GANONS_CASTLE_WATER_TRIAL_POT3, lambda bundle: can_break_pots(
             bundle) & blue_fire(bundle) & can_kill_enemy(bundle, Enemies.FREEZARD))
     ])
@@ -146,7 +146,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.GANONS_CASTLE_SHADOW_TRIAL, world, [
         (EventLocations.GANONS_CASTLE_SHADOW_TRIAL_AREA, LocalEvents.GANONS_CASTLE_SHADOW_TRIAL_CLEARED, lambda bundle:
-            can_use(Items.LIGHT_ARROW, bundle) & can_use(Items.MEGATON_HAMMER, bundle) & ((can_use(Items.FIRE_ARROW, bundle) & (can_do_trick(Tricks.LENS_GANON, bundle) | can_use(Items.LENS_OF_TRUTH, bundle))) | (can_use(Items.LONGSHOT, bundle) & (can_use(Items.HOVER_BOOTS, bundle) | (can_use(Items.DINS_FIRE, bundle) & (can_do_trick(Tricks.LENS_GANON, bundle) | can_use(Items.LENS_OF_TRUTH, bundle)))))))
+            (SwitchHas("Unlocked Switch: Ganon's Castle Room 12 (Flag 27)") if world.options.switch_flag_item.value else can_use(Items.MEGATON_HAMMER, bundle)) &
+            can_use(Items.LIGHT_ARROW, bundle) & ((can_use(Items.FIRE_ARROW, bundle) & (can_do_trick(Tricks.LENS_GANON, bundle) | can_use(Items.LENS_OF_TRUTH, bundle))) | (can_use(Items.LONGSHOT, bundle) & (can_use(Items.HOVER_BOOTS, bundle) | (can_use(Items.DINS_FIRE, bundle) & (can_do_trick(Tricks.LENS_GANON, bundle) | can_use(Items.LENS_OF_TRUTH, bundle)))))))
     ])
     # Locations
     add_locations(Regions.GANONS_CASTLE_SHADOW_TRIAL, world, [
@@ -159,7 +160,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Locations.GANONS_CASTLE_SHADOW_TRIAL_POT2, lambda bundle: can_use(
             Items.FIRE_ARROW, bundle) | can_use(Items.LONGSHOT, bundle)),
         (Locations.GANONS_CASTLE_SHADOW_TRIAL_POT3, lambda bundle: (can_break_pots(bundle) &
-                                                                    can_use(Items.MEGATON_HAMMER, bundle) &
+                                                                    (SwitchHas("Unlocked Switch: Ganon's Castle Room 12 (Flag 27)") if world.options.switch_flag_item.value else can_use(Items.MEGATON_HAMMER, bundle)) &
                                                                     ((can_use(Items.FIRE_ARROW, bundle) &
                                                                       (can_do_trick(Tricks.LENS_GANON, bundle) |
                                                                        can_use(Items.LENS_OF_TRUTH, bundle))) |
@@ -169,7 +170,7 @@ def set_region_rules(world: "SohWorld") -> None:
                                                                         (can_do_trick(Tricks.LENS_GANON, bundle) |
                                                                          can_use(Items.LENS_OF_TRUTH, bundle)))))))),
         (Locations.GANONS_CASTLE_SHADOW_TRIAL_POT4, lambda bundle: (can_break_pots(bundle) &
-                                                                    can_use(Items.MEGATON_HAMMER, bundle) &
+                                                                    (SwitchHas("Unlocked Switch: Ganon's Castle Room 12 (Flag 27)") if world.options.switch_flag_item.value else can_use(Items.MEGATON_HAMMER, bundle)) &
                                                                     ((can_use(Items.FIRE_ARROW, bundle) &
                                                                       (can_do_trick(Tricks.LENS_GANON, bundle) |
                                                                        can_use(Items.LENS_OF_TRUTH, bundle))) |
@@ -227,7 +228,9 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Locations
     add_locations(Regions.GANONS_CASTLE_SPIRIT_TRIAL, world, [
-        (Locations.GANONS_CASTLE_SPIRIT_TRIAL_CRYSTAL_SWITCH_CHEST, lambda bundle: ((can_do_trick(Tricks.GANON_SPIRIT_TRIAL_HOOKSHOT, bundle) |
+        (Locations.GANONS_CASTLE_SPIRIT_TRIAL_CRYSTAL_SWITCH_CHEST, lambda bundle:
+         (can_do_trick(Tricks.GANON_SPIRIT_TRIAL_HOOKSHOT, bundle) | can_use(Items.HOOKSHOT, bundle))
+         if world.options.switch_flag_item.value else ((can_do_trick(Tricks.GANON_SPIRIT_TRIAL_HOOKSHOT, bundle) |
                                                                                      can_use(Items.HOOKSHOT, bundle)) &
                                                                                     (can_jump_slash_except_hammer(bundle) |
                                                                                      (can_use(Items.BOMBCHUS_5, bundle) |
@@ -277,7 +280,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Locations.GANONS_CASTLE_LIGHT_TRIAL_THIRD_RIGHT_CHEST, lambda bundle: True_()),
         (Locations.GANONS_CASTLE_LIGHT_TRIAL_INVISIBLE_ENEMIES_CHEST, lambda bundle: can_kill_enemy(bundle, Enemies.BIG_SKULLTULA) & can_kill_enemy(bundle, Enemies.KEESE, EnemyDistance.CLOSE, True, 3) & (can_do_trick(Tricks.LENS_GANON, bundle) |
                                                                                       can_use(Items.LENS_OF_TRUTH, bundle))),
-        (Locations.GANONS_CASTLE_LIGHT_TRIAL_LULLABY_CHEST, lambda bundle: (can_use(Items.ZELDAS_LULLABY, bundle) &
+        (Locations.GANONS_CASTLE_LIGHT_TRIAL_LULLABY_CHEST, lambda bundle: ((Has("Song Effect: Ganon's Castle Room 9") if world.options.song_check_locations.value else can_use(Items.ZELDAS_LULLABY, bundle)) &
                                                                             small_keys(Items.GANONS_CASTLE_SMALL_KEY, 1, bundle))),
         (Locations.GANONS_CASTLE_LIGHT_TRIAL_BOULDER_POT1, lambda bundle: (can_break_pots(bundle) &
                                                                            small_keys(Items.GANONS_CASTLE_SMALL_KEY, 2, bundle))),

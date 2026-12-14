@@ -1,7 +1,7 @@
 #include "z_bg_jya_bombchuiwa.h"
 #include "overlays/effects/ovl_Effect_Ss_Kakera/z_eff_ss_kakera.h"
 #include "objects/object_jya_obj/object_jya_obj.h"
-extern bool MegaSoul_CanUseRock(void);
+extern bool MegaSoul_CanUseSpiritCeiling(const Actor* actor);
 
 #define FLAGS ACTOR_FLAG_ATTENTION_ENABLED
 
@@ -144,7 +144,7 @@ void BgJyaBombchuiwa_SetupWaitForExplosion(BgJyaBombchuiwa* this, PlayState* pla
 }
 
 void BgJyaBombchuiwa_WaitForExplosion(BgJyaBombchuiwa* this, PlayState* play) {
-    if (!MegaSoul_CanUseRock()) {
+    if (!MegaSoul_CanUseSpiritCeiling((const Actor*)this)) {
         // The ceiling boulder still seals the light hole. Discard attacks and
         // any pending fuse while keeping its collision registered.
         this->collider.base.acFlags &= ~AC_HIT;
@@ -247,7 +247,7 @@ void BgJyaBombchuiwa_Draw(Actor* thisx, PlayState* play) {
     static Vec3s D_80894F94 = { 0, 0, 0 };
     BgJyaBombchuiwa* this = (BgJyaBombchuiwa*)thisx;
 
-    if (!MegaSoul_CanUseRock()) return;
+    if (!MegaSoul_CanUseSpiritCeiling((const Actor*)this)) return;
 
     if (this->drawFlags & 1) {
         Gfx_DrawDListOpa(play, gBombchuiwaDL);

@@ -29,6 +29,15 @@ def can_reach_graveyard_crate(bundle):
             | can_use(Items.LONGSHOT, bundle)) & can_break_crates(bundle)
 
 
+def can_clear_royal_tomb_keese(bundle):
+    """All four room-0 Keese must die before the passage to Sun's Song opens.
+
+    Combat also enforces shuffled Enemy/Keese Soul and available age-specific
+    weapons. This must be shared by AP generation and Universal Tracker.
+    """
+    return can_kill_enemy(bundle, Enemies.KEESE, EnemyDistance.CLOSE, True, 4)
+
+
 def set_region_rules(world: "SohWorld") -> None:
     # The Graveyard
     # Events
@@ -134,12 +143,16 @@ def set_region_rules(world: "SohWorld") -> None:
     # The Graveyard Composers Grave
     # Locations
     add_locations(Regions.GRAVEYARD_COMPOSERS_GRAVE, world, [
+        # The first-room chest does NOT need the Keese clear. The song and
+        # final-room fairy do, since all four Keese hold the connecting door.
         (Locations.GRAVEYARD_ROYAL_FAMILYS_TOMB_CHEST,
          lambda bundle: has_fire_source(bundle)),
         (Locations.SONG_FROM_ROYAL_FAMILYS_TOMB,
-         lambda bundle: can_use_projectile(bundle) | can_jump_slash(bundle)),
+         lambda bundle: (can_use_projectile(bundle) | can_jump_slash(bundle)) &
+                        can_clear_royal_tomb_keese(bundle)),
         (Locations.GRAVEYARD_ROYAL_FAMILYS_TOMB_SUNS_SONG_FAIRY,
-         lambda bundle: can_use(Items.SUNS_SONG, bundle))
+         lambda bundle: can_use(Items.SUNS_SONG, bundle) &
+                        can_clear_royal_tomb_keese(bundle))
     ])
     # Connections
     connect_regions(Regions.GRAVEYARD_COMPOSERS_GRAVE, world, [
@@ -151,8 +164,7 @@ def set_region_rules(world: "SohWorld") -> None:
     add_events(Regions.GRAVEYARD_DAMPES_GRAVE, world, [
         (EventLocations.GRAVEYARD_DAMPES_GRAVE_NUT_POT,
          Events.CAN_FARM_NUTS, lambda bundle: True_()),
-        (EventLocations.GRAVEYARD_DAMPES_WINDMILL_ACCESS, Events.DAMPES_WINDMILL_ACCESS,
-         lambda bundle: is_adult(bundle) & can_use(Items.SONG_OF_TIME, bundle) & can_interact_npc(bundle, "Hylian"))
+        (EventLocations.GRAVEYARD_DAMPES_WINDMILL_ACCESS, Events.DAMPES_WINDMILL_ACCESS, lambda bundle: is_adult(bundle) & can_use(Items.SONG_OF_TIME, bundle) & can_interact_npc(bundle, "Hylian"))
     ])
     # Locations
     add_locations(Regions.GRAVEYARD_DAMPES_GRAVE, world, [

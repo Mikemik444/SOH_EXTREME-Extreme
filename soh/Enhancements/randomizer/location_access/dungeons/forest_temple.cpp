@@ -1,4 +1,5 @@
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "DungeonSwitchAccess.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/entrance.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
@@ -273,7 +274,7 @@ void RegionTable_Init_ForestTemple() {
 
     areaTable[RR_FOREST_TEMPLE_MIDDLE_BLOCK_PUSH_ROOM] = Region("Forest Temple Middle Block Push Room", SCENE_FOREST_TEMPLE, {}, {
         //Locations
-        LOCATION(RC_FOREST_TEMPLE_EYE_SWITCH_CHEST, logic->CanHitEyeTargets() && logic->HasItem(RG_OPEN_CHEST)),
+        LOCATION(RC_FOREST_TEMPLE_EYE_SWITCH_CHEST, DungeonPermanentSwitch(3, 15, logic->CanHitEyeTargets()) && logic->HasItem(RG_OPEN_CHEST)),
     }, {
         //Exits
         ENTRANCE(RR_FOREST_TEMPLE_LOWER_BLOCK_PUSH_ROOM,            true),
@@ -292,7 +293,7 @@ void RegionTable_Init_ForestTemple() {
         //Exits
         ENTRANCE(RR_FOREST_TEMPLE_UPPER_BLOCK_PUSH_ROOM,   true),
         ENTRANCE(RR_FOREST_TEMPLE_NW_HALLWAY_TWISTED,      logic->SmallKeys(SCENE_FOREST_TEMPLE, 2)),
-        ENTRANCE(RR_FOREST_TEMPLE_NW_HALLWAY_STRAIGHTENED, logic->CanHitEyeTargets() && logic->SmallKeys(SCENE_FOREST_TEMPLE, 2)),
+        ENTRANCE(RR_FOREST_TEMPLE_NW_HALLWAY_STRAIGHTENED, DungeonPermanentSwitch(3, 32, logic->CanHitEyeTargets()) && logic->SmallKeys(SCENE_FOREST_TEMPLE, 2)),
     });
 
     areaTable[RR_FOREST_TEMPLE_BLOCK_PUSH_ROOM_COURTYARD_ALCOVE] = Region("Forest Temple Block Push Room Courtyard Alcove", SCENE_FOREST_TEMPLE, {}, {}, {
@@ -379,7 +380,7 @@ void RegionTable_Init_ForestTemple() {
     }, {
         //Exits
         ENTRANCE(RR_FOREST_TEMPLE_NE_HALLWAY_STRAIGHTENED, logic->SmallKeys(SCENE_FOREST_TEMPLE, 5)),
-        ENTRANCE(RR_FOREST_TEMPLE_NE_HALLWAY_TWISTED,      logic->SmallKeys(SCENE_FOREST_TEMPLE, 5) && (logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_DINS_FIRE))),
+        ENTRANCE(RR_FOREST_TEMPLE_NE_HALLWAY_TWISTED,      logic->SmallKeys(SCENE_FOREST_TEMPLE, 5) && DungeonPermanentSwitch(3, 33, (logic->CanUse(RG_FAIRY_BOW) || logic->CanUse(RG_DINS_FIRE)))),
     });
 
     areaTable[RR_FOREST_TEMPLE_FALLING_ROOM] = Region("Forest Temple Falling Room", SCENE_FOREST_TEMPLE, {}, {

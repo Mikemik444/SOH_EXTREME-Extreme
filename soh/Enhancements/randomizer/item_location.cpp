@@ -1,6 +1,7 @@
 #include <spdlog/spdlog.h>
 
 #include "item_location.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "SeedContext.h"
 #include "rng.h"
@@ -142,6 +143,8 @@ void ItemLocation::SetCustomPrice(const uint16_t price_) {
 }
 
 bool ItemLocation::HasObtained() const {
+    const int32_t split = Archipelago_AgeCheckObtained(rc);
+    if (split >= 0) return split != 0;
     return status == RCSHOW_COLLECTED || status == RCSHOW_SAVED;
 }
 

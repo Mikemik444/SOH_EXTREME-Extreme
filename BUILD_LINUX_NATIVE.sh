@@ -6,7 +6,4 @@ cd "$root"
   echo 'ERROR: Place this file in the SOH-EXTREME repository root.' >&2
   exit 1
 }
-if [[ -f install-audio-cmake-fix.sh ]]; then
-  bash install-audio-cmake-fix.sh
-fi
-bash build-linux.sh
+exec bash "$root/build-linux.sh"

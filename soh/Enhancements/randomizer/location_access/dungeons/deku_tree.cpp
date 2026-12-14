@@ -147,7 +147,7 @@ void RegionTable_Init_DekuTree() {
     areaTable[RR_DEKU_TREE_BASEMENT_WATER_ROOM_FRONT] = Region("Deku Tree Basement Water Room Front", SCENE_DEKU_TREE, {}, {}, {
         //Exits
         ENTRANCE(RR_DEKU_TREE_BASEMENT_SCRUB_ROOM, (true)),
-        ENTRANCE(RR_DEKU_TREE_BASEMENT_WATER_ROOM_BACK, logic->HasItem(RG_BRONZE_SCALE) || ctx->GetTrickOption(RT_DEKU_B1_BACKFLIP_OVER_SPIKED_LOG)),
+        ENTRANCE(RR_DEKU_TREE_BASEMENT_WATER_ROOM_BACK, (logic->HasItem(RG_BRONZE_SCALE) && Archipelago_ShouldAllowSwitchFlag(0, 62)) || ctx->GetTrickOption(RT_DEKU_B1_BACKFLIP_OVER_SPIKED_LOG)),
     });
 
     areaTable[RR_DEKU_TREE_BASEMENT_WATER_ROOM_BACK] = Region("Deku Tree Basement Water Room Back", SCENE_DEKU_TREE, {}, {
@@ -156,7 +156,7 @@ void RegionTable_Init_DekuTree() {
         LOCATION(RC_DEKU_TREE_BASEMENT_SPIKE_ROLLER_GRASS_2, logic->CanCollectGrass()),
     }, {
         //Exits
-        ENTRANCE(RR_DEKU_TREE_BASEMENT_WATER_ROOM_FRONT, logic->HasItem(RG_BRONZE_SCALE) || ctx->GetTrickOption(RT_DEKU_B1_BACKFLIP_OVER_SPIKED_LOG)),
+        ENTRANCE(RR_DEKU_TREE_BASEMENT_WATER_ROOM_FRONT, (logic->HasItem(RG_BRONZE_SCALE) && Archipelago_ShouldAllowSwitchFlag(0, 62)) || ctx->GetTrickOption(RT_DEKU_B1_BACKFLIP_OVER_SPIKED_LOG)),
         ENTRANCE(RR_DEKU_TREE_BASEMENT_TORCH_ROOM,       true),
     });
 

@@ -715,6 +715,28 @@ void ObjSwitch_Update(Actor* thisx, PlayState* play) {
         Archipelago_OnSwitchInteraction(&this->dyna.actor, true);
     }
 
+    // A permanent effect can arrive before the physical hit, or another
+    // actor can set the same scene flag. A closed eye or lit crystal then
+    // skips SetOn entirely. Report only a real hit, never the flag change.
+    // Subtype 1 hits on active switches belong to the separate Off check.
+    if (((this->dyna.actor.params >> 4) & 7) == 0 &&
+        ((type == OBJSWITCH_TYPE_EYE && ObjSwitch_EyeIsHit(this)) ||
+         ((type == OBJSWITCH_TYPE_CRYSTAL || type == OBJSWITCH_TYPE_CRYSTAL_TARGETABLE) &&
+          (this->jntSph.col.base.acFlags & AC_HIT) && this->disableAcTimer <= 0)) &&
+        Flags_GetSwitch(play, (this->dyna.actor.params >> 8) & 0x3F)) {
+        Archipelago_OnSwitchInteraction(&this->dyna.actor, true);
+    }
+
+    // A live receipt can set the flag after Init. Synchronize an idle actor
+    // without calling SetOn (which represents physical player interaction).
+    if ((this->actionFunc == ObjSwitch_FloorUp || this->actionFunc == ObjSwitch_EyeOpen ||
+         this->actionFunc == ObjSwitch_CrystalOff) &&
+        Flags_GetSwitch(play, (this->dyna.actor.params >> 8) & 0x3F) &&
+        Archipelago_HasSwitchEffect(&this->dyna.actor)) {
+        if (this->actionFunc == ObjSwitch_FloorUp) ObjSwitch_FloorDownInit(this);
+        else if (this->actionFunc == ObjSwitch_EyeOpen) ObjSwitch_EyeClosedInit(this);
+        else ObjSwitch_CrystalOnInit(this);
+    }
     if (this->releaseTimer > 0) {
         this->releaseTimer--;
     }

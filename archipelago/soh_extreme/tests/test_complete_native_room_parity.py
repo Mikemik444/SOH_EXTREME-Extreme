@@ -22,6 +22,24 @@ def normalize(text):
     text = re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.S)
     text = re.sub(r'\s*&&\s*Archipelago_ShouldAllowSwitchFlag\(\d+,\s*\d+\)', '', text)
     text = re.sub(r',\s*false\s*$', '', text)
+    # Recover the vanilla action from each permanent switch wrapper.
+    # The companion shutter tests verify the complete AP control inventory.
+    text = text.replace('Archipelago_ShouldAllowSwitchFlag(6, 55) && ', '')
+    while 'DungeonPermanentSwitch(' in text:
+        start = text.index('DungeonPermanentSwitch(')
+        begin = text.index(',', text.index(',', start) + 1) + 1
+        depth, end = 1, begin
+        while depth:
+            depth += (text[end] == '(') - (text[end] == ')')
+            end += 1
+        text = text[:start] + text[begin:end-1].strip() + text[end:]
+    text = text.replace('(logic->CanHitEyeTargets())', 'logic->CanHitEyeTargets()')
+    # Parentheses isolate optional jet / flame methods in AP. Compare
+    # the underlying vanilla action after removing the validated effect.
+    for method in ('logic->HasItem(RG_BRONZE_SCALE)', 'logic->CanHitSwitch()', 'logic->CanHitSwitch(ED_BOOMERANG)'):
+        text = text.replace('(' + method + ') ||', method + ' ||')
+    text = text.replace('((logic->CanHitSwitch() || logic->HasItem(RG_POWER_BRACELET))) ||',
+                        'logic->CanHitSwitch() || logic->HasItem(RG_POWER_BRACELET) ||')
     text = ''.join(text.split())
     while text.startswith('(') and text.endswith(')'):
         depth = 0
@@ -64,6 +82,24 @@ def source_rule(region_text, operation, target, expected=None):
 
 
 class NativeRoomParity(unittest.TestCase):
+    def test_blue_fire_refills_only_at_native_sources(self):
+        sources = {rr: event['condition'] for rr, row in GRAPH.items()
+                   for event in row['events'] if event['event'] == 'LOGIC_BLUE_FIRE_ACCESS'}
+        self.assertEqual(sources, {
+            'RR_GANONS_CASTLE_WATER_TRIAL_BLUE_FIRE_ROOM':
+                'logic->CanClearStalagmite() || ctx->GetTrickOption(RT_ICE_STALAGMITE_CLIP)',
+            'RR_ICE_CAVERN_MAP_ROOM': 'true',
+            'RR_ICE_CAVERN_COMPASS_ROOM': 'true',
+            'RR_ICE_CAVERN_BLOCK_ROOM_NOOKS': 'true',
+        })
+        # Any extra stock grant makes the resource available globally,
+        # even if the corresponding native room or action is blocked.
+        for path in (WORLD / '_vendor_oot_soh/location_access').rglob('*.py'):
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Tuple) and len(node.elts) >= 2:
+                    self.assertNotEqual(getattr(node.elts[1], 'attr', None), 'CAN_ACCESS_BLUE_FIRE', path)
+
     def test_every_exported_room_and_event_matches_native_source(self):
         files = {}
         compared = 0
@@ -137,6 +173,28 @@ class NativeRoomParity(unittest.TestCase):
                     parse(path['condition'])
                 count += 1
         self.assertGreaterEqual(count, 2000)
+
+    def test_water_effects_disable_assumed_level_changes(self):
+        from types import SimpleNamespace
+        tree = ast.parse((WORLD / 'EnemyRoomLogic.py').read_text('utf-8'))
+        compiler = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'NativeRoomCompiler')
+        method = next(n for n in compiler.body if isinstance(n, ast.FunctionDef) and n.name == 'call')
+        namespace = {'SIMPLE_HELPERS': {}, 'FORMULAS': {}}
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') in {
+                    'SHUFFLED_WATER_FORMULAS', 'WATER_FORMULAS'}:
+                namespace[node.targets[0].id] = ast.literal_eval(node.value)
+        exec(compile(ast.Module(body=[method], type_ignores=[]), '<room-call>', 'exec'), namespace)
+        for songs in (0, 1):
+            for doors in (0, 1):
+                opts = SimpleNamespace(shuffle_dungeon_doors=SimpleNamespace(value=doors),
+                                       song_check_locations=SimpleNamespace(value=songs))
+                obj = SimpleNamespace(world=SimpleNamespace(options=opts), bundle=lambda rr: None,
+                                      expr=lambda expression, rr: expression)
+                for level in ('WL_LOW', 'WL_MID', 'WL_HIGH', 'WL_LOW_OR_MID', 'WL_HIGH_OR_MID'):
+                    with self.subTest(songs=songs, doors=doors, level=level):
+                        formula = namespace['call'](obj, 'WaterLevel', [level], '')
+                        self.assertEqual('COULD_' in formula, not (songs or doors))
 
     def test_every_private_room_has_structural_route(self):
         entry_regions = {

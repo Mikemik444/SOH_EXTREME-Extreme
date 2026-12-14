@@ -122,6 +122,82 @@ class ChestTests(unittest.TestCase):
         world.multiworld=SimpleNamespace(get_locations=lambda player: world.region.locations)
         return world
 
+    def test_age_interaction_modes_and_manifest(self):
+        # The standalone suite runs without an AP install. Supply just the
+        # catalogues so the production selection and manifest code runs here.
+        package = 'soh_age_chest_test'
+        stub = SimpleNamespace
+        catalog = [
+            stub(name='Rock', address=9700011, family='rock', rc='RC_TEST_ROCK'),
+            stub(name='Read', address=9700250, family='sign', rc='RC_TEST_SIGN'),
+            stub(name='Royal', address=9700254, family='sign', rc='RC_GY_ROYAL_TOMB_GRAVE'),
+            stub(name='Boulder', address=9700100, family='boulder', rc='RC_TEST_BOULDER'),
+        ]
+        modules = dict(self._modules)
+        modules[package + '.ForkLocations'] = stub(FORK_LOCATIONS=catalog, BREAKABLE_SIGNS=[stub(name="Cut", address=12700001, family="break_sign")], RETIRED_FORK_LOCATION_IDS=set())
+        modules[package + '.GrassSoulCatalog'] = stub(GRASS_BY_AP_ID={2036: (0, 12)})
+        modules[package + '._vendor_oot_soh.Locations'] = stub(location_data_table={'Patch': stub(loc_id=2036)},
+                                                   fairies_fountain_location_table={"Fountain": stub(loc_id=1788)})
+        modules[package + '.GossipRead'] = stub(NAME_TO_ID={"Stone": 9780000})
+        modules[package + '.InteractionLocations'] = stub(CHECKS=[
+            stub(category="switch", name="Plate", id=9760000, opposite_name="Off", opposite_id=9761000),
+            stub(category="song", name="Song", id=9770000)])
+        modules[package + '.NpcSpeech'] = stub(NAME_TO_ID={'Talk': 10000000, 'Unavailable': 10000096},
+                                                NEW_SEED_EXCLUSIONS={10000096})
+        with patch.dict(sys.modules, modules):
+            spec = importlib.util.spec_from_file_location(package + '.AgeInteractions', WORLD / 'AgeInteractions.py')
+            ai = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(ai)
+        self.assertEqual(ai.NAME_TO_ID, {'Patch [Adult]': 70002036, 'Rock [Adult]': 79700011,
+                                         'Read [Adult]': 79700250, 'Talk [Adult]': 80000000,
+                                         'Cut [Adult]': 82700001, 'Fountain [Adult]': 70001788,
+                                         'Stone [Adult]': 79780000, 'Plate [Adult]': 79760000,
+                                         'Off [Adult]': 79761000})
+        keys = ['shuffle_grass', 'shuffle_rocks', 'shuffle_signs', 'npc_speech_sanity',
+                'breakable_sign_checks', 'shuffle_fountain_fairies', 'gossip_stone_read_checks', 'switch_sends_check']
+        for mask in range(256):
+            opts = {key: stub(current_key='age_dependent' if mask & (1 << i) else 'true')
+                    for i, key in enumerate(keys)}
+            actual = {name for name, address in ai.eligible(stub(options=stub(**opts)))}
+            expected = {name for i, name in enumerate(('Patch', 'Rock', 'Read', 'Talk', 'Cut', 'Fountain',
+                                                        'Stone', 'Plate')) if mask & (1 << i)}
+            if 'Plate' in expected:
+                expected.add('Off')
+            self.assertEqual(actual, expected)
+        world = stub(using_ut=True, passthrough={'extreme_active_locations': [80000000]})
+        self.assertTrue(ai.include_source(world, 10000000))
+        self.assertFalse(ai.include_source(world, 2036))
+
+    def test_interaction_inherits_final_gates_and_adult_only_route(self):
+        world = self.make_world(0, using_ut=True)
+        base = next(iter(world.basics.values()))
+        base.address, base.name = 2036, 'Patch'
+        world._age_interaction_records = self.age._create_pairs(world, [('Patch', 2036)], 70_000_000)
+        child, adult = world._age_interaction_records[0]
+        world.region.locations.remove(base)
+        base.parent_region = SimpleNamespace(locations=[base])
+        base.access_rule = lambda items: 'Climb' in items and 'Grass Soul' in items
+        self.age.install_rules(world)
+        self.assertIs(adult.parent_region, base.parent_region)
+        self.assertEqual(world._age_child_slots, {2036})
+        for check, allowed, forbidden in [(child, self.Ages.CHILD, self.Ages.ADULT),
+                                          (adult, self.Ages.ADULT, self.Ages.CHILD)]:
+            self.assertFalse(check.can_reach_as_age({'Grass Soul'}, allowed))
+            self.assertFalse(check.can_reach_as_age({'Climb'}, allowed))
+            self.assertTrue(check.can_reach_as_age({'Climb', 'Grass Soul'}, allowed))
+            self.assertFalse(check.can_reach_as_age({'Climb', 'Grass Soul'}, forbidden))
+        world.passthrough['extreme_active_locations'] = [70002036]
+        self.age.finalize_ut_manifest(world)
+        self.assertEqual(base.parent_region.locations, [adult])
+
+    def test_age_interaction_offset_matches_native_client(self):
+        native = CLIENT.read_text('utf8')
+        self.assertIn("kInteractionAdultOffset = 70'000'000LL", native)
+        self.assertIn('rc != RC_GY_ROYAL_TOMB_GRAVE', native)
+        self.assertIn('if (gAgeInteractions.Location(rcValue, true)) continue;', native)
+        for family in ('Grass', 'Signs', 'Rocks', 'NpcSpeech'):
+            self.assertIn('settingsSnapshot.at("AgeDependent' + family + '")', native)
+
     def test_age_chest_options_filter_dungeons(self):
         self.assertEqual(len(self.age.CHEST_IDS),168)
         self.assertEqual(len(self.age.eligible(self.make_world(0))),0)
@@ -144,6 +220,46 @@ class ChestTests(unittest.TestCase):
         # variants inherit that very same final gate.
         sample2,adult2=world._age_chest_records[1]
         self.assertIs(adult2.access_rule, sample2.access_rule)
+
+    def test_only_stock_locked_item_follows_reachable_age(self):
+        world = self.make_world(2)
+        self.age.create_locations(world)
+        fixed, planned = object(), object()
+        world.preplaced_items = [fixed]
+        world.multiworld.get_all_state = lambda **kw: SimpleNamespace(sweep_for_advancements=lambda: None)
+        for i, (base, adult) in enumerate(world._age_chest_records):
+            base.locked = i < 2
+            base.item = [fixed, planned][i] if i < 2 else None
+            adult.item = None
+            adult.place_locked_item = lambda item, loc=adult: setattr(loc, 'item', item)
+            adult.can_reach = lambda state: True
+            base.can_reach = lambda state: False
+        self.age.route_vanilla_chests(world)
+        first, second = world._age_chest_records[:2]
+        self.assertIs(first[1].item, fixed)
+        self.assertIsNone(first[0].item)
+        self.assertFalse(first[0].locked)
+        self.assertIs(second[0].item, planned)
+        self.assertIsNone(second[1].item)
+
+    def test_reparent_both_rewards_before_filtering_server_manifest(self):
+        world = self.make_world(2, using_ut=True)
+        self.age.create_locations(world)
+        base, adult = world._age_chest_records[0]
+        original = base.parent_region
+        original.locations.remove(base)
+        base.parent_region = SimpleNamespace(locations=[base])
+        base._er_display_region = "physical room"
+        base.access_rule = lambda state: state is True
+        self.age.install_rules(world)
+        self.assertIs(adult.parent_region, base.parent_region)
+        self.assertNotIn(adult, original.locations)
+        self.assertEqual(adult._er_display_region, base._er_display_region)
+        self.assertFalse(adult.can_reach_as_age(False, self.Ages.ADULT))
+        self.assertTrue(adult.can_reach_as_age(True, self.Ages.ADULT))
+        world.passthrough = {"extreme_active_locations": [adult.address]}
+        self.age.finalize_ut_manifest(world)
+        self.assertEqual(adult.parent_region.locations, [adult])
 
     def test_age_chest_reconnect_does_not_consume_both_ages(self):
         client = CLIENT.read_text('utf8')

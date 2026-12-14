@@ -128,7 +128,11 @@ def locations_for_base(world, base_id):
 
 
 def retire_unreachable_age_checks(world):
-    """Remove only age-specific crossings impossible with the final entrance map.
+    """Remove impossible age variants and the inaccessible skipped garden return.
+
+    The ordinary reverse crossing from Zelda's garden is possible only if
+    something actually leads there. Wait for the final shuffled map and
+    preserve the check if another entrance reaches the garden.
 
     Age Dependent builds both child/adult candidates in create_regions, before
     connect_entrances changes the topology.  After all local prefill items are
@@ -137,19 +141,22 @@ def retire_unreachable_age_checks(world):
     ("if you can get to it") and must not consume a Full-accessibility slot.
 
     This is NOT a replacement for the normal AP fill/accessibility checks.  It
-    only removes structurally impossible, otherwise empty age-variant checks,
+    only removes structurally impossible, otherwise empty crossings,
     never regular item checks and never a check with a reserved/placed item.
     """
-    if world.using_ut or int(world.options.scene_transition_checks.value) != 2:
+    if world.using_ut or not world.options.scene_transition_checks.value:
         return 0
 
     from BaseClasses import ItemClassification
 
-    state = world.multiworld.get_all_state(False, allow_partial_entrances=True)
     candidates = [
         world.get_location(entry['name']) for entry in world._scene_transition_entries
-        if 'transition_age' in entry
+        if 'transition_age' in entry or
+        (entry['id'] == 11000662 and world.options.skip_child_zelda.value)
     ]
+    if not candidates:
+        return 0
+    state = world.multiworld.get_all_state(False, allow_partial_entrances=True)
     unreachable = [location for location in candidates if not location.can_reach(state)]
     # A location collectible at the actual start cannot be structurally
     # impossible. Preserve it even if the complete-inventory probe has an
@@ -167,7 +174,7 @@ def retire_unreachable_age_checks(world):
     reserved = [location.name for location in unreachable if location.item is not None]
     if reserved:
         raise OptionError(
-            'SOH-EXTREME cannot retire unreachable age-specific transition '
+            'SOH-EXTREME cannot retire unreachable transition '
             'checks because they already contain items: ' + ', '.join(reserved[:12])
             + '. Remove the impossible check from your item plando.'
         )
@@ -182,7 +189,7 @@ def retire_unreachable_age_checks(world):
     ]
     if len(replaceable) < len(unreachable):
         raise OptionError(
-            f'SOH-EXTREME has {len(unreachable)} unreachable age-dependent '
+            f'SOH-EXTREME has {len(unreachable)} unreachable optional '
             f'transition checks but only {len(replaceable)} removable filler '
             'items. Cannot safely adjust the item pool.'
         )
@@ -211,7 +218,7 @@ def retire_unreachable_age_checks(world):
     # Tracker's scene-check lookup consistent with the final generated seed.
     import logging
     logging.getLogger('SOH_EXTREME').info(
-        'SOH-EXTREME Age Dependent: omitted %d transition check(s) whose age '
+        'SOH-EXTREME: omitted %d transition check(s) whose source or age '
         'cannot traverse the final map even with all items; removed %d filler '
         'item(s). All reachable age checks remain enabled.',
         len(unreachable), len(unreachable)
@@ -364,7 +371,7 @@ def install_rules(world):
             switch_item = item_for_endpoint(entry)
             if switch_item is None:
                 continue
-            gate = Has(switch_item).resolve(world)
+            gate = H.SwitchHas(switch_item).resolve(world)
             world.register_rule_dependencies(gate)
             add_rule(world.get_location(entry['name']), gate)
 
@@ -376,6 +383,10 @@ def install_rules(world):
     from rule_builder.rules import Has
     for entry in world._scene_transition_entries:
         base_id = entry.get('base_id', entry['id'])
+        # The source rule already checks the child-only bombstone. Adult
+        # has a clear opening even without a soul or a breaking method.
+        if base_id - 11_000_000 in _boulder_entrances.AGE_SPECIFIC_BOULDER_ENDPOINTS:
+            continue
         kind = SCENE_CHECK_SOUL_KINDS.get(base_id - 11_000_000)
         if kind is None:
             continue

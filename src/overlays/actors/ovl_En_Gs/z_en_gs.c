@@ -5,6 +5,7 @@
  */
 
 #include "z_en_gs.h"
+#include "soh/Network/Archipelago/GossipReadChecks.h"
 #include "objects/object_gs/object_gs.h"
 #include "overlays/actors/ovl_En_Elf/z_en_elf.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -182,6 +183,9 @@ void func_80A4E648(EnGs* this, PlayState* play) {
     } else if (this->unk_19C == 2) {
         this->unk_19C = func_80A4E3EC(this, play);
     } else if (Actor_ProcessTalkRequest(&this->actor, play)) {
+        // A textbox can lack msgCtx.talkActor. Report only accepted reads.
+        // The shared reporter also filters inactive IDs and duplicate callbacks.
+        Archipelago_ReportGossipStoneRead(this->actor.params);
         this->unk_19C = 2;
     } else {
         Actor_GetScreenPos(play, &this->actor, &sp26, &sp24);

@@ -28,7 +28,7 @@ int main() {
     CHECK(current() && current()->ammoRefills==7);
     CHECK(display() && display()->rows.size()==2 && display()->ammoRefills==0);
     CHECK(!current(1)); CHECK(display(1) && display(1)->rows.size()==2);
-    CHECK(status.find("previous results")!=std::string::npos);
+    CHECK(status.find("STALE")!=std::string::npos);
     CHECK(!current(0,1)); CHECK(display(0,1)->rows.size()==2);
     CHECK(!current(0,0,1)); CHECK(display(0,0,1)->rows.size()==2);
     CHECK(!current(0,0,0,0xE001)); CHECK(display(0,0,0,0xE001)->rows.size()==2);

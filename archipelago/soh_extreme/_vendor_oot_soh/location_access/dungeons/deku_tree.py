@@ -160,8 +160,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.DEKU_TREE_BASEMENT_LOWER, world, [
         (Regions.DEKU_TREE_LOBBY, lambda bundle: climb(bundle) | can_use(Items.LONGSHOT, bundle)),
-        (Regions.DEKU_TREE_BASEMENT_SCRUB_ROOM, lambda bundle: has_fire_source_with_torch(
-            bundle) | can_use(Items.FAIRY_BOW, bundle)),
+        (Regions.DEKU_TREE_BASEMENT_SCRUB_ROOM, can_burn_deku_scrub_web),
         (Regions.DEKU_TREE_BASEMENT_UPPER, lambda bundle: is_adult(bundle) | can_do_trick(Tricks.DEKU_B1_SKIP, bundle)
             | has_item(LocalEvents.DEKU_TREE_BASEMENT_UPPER_BLOCK_PUSHED, bundle) | can_ground_jump(bundle))
     ])
@@ -190,7 +189,7 @@ def set_region_rules(world: "SohWorld") -> None:
     connect_regions(Regions.DEKU_TREE_BASEMENT_WATER_ROOM_FRONT, world, [
         (Regions.DEKU_TREE_BASEMENT_SCRUB_ROOM, lambda bundle: True_() ),
         (Regions.DEKU_TREE_BASEMENT_WATER_ROOM_BACK, lambda bundle: has_item(
-            Items.BRONZE_SCALE, bundle) | can_do_trick(Tricks.DEKU_B1_BACKFLIP_OVER_SPIKED_LOG, bundle)),
+            Items.BRONZE_SCALE, bundle) & (SwitchHas('Unlocked Switch: Deku Tree Room 5 (Flag 62)') if world.options.switch_flag_item.value else True_()) | can_do_trick(Tricks.DEKU_B1_BACKFLIP_OVER_SPIKED_LOG, bundle)),
     ])
 
     # Deku basement water room back
@@ -204,7 +203,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.DEKU_TREE_BASEMENT_WATER_ROOM_BACK, world, [
         (Regions.DEKU_TREE_BASEMENT_WATER_ROOM_FRONT, lambda bundle: has_item(
-            Items.BRONZE_SCALE, bundle) | can_do_trick(Tricks.DEKU_B1_BACKFLIP_OVER_SPIKED_LOG, bundle)),
+            Items.BRONZE_SCALE, bundle) & (SwitchHas('Unlocked Switch: Deku Tree Room 5 (Flag 62)') if world.options.switch_flag_item.value else True_()) | can_do_trick(Tricks.DEKU_B1_BACKFLIP_OVER_SPIKED_LOG, bundle)),
         (Regions.DEKU_TREE_BASEMENT_TORCH_ROOM, lambda bundle: True_() )
     ])
 
@@ -278,7 +277,9 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DEKU_TREE_BASEMENT_LOWER, lambda bundle: True_() ),
         (Regions.DEKU_TREE_BASEMENT_BACK_LOBBY, lambda bundle: is_child(bundle)),
         (Regions.DEKU_TREE_OUTSIDE_BOSS_ROOM, lambda bundle:
-        (has_fire_source_with_torch(bundle) | (can_do_trick(Tricks.DEKU_B1_BOW_WEBS, bundle) & is_adult(bundle) & can_use(Items.FAIRY_BOW, bundle)))
+        (has_fire_source(bundle) | (deku_basement_torch(bundle) & (
+            can_use(Items.STICKS, bundle) |
+            (can_do_trick(Tricks.DEKU_B1_BOW_WEBS, bundle) & is_adult(bundle) & can_use(Items.FAIRY_BOW, bundle)))))
         & (has_item(Items.BRONZE_SCALE, bundle) | can_use(Items.IRON_BOOTS, bundle)))
     ])
 

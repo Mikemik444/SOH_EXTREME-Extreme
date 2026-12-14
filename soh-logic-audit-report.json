@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "repository": "E:\\test\\bb",
+  "scope": "static-source-and-targeted-rule-matrix",
+  "verified_runtime": false,
+  "verified_seed_fill": false,
+  "findings": [
+    {
+      "severity": "warning",
+      "id": "NATIVE_DUPLICATE_CHECK_RULES",
+      "count": 207,
+      "examples": [
+        [
+          "RC_BOTTOM_OF_THE_WELL_UNDERWATER_LEFT_CHEST",
+          2
+        ],
+        [
+          "RC_BOTW_BOULDER_1",
+          2
+        ],
+        [
+          "RC_BOTW_BOULDER_2",
+          2
+        ],
+        [
+          "RC_BOTW_BOULDER_3",
+          2
+        ],
+        [
+          "RC_BOTW_BOULDER_4",
+          2
+        ],
+        [
+          "RC_BOTW_BOULDER_5",
+          2
+        ],
+        [
+          "RC_BOTW_BOULDER_6",
+          2
+        ],
+        [
+          "RC_BOTW_B2_LADDER_SILVER",
+          2
+        ],
+        [
+          "RC_BOTW_MQ_BOULDER_2",
+          2
+        ],
+        [
+          "RC_BOTW_MQ_BOULDER_3",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_LOBBY_LOWER_HEART",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_BEFORE_BOSS_MIDDLE_HEART",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_MQ_LOBBY_HEART",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_MQ_BOULDER_1",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_MQ_BOULDER_2",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_MQ_BOULDER_3",
+          2
+        ],
+        [
+          "RC_DEKU_TREE_MQ_BEFORE_BOSS_MIDDLE_HEART",
+          2
+        ],
+        [
+          "RC_DODONGOS_CAVERN_GOSSIP_STONE",
+          2
+        ],
+        [
+          "RC_DODONGOS_CAVERN_LIZALFOS_POT_1",
+          2
+        ],
+        [
+          "RC_DODONGOS_CAVERN_LIZALFOS_POT_2",
+          2
+        ]
+      ]
+    }
+  ],
+  "python_files_parsed": 150,
+  "python_files_failed": [],
+  "enum_members": {
+    "Locations": 2416,
+    "Regions": 451,
+    "Items": 282
+  },
+  "static_enum_references": {
+    "Regions": 452,
+    "Items": 258,
+    "Locations": 1688
+  },
+  "extreme_option_fields": 76,
+  "base_location_entries": 266,
+  "base_locations_with_ids": 266,
+  "static_location_catalog_entries": 1684,
+  "static_location_catalog_known_ids": 1684,
+  "static_location_catalog_unknown_ids": 0,
+  "check_catalog_families": {
+    "vendor": 1684,
+    "fork": 727,
+    "enemy": 747,
+    "scene": 325,
+    "doors": 421
+  },
+  "static_check_manifest_entries": 3904,
+  "static_check_manifest_unique_ids": 3904,
+  "inspected_apworld": "archipelago\\soh_extreme.apworld",
+  "apworld_source_match": 150,
+  "apworld_source_mismatches": 0,
+  "apworld_mismatch_examples": [],
+  "native_location_expressions": 3718,
+  "native_unique_check_ids": 3462,
+  "native_entrance_targets": 1063,
+  "targeted_rule_matrix_cases": 1536,
+  "targeted_rule_matrix_mismatches": 0,
+  "native_rule_matrix_cases": 1536,
+  "native_rule_matrix_mismatches": 0,
+  "targeted_rule_matrix_mismatch_examples": [],
+  "errors": 0,
+  "warnings": 1,
+  "audit_status": "STATIC_PASS_NOT_RUNTIME_VERIFIED",
+  "coverage_csv": "soh-logic-audit-report-coverage.csv"
+}

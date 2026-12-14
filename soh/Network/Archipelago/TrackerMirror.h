@@ -40,6 +40,8 @@ struct TrackerSnapshot {
     uint64_t request = 0, revision = 0, received = 0;
     std::set<int64_t> active, checked;
     std::vector<TrackerRow> rows;
+    // Local presentation key only. Never read from the wire or used as proof.
+    uint64_t viewRevision = 0;
 };
 inline std::vector<uint8_t> DecodeTrackerBase64(const std::string& encoded) {
     if (encoded.empty() || encoded.size() % 4 || encoded.size() > ((kTrackerMaxBytes + 2) / 3) * 4)
@@ -188,6 +190,7 @@ class TrackerMirrorState {
         request_ = 0; lastReceive_ = 0;
         displaySnapshot_ = {}; displayChecked_.clear(); displayDirty_ = true;
     }
+    bool HasReply() const { return hasSnapshot_; }
     uint64_t NextRequest() { return ++request_; }
     const std::string& Nonce() const { return nonce_; }
     bool Accept(TrackerSnapshot candidate, uint32_t slot, double now, std::string& error) {
@@ -235,7 +238,7 @@ class TrackerMirrorState {
         const bool partiallyVerified = std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
             [](const TrackerRow& row) { return row.state == 3; });
         if (snapshot_.received != received || snapshot_.checked != checked) {
-            status = "Synchronizing AP items and checked locations with Universal Tracker..."; return nullptr;
+            status = "Synchronizing AP items and checked locations with the selected evaluator..."; return nullptr;
         }
         if (snapshot_.liveShields != liveShields) {
             status = "Synchronizing Link's shield inventory with the AP tracker..."; return nullptr;
@@ -257,6 +260,23 @@ class TrackerMirrorState {
             : "Automatic AP tracker - all active checks evaluated with Universal Tracker rules.";
         return &snapshot_;
     }
+    // A receipt or locally checked location may arrive before the worker
+    // catches up. Never hold results across inventory rollback, lost gear,
+    // time-window changes, a missing evaluation or an expired connection.
+    bool CanHoldView(const TrackerSnapshot& view, uint64_t received, double now,
+                     uint32_t shields, uint32_t phase, uint32_t clock, uint32_t flags,
+                     uint32_t ammo) const {
+        return hasSnapshot_ && view.nonce == nonce_ && view.slot == snapshot_.slot &&
+            view.version.find("manifest-only") == std::string::npos &&
+            now - lastReceive_ <= 10.0 && view.received <= received &&
+            (view.liveShields & shields) == view.liveShields &&
+            (view.liveAmmo == 0xffffffffu || (view.liveAmmo & ammo) == view.liveAmmo) &&
+            (view.liveTime == 0xffffffffu || view.liveTime == phase) &&
+            (view.liveClock == 0xffffffffu ||
+             (TrackerClockWindow(view.liveClock) == TrackerClockWindow(clock) &&
+              view.liveTimeFlags == flags));
+    }
+
     // Rendering only: keep the last complete result during a same-session
     // recalculation. Current() above remains strict for gameplay/refill proofs.
     // Never retain a display across Reset, slot changes or a changed manifest.
@@ -287,6 +307,21 @@ class TrackerMirrorState {
             candidate.rows.erase(std::remove_if(candidate.rows.begin(), candidate.rows.end(),
                 [&](const TrackerRow& row) { return candidate.checked.count(row.id) != 0; }), candidate.rows.end());
             candidate.ammoRefills = 0; // A rendering cache never grants gameplay authority.
+            // Heartbeats and many inventory changes do not change the list.
+            // Compare the actual labels, regions and states, including same-size
+            // replacements. Request/receipt counters still advance normally.
+            const bool sameRows = displaySnapshot_.viewRevision != 0 &&
+                candidate.active == displaySnapshot_.active &&
+                candidate.checked == displaySnapshot_.checked &&
+                candidate.producer == displaySnapshot_.producer &&
+                candidate.version == displaySnapshot_.version &&
+                std::equal(candidate.rows.begin(), candidate.rows.end(),
+                           displaySnapshot_.rows.begin(), displaySnapshot_.rows.end(),
+                           [](const TrackerRow& a, const TrackerRow& b) {
+                               return a.id == b.id && a.state == b.state &&
+                                      a.name == b.name && a.region == b.region;
+                           });
+            candidate.viewRevision = displaySnapshot_.viewRevision + (sameRows ? 0 : 1);
             displaySnapshot_ = std::move(candidate);
             displayChecked_ = checked;
             displayDirty_ = false;

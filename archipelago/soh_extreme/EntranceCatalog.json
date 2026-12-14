@@ -5548,7 +5548,7 @@
     "params": 162,
     "anchor": 4,
     "name": "Dodongos Cavern Armos Room -> Dodongos Cavern Entrance Side Bridge (door 19, room 5 to 0)",
-    "condition": "IsAdult || (HasItem(RG_POWER_BRACELET) && HasItem(RG_CLIMB)) || CanUse(RG_HOOKSHOT)"
+    "condition": "IsAdult || (HasItem(RG_POWER_BRACELET) && HasItem(RG_CLIMB))"
   },
   {
     "id": 8358,

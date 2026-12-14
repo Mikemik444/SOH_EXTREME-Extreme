@@ -139,8 +139,10 @@ def set_region_rules(world: "SohWorld") -> None:
     ])
     # Connections
     connect_regions(Regions.SHADOW_TEMPLE_WIND_TUNNEL, world, [
-        (Regions.SHADOW_TEMPLE_BEYOND_BOAT, lambda bundle: can_jump_slash_except_hammer(bundle) & can_use(
-            Items.ZELDAS_LULLABY, bundle) & small_keys(Items.SHADOW_TEMPLE_SMALL_KEY, 4, bundle)),
+        (Regions.SHADOW_TEMPLE_BEYOND_BOAT, lambda bundle: can_jump_slash_except_hammer(bundle)
+            & small_keys(Items.SHADOW_TEMPLE_SMALL_KEY, 4, bundle)
+            & (Has('Song Effect: Shadow Temple Room 21') if world.options.song_check_locations.value
+               else can_use(Items.ZELDAS_LULLABY, bundle))),
     ])
 
     # Shadow Temple Beyond Boat

@@ -308,9 +308,9 @@ def set_region_rules(world: "SohWorld") -> None:
     # Events
     add_events(Regions.KAK_WINDMILL, world, [
         (EventLocations.KAK_WINDMILL_PHONOGRAM_MAN, Events.DRAIN_WELL,
-         lambda bundle: is_child(bundle) & (Has('Song Effect: Kakariko Windmill - Drain the Well')
+         lambda bundle: (Has('Song Effect: Kakariko Windmill - Drain the Well')
              if world.options.song_check_locations.value else
-             can_play_song(Items.SONG_OF_STORMS, bundle))),
+             is_child(bundle) & can_play_song(Items.SONG_OF_STORMS, bundle))),
     ])
     # Locations
     add_locations(Regions.KAK_WINDMILL, world, [
@@ -453,7 +453,9 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.KAKARIKO_VILLAGE,
          lambda bundle: is_adult(bundle) | has_item(Items.BRONZE_SCALE, bundle) | has_item(Events.DRAIN_WELL,
                                                                                              bundle)),
-        # TODO: Add check for dungeon entrance randomization
-        (Regions.BOTTOM_OF_THE_WELL_ENTRYWAY, lambda bundle: is_child(
-            bundle) | has_item(Events.DRAIN_WELL, bundle)),
+        # BgSpot01Idosoko removes the entrance stone for Adult only when
+        # dungeon entrances are shuffled and Child already drained the well.
+        # Crawl and cross-age gear cannot bypass the exterior stone.
+        (Regions.BOTTOM_OF_THE_WELL_ENTRYWAY, lambda bundle: is_child(bundle) |
+         (has_item(Events.DRAIN_WELL, bundle) if world.options.shuffle_dungeon_entrances.value else False_())),
     ])

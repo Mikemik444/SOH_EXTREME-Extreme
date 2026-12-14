@@ -107,9 +107,11 @@ void RegionTable_Init_Graveyard() {
 
     areaTable[RR_GRAVEYARD_COMPOSERS_GRAVE] = Region("Graveyard Composers Grave", SCENE_ROYAL_FAMILYS_TOMB, {}, {
         //Locations
+        // Killing all four first-room Keese lifts the barred door; the chest
+        // is in the first room and must NOT inherit this second-room gate.
         LOCATION(RC_GRAVEYARD_ROYAL_FAMILYS_TOMB_CHEST,     logic->HasFireSource() && logic->HasItem(RG_OPEN_CHEST)),
-        LOCATION(RC_SONG_FROM_ROYAL_FAMILYS_TOMB,           logic->CanUseProjectile() || logic->CanJumpslash()),
-        LOCATION(RC_GRAVEYARD_ROYAL_FAMILYS_TOMB_SUN_FAIRY, logic->CanUse(RG_SUNS_SONG)),
+        LOCATION(RC_SONG_FROM_ROYAL_FAMILYS_TOMB,           (logic->CanUseProjectile() || logic->CanJumpslash()) && logic->CanKillEnemy(RE_KEESE, ED_CLOSE, true, 4)),
+        LOCATION(RC_GRAVEYARD_ROYAL_FAMILYS_TOMB_SUN_FAIRY, logic->CanUse(RG_SUNS_SONG) && logic->CanKillEnemy(RE_KEESE, ED_CLOSE, true, 4)),
     }, {
         //Exits
         ENTRANCE(RR_THE_GRAVEYARD, true),
@@ -145,12 +147,12 @@ void RegionTable_Init_Graveyard() {
         LOCATION(RC_GY_WONDER_DAMPE_RACE_7,                CanTalkToDampe()),
         LOCATION(RC_GY_WONDER_DAMPE_RACE_8,                CanTalkToDampe()),
         LOCATION(RC_GY_WONDER_DAMPE_RACE_9,                CanTalkToDampe()),
-        LOCATION(RC_GY_WONDER_DAMPE_RACE_10,                CanTalkToDampe()),
-        LOCATION(RC_GY_WONDER_DAMPE_RACE_11,                CanTalkToDampe()),
-        LOCATION(RC_GY_WONDER_DAMPE_RACE_12,                CanTalkToDampe()),
-        LOCATION(RC_GY_WONDER_DAMPE_RACE_13,                CanTalkToDampe()),
-        LOCATION(RC_GY_WONDER_DAMPE_RACE_14,                CanTalkToDampe()),
-        LOCATION(RC_GY_WONDER_DAMPE_RACE_15,                CanTalkToDampe()),
+        LOCATION(RC_GY_WONDER_DAMPE_RACE_10,               CanTalkToDampe()),
+        LOCATION(RC_GY_WONDER_DAMPE_RACE_11,               CanTalkToDampe()),
+        LOCATION(RC_GY_WONDER_DAMPE_RACE_12,               CanTalkToDampe()),
+        LOCATION(RC_GY_WONDER_DAMPE_RACE_13,               CanTalkToDampe()),
+        LOCATION(RC_GY_WONDER_DAMPE_RACE_14,               CanTalkToDampe()),
+        LOCATION(RC_GY_WONDER_DAMPE_RACE_15,               CanTalkToDampe()),
     }, {
         //Exits
         ENTRANCE(RR_THE_GRAVEYARD,      true),

@@ -1550,14 +1550,14 @@
       {
         "target": "RR_DODONGOS_CAVERN_STAIRS_UPPER",
         "region": "RR_DODONGOS_CAVERN_ARMOS_ROOM",
-        "condition": "logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)",
+        "condition": "logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS)",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\dodongos_cavern.cpp",
         "line": 172
       },
       {
         "target": "RR_DODONGOS_CAVERN_ENTRANCE_SIDE_BRIDGE",
         "region": "RR_DODONGOS_CAVERN_ARMOS_ROOM",
-        "condition": "logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS) || logic->CanUse(RG_HOOKSHOT)",
+        "condition": "logic->IsAdult || (logic->HasItem(RG_POWER_BRACELET) && logic->HasItem(RG_CLIMB)) || ctx->GetTrickOption(RT_UNINTUITIVE_JUMPS)",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\dodongos_cavern.cpp",
         "line": 173
       }
