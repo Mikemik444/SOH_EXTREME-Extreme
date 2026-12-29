@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_bili.c
  * Overlay: ovl_En_Bili
@@ -567,6 +568,7 @@ void EnBili_UpdateDamage(EnBili* this, PlayState* play) {
             if (damageEffect == BIRI_DMGEFF_DEKUNUT) {
                 if (this->actionFunc != EnBili_Stunned) {
                     EnBili_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else if (damageEffect == BIRI_DMGEFF_SWORD) {
                 if (this->actionFunc != EnBili_Stunned) {

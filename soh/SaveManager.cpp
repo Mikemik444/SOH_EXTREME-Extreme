@@ -328,6 +328,12 @@ void SaveManager::LoadRandomizer() {
     // The client validates both bounds and seed/team/slot after metadata load.
     // Old readHints flags cannot prove that every page was actually displayed.
     ArchipelagoClient::GetInstance().LoadRevealedHintTargetsJson(archipelagoRevealedHintTargetsJson);
+    std::string mapVisits;
+    SaveManager::Instance->LoadData("archipelagoMapVisits", mapVisits, std::string{});
+    ArchipelagoClient::GetInstance().LoadMapVisits(mapVisits);
+    std::string darkProgress;
+    SaveManager::Instance->LoadData("archipelagoDarkProgress", darkProgress, std::string{});
+    ArchipelagoClient::GetInstance().LoadDarkWorld(darkProgress);
     size_t pendingLocationCount = 0;
     std::vector<int64_t> pendingLocations;
     SaveManager::Instance->LoadData("archipelagoPendingLocationCount", pendingLocationCount, (size_t)0);
@@ -378,12 +384,15 @@ void SaveManager::LoadRandomizer() {
         }
     });
 
-    randoContext->GetTrials()->SkipAll();
-    SaveManager::Instance->LoadArray("requiredTrials", randoContext->GetOption(RSK_TRIAL_COUNT).Get(), [&](size_t i) {
-        size_t trialId;
-        SaveManager::Instance->LoadData("", trialId);
-        randoContext->GetTrial(trialId)->SetAsRequired();
-    });
+    // AP restores the selected trials from slot settings before this point.
+    if (!archipelagoSave || CVarGetInteger(CVAR_RANDOMIZER_SETTING("RequiredTrialMask"), -1) < 0) {
+        randoContext->GetTrials()->SkipAll();
+        SaveManager::Instance->LoadArray("requiredTrials", randoContext->GetOption(RSK_TRIAL_COUNT).Get(), [&](size_t i) {
+            size_t trialId;
+            SaveManager::Instance->LoadData("", trialId);
+            randoContext->GetTrial(trialId)->SetAsRequired();
+        });
+    }
 
     SaveManager::Instance->LoadArray("trickOptions", RT_MAX, [&](size_t i) {
         uint8_t value = 0;
@@ -585,6 +594,8 @@ void SaveManager::SaveRandomizer(SaveContext* saveContext, int sectionID, bool f
         // the race where local menu values were visible until networking finished.
         SaveManager::Instance->SaveData("archipelagoSettingsJson", archipelago.settingsJson);
         SaveManager::Instance->SaveData("archipelagoRevealedHintTargets", archipelago.revealedHintTargetsJson);
+        SaveManager::Instance->SaveData("archipelagoMapVisits", archipelago.mapVisits);
+        SaveManager::Instance->SaveData("archipelagoDarkProgress", archipelago.darkProgress);
 
         SaveManager::Instance->SaveData("archipelagoInteractionEffectCount", archipelago.interactionEffectItems.size());
         SaveManager::Instance->SaveArray("archipelagoInteractionEffects", archipelago.interactionEffectItems.size(),

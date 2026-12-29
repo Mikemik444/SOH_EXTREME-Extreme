@@ -42,6 +42,8 @@ extern "C" s32 Object_Spawn(ObjectContext* objectCtx, s16 objectId);
 extern "C" RomFile sNaviMsgFiles[];
 s32 OTRScene_ExecuteCommands(PlayState* play, SOH::Scene* scene);
 
+#include "Network/Archipelago/DarkLayout.inc"
+
 bool Scene_CommandSpawnList(PlayState* play, SOH::ISceneCommand* cmd) {
     // SOH::SetStartPositionList* cmdStartPos = std::static_pointer_cast<SOH::SetStartPositionList>(cmd);
     SOH::SetStartPositionList* cmdStartPos = (SOH::SetStartPositionList*)cmd;
@@ -76,7 +78,11 @@ bool Scene_CommandUnused2(PlayState* play, SOH::ISceneCommand* cmd) {
 bool Scene_CommandCollisionHeader(PlayState* play, SOH::ISceneCommand* cmd) {
     // SOH::SetCollisionHeader* cmdCol = std::static_pointer_cast<SOH::SetCollisionHeader>(cmd);
     SOH::SetCollisionHeader* cmdCol = (SOH::SetCollisionHeader*)cmd;
-    BgCheck_Allocate(&play->colCtx, play, (CollisionHeader*)cmdCol->GetRawPointer());
+    auto* header = (CollisionHeader*)cmdCol->GetRawPointer();
+    if (DarkLayout::active == play->sceneNum) {
+        header = DarkLayout::current.Collision(header, DarkLayout::layouts[play->sceneNum].at("ColDelta"));
+    }
+    BgCheck_Allocate(&play->colCtx, play, header);
 
     return false;
 }
@@ -154,6 +160,11 @@ bool Scene_CommandObjectList(PlayState* play, SOH::ISceneCommand* cmd) {
     s32 k;
     // s16* objectEntry = SEGMENTED_TO_VIRTUAL(cmd->objectList.segment);
     s16* objectEntry = (s16*)cmdObj->GetRawPointer();
+    size_t objectCount = cmdObj->objects.size();
+    if (DarkLayout::loading) {
+        objectCount = DarkLayout::loading->objects.size();
+        objectEntry = DarkLayout::loading->objects.data();
+    }
 
     k = 0;
     i = play->objectCtx.unk_09;
@@ -161,7 +172,7 @@ bool Scene_CommandObjectList(PlayState* play, SOH::ISceneCommand* cmd) {
     // Loop until a mismatch in the object lists
     // Then clear all object ids past that in the context object list and kill actors for those objects
     for (i = play->objectCtx.unk_09, k = 0; i < play->objectCtx.num; i++, k++) {
-        if (static_cast<size_t>(k) >= cmdObj->objects.size() || play->objectCtx.status[i].id != cmdObj->objects[k]) {
+        if (static_cast<size_t>(k) >= objectCount || play->objectCtx.status[i].id != objectEntry[k]) {
             for (j = i; j < play->objectCtx.num; j++) {
                 play->objectCtx.status[j].id = OBJECT_INVALID;
             }
@@ -171,9 +182,9 @@ bool Scene_CommandObjectList(PlayState* play, SOH::ISceneCommand* cmd) {
     }
 
     // Continuing from the last index, add the remaining object ids from the command object list
-    for (; static_cast<size_t>(k) < cmdObj->objects.size(); k++, i++) {
+    for (; static_cast<size_t>(k) < objectCount; k++, i++) {
         if (i < OBJECT_EXCHANGE_BANK_MAX - 1) {
-            OTRfunc_800982FC(&play->objectCtx, i, cmdObj->objects[k]);
+            OTRfunc_800982FC(&play->objectCtx, i, objectEntry[k]);
         }
     }
 
@@ -439,6 +450,8 @@ bool (*sceneCommands[])(PlayState*, SOH::ISceneCommand*) = {
 };
 
 s32 OTRScene_ExecuteCommands(PlayState* play, SOH::Scene* scene) {
+    const bool mainHeader = scene == play->sceneSegment;
+    if (mainHeader) DarkLayout::Begin(play->sceneNum);
     SOH::SceneCommandID cmdCode;
 
     for (size_t i = 0; i < scene->commands.size(); i++) {
@@ -466,6 +479,12 @@ s32 OTRScene_ExecuteCommands(PlayState* play, SOH::Scene* scene) {
 
         // sceneCmd++;
     }
+    if (mainHeader && DarkLayout::active == play->sceneNum) {
+        auto& layout = DarkLayout::current;
+        play->transiActorCtx.numActors = static_cast<s8>(layout.doors.size());
+        play->transiActorCtx.list = layout.doors.data();
+        if (!layout.paths.empty()) play->setupPathList = layout.paths.data();
+    }
     return 0;
 }
 
@@ -477,7 +496,17 @@ extern "C" s32 OTRfunc_800973FC(PlayState* play, RoomContext* roomCtx) {
             roomCtx->curRoom.segment = roomCtx->unk_34;
             gSegments[3] = VIRTUAL_TO_PHYSICAL(roomCtx->unk_34);
 
+            const auto room = static_cast<size_t>(roomCtx->curRoom.num);
+            if (DarkLayout::active == play->sceneNum && room < DarkLayout::current.rooms.size()) {
+                DarkLayout::loading = &DarkLayout::current.rooms[room];
+            }
             OTRScene_ExecuteCommands(play, (SOH::Scene*)roomCtx->roomToLoad);
+            if (DarkLayout::loading) {
+                auto& actors = DarkLayout::loading->actors;
+                play->numSetupActors = static_cast<u8>(actors.size());
+                play->setupActorList = actors.data();
+                DarkLayout::loading = nullptr;
+            }
 
             Player_SetBootData(play, GET_PLAYER(play));
             Actor_SpawnTransitionActors(play, &play->actorCtx);

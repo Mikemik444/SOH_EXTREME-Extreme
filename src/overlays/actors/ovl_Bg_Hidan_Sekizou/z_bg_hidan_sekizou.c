@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_hidan_sekizou.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
 
 #define FLAGS 0
@@ -309,8 +310,9 @@ Gfx* func_8088D9F4(PlayState* play, BgHidanSekizou* this, s16 arg2, MtxF* arg3, 
     } else {
         phi_f12 = arg2;
     }
-    gDPSetPrimColor(arg7++, 0, 1, 255, 255, 0, 150);
-    gDPSetEnvColor(arg7++, 255, 0, 0, 255);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetPrimColor(arg7++, 0, 1, flame.core.r, flame.core.g, flame.core.b, 150);
+    gDPSetEnvColor(arg7++, flame.edge.r, flame.edge.g, flame.edge.b, 255);
 
     arg3->xx = arg3->yy = arg3->zz = (0.7f * phi_f12) + 0.5f;
 

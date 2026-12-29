@@ -1,4 +1,5 @@
 #include "z_en_fd_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 #define FLAGS (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_HOSTILE | ACTOR_FLAG_UPDATE_CULLING_DISABLED)
@@ -230,12 +231,13 @@ void EnFdFire_Update(Actor* thisx, PlayState* play) {
 }
 
 void EnFdFire_Draw(Actor* thisx, PlayState* play) {
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 10, 0);
     Color_RGBA8 primColors[] = {
-        { 255, 255, 0, 255 },
+        { flame.core.r, flame.core.g, flame.core.b, 255 },
         { 255, 255, 255, 255 },
     };
     Color_RGBA8 envColors[] = {
-        { 255, 10, 0, 255 },
+        { flame.edge.r, flame.edge.g, flame.edge.b, 255 },
         { 0, 10, 255, 255 },
     };
     s32 pad;

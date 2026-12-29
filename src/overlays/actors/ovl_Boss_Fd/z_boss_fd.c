@@ -5,6 +5,7 @@
  */
 
 #include "z_boss_fd.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "textures/boss_title_cards/object_fd.h"
 #include "objects/object_fd/object_fd.h"
 #include "overlays/actors/ovl_En_Vb_Ball/z_en_vb_ball.h"
@@ -1595,17 +1596,18 @@ void BossFd_DrawEffects(BossFdEffect* effect, PlayState* play) {
 
     effect = firstEffect;
     flag = false;
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 10, 0);
     for (i = 0; i < 180; i++, effect++) {
         if (effect->type == BFD_FX_FIRE_BREATH) {
             FrameInterpolation_RecordOpenChild(effect, effect->epoch);
             if (!flag) {
                 POLY_XLU_DISP = Gfx_SetupDL(POLY_XLU_DISP, 0);
                 gSPDisplayList(POLY_XLU_DISP++, gVolvagiaDustMaterialDL);
-                gDPSetEnvColor(POLY_XLU_DISP++, 255, 10, 0, 255);
+                gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 255);
                 flag++;
             }
 
-            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 0, effect->alpha);
+            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, flame.core.r, flame.core.g, flame.core.b, effect->alpha);
             Matrix_Translate(effect->pos.x, effect->pos.y, effect->pos.z, MTXMODE_NEW);
             Matrix_Scale(effect->scale, effect->scale, effect->scale, MTXMODE_APPLY);
             Matrix_ReplaceRotation(&play->billboardMtxF);

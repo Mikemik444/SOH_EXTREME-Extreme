@@ -1,4 +1,8 @@
+#include "soh/Network/Archipelago/MedallionPowers.h"
 #include "z_kaleido_scope.h"
+extern void Archipelago_MapVisitedPoints(u8* points);
+extern int Archipelago_RequestMapWarp(int point);
+extern int Archipelago_RequestDarkWorld(void);
 #include <stdlib.h>
 #include <string.h>
 
@@ -4193,6 +4197,7 @@ void KaleidoScope_Update(PlayState* play) {
                 pauseCtx->worldMapPoints[11] = 1;
             }
 
+            Archipelago_MapVisitedPoints(pauseCtx->worldMapPoints);
             pauseCtx->tradeQuestLocation = 0xFF;
 
             i = INV_CONTENT(ITEM_TRADE_ADULT);
@@ -4260,6 +4265,37 @@ void KaleidoScope_Update(PlayState* play) {
         case 6:
             switch (pauseCtx->unk_1E4) {
                 case 0:
+                    if (pauseCtx->pageIndex == PAUSE_QUEST &&
+                        pauseCtx->cursorPoint[PAUSE_QUEST] >= QUEST_MEDALLION_FOREST &&
+                        pauseCtx->cursorPoint[PAUSE_QUEST] <= QUEST_MEDALLION_LIGHT &&
+                        pauseCtx->cursorSpecialPos == 0 && CHECK_BTN_ALL(input->press.button, BTN_A)) {
+                        int warp = pauseCtx->cursorPoint[PAUSE_QUEST] == QUEST_MEDALLION_LIGHT
+                            ? Archipelago_RequestDarkWorld() : Medallion_Request(pauseCtx->cursorPoint[PAUSE_QUEST]);
+                        if (warp < 0) {
+                            Audio_PlaySfxGeneral(NA_SE_SY_ERROR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                        } else if (warp > 0) {
+                            Interface_SetDoAction(play, DO_ACTION_NONE);
+                            pauseCtx->state = 0x12;
+                            WREG(2) = -6240;
+                            func_800F64E0(0);
+                            break;
+                        }
+                    }
+                    if (!sInDungeonScene && pauseCtx->pageIndex == PAUSE_MAP &&
+                        pauseCtx->cursorSpecialPos == 0 && CHECK_BTN_ALL(input->press.button, BTN_A)) {
+                        int warp = Archipelago_RequestMapWarp(pauseCtx->cursorPoint[PAUSE_WORLD_MAP]);
+                        if (warp < 0) {
+                            Audio_PlaySfxGeneral(NA_SE_SY_ERROR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                        } else if (warp > 0) {
+                            Interface_SetDoAction(play, DO_ACTION_NONE);
+                            pauseCtx->state = 0x12;
+                            WREG(2) = -6240;
+                            func_800F64E0(0);
+                            break;
+                        }
+                    }
                     if (GameInteractor_Should(VB_CLOSE_PAUSE_MENU, CHECK_BTN_ALL(input->press.button, BTN_START))) {
                         Interface_SetDoAction(play, DO_ACTION_NONE);
                         pauseCtx->state = 0x12;

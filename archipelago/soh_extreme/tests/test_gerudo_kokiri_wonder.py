@@ -41,6 +41,7 @@ def Or(*rules):
 
 
 class EnumMap:
+    GC_DARUNIAS_CHAMBER = "GC_DARUNIAS_CHAMBER"
     def __getitem__(self, name):
         return name
 

@@ -98,6 +98,8 @@ void BgIceShelter_RandomizerSpawnCollectible(Actor* actor) {
         Flags_SetRandomizerInf(redIceIdentity->randomizerInf);
     } else {
         EnItem00* item00 = (EnItem00*)Item_DropCollectible2(gPlayState, &actor->world.pos, ITEM00_SOH_DUMMY);
+        if (item00 == nullptr) return;
+        item00->randoCheck = redIceIdentity->randomizerCheck;
         item00->randoInf = redIceIdentity->randomizerInf;
         item00->itemEntry =
             Rando::Context::GetInstance()->GetFinalGIEntry(redIceIdentity->randomizerCheck, true, GI_NONE);

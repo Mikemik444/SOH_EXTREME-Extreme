@@ -88,6 +88,10 @@ def install_rules(world):
             # Opening it cannot report the Child wall destruction.
             from ._vendor_oot_soh.location_access.overworld.goron_city import can_break_shop_wall
             rule=can_break_shop_wall(bundle)
+        elif row['scene'] == 62:
+            rule=H.can_break_mud_walls(bundle)
+        elif row['actor'] == 208:
+            rule=H.blast_or_smash(bundle)
         elif row['actor'] == 89:
             # Bg_Breakwall accepts explosion or hammer swing (0x48).
             rule=H.blast_or_smash(bundle)

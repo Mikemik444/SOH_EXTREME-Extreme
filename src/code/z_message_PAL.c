@@ -3462,6 +3462,11 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                     if (msgCtx->ocarinaStaff->state == OCARINA_SONG_SCARECROW_SPAWN ||
                         CHECK_QUEST_ITEM(QUEST_SONG_MINUET + gOcarinaSongItemMap[msgCtx->ocarinaStaff->state])) {
                         sLastPlayedSong = msgCtx->unk_E3F2 = msgCtx->lastPlayedSong = msgCtx->ocarinaStaff->state;
+                        if (msgCtx->ocarinaAction == OCARINA_ACTION_FREE_PLAY &&
+                            msgCtx->lastPlayedSong <= OCARINA_SONG_STORMS) {
+                            extern void Archipelago_OnRecital(int song);
+                            Archipelago_OnRecital(msgCtx->lastPlayedSong);
+                        }
                         msgCtx->msgMode = MSGMODE_OCARINA_CORRECT_PLAYBACK;
                         msgCtx->stateTimer = 20;
                         if (msgCtx->ocarinaAction == OCARINA_ACTION_CHECK_NOWARP) {

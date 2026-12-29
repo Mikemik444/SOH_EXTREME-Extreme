@@ -170,6 +170,11 @@ void read_stone(int scene, int16_t params, int accepted) {
         probe = defines + '''#define SCENE_GROTTOS 99
 #include "GossipReadChecks.h"
 #include <cassert>
+bool Archipelago_DarkMQ(int){return false;}
+namespace SohExtreme {
+int64_t FindMQStone(int,int){assert(false);return 0;}
+int64_t MQSlot(int64_t,bool,bool){assert(false);return 0;}
+}
 extern "C" void read_stone(int, int16_t, int);
 static struct Play { int sceneNum; } state{SCENE_GROTTOS}, *gPlayState=&state;
 static int destination=0x13;
@@ -269,6 +274,43 @@ class AgeRouteTests(unittest.TestCase):
             self.assertEqual(ctx['can_break_dc_entrance_boulder'](None), not adult and soul and (bombs or bracelet))
             self.assertEqual(eval(dc, ctx)(None), adult or soul and (bombs or bracelet))
             self.assertEqual(eval(zr, ctx)(None), adult or scale or hover or soul and (bombs or hammer))
+
+    def test_trail_boulders_before_summit(self):
+        trail = ZR.with_name('death_mountain_trail.py')
+        ctx = self.functions(trail, '_can_break_trail_boulder')
+        ctx.update(Items=SimpleNamespace(GORONS_BRACELET='bracelet', HOVER_BOOTS='boots',
+                                         HYLIAN_SHIELD='shield', NAYRUS_LOVE='nayru'),
+                   LocalEvents=SimpleNamespace(DMT_BEAN_PLANTED='bean'),
+                   Tricks=SimpleNamespace(DMT_CLIMB_HOVERS='hover'))
+        summit = eval(extract_edge(trail, 'DEATH_MOUNTAIN_TRAIL', 'DEATH_MOUNTAIN_SUMMIT'), ctx)
+        fairy = eval(extract_edge(trail, 'DEATH_MOUNTAIN_SUMMIT', 'DMT_GREAT_FAIRY_FOUNTAIN'), ctx)
+        for args in itertools.product((False, True), repeat=10):
+            adult, soul, blast, climb, shield, nayru, bean, bracelet, boots, trick = args
+            ctx.update(is_adult=lambda b: adult, can_climb=lambda b: climb,
+                       extreme_requirement=lambda b, opt, kind: soul and opt == 'shuffle_boulder_soul'
+                       and kind == 'Normal Boulder Soul',
+                       blast_or_smash=lambda b: blast,
+                       has_item=lambda item, b: {'bean': bean, 'bracelet': bracelet, 'shield': shield}[item],
+                       can_use=lambda item, b: {'boots': boots, 'nayru': nayru}[item],
+                       can_do_trick=lambda name, b: trick and name == 'hover')
+            bypass = adult and ((bean and bracelet) or (boots and trick))
+            self.assertEqual(summit(None), climb and (adult or shield or nayru)
+                             and ((soul and blast) or bypass), args)
+            self.assertEqual(fairy(None), blast, args)
+
+    def test_trail_boulder_and_small_rock_are_independent(self):
+        trail = ZR.with_name('death_mountain_trail.py').read_text(encoding='utf-8')
+        self.assertEqual(trail.count('(Regions.DMT_COW_GROTTO, _can_break_trail_boulder)'), 2)
+        native = ROOT / 'soh/Enhancements/randomizer/location_access/overworld/death_mountain_trail.cpp'
+        if native.exists():
+            lines = native.read_text(encoding='utf-8').splitlines()
+            for key in ('RR_DEATH_MOUNTAIN_ROCKFALL', 'RR_DMT_COW_GROTTO'):
+                edge = next(line for line in lines if 'ENTRANCE(' + key + ',' in line)
+                self.assertIn('LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL,', edge)
+                self.assertIn('BlastOrSmash()', edge)
+                self.assertNotIn('CanBreakRocks()', edge)
+            small = next(line for line in lines if 'LOCATION(RC_DMT_SUMMIT_ROCK,' in line)
+            self.assertIn('LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL)', small)
 
     def test_goron_shop_wall_and_shutter(self):
         gc = ZR.with_name('goron_city.py')

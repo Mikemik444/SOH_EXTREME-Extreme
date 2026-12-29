@@ -4,6 +4,7 @@
  * Description: Golden Torch Stand (Poe Sisters)
  */
 
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_bg_po_syokudai.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_syokudai/object_syokudai.h"
@@ -99,7 +100,8 @@ void BgPoSyokudai_Init(Actor* thisx, PlayState* play) {
 
     if (this->flameColor == POE_FLAME_PURPLE && Flags_GetSwitch(play, POE_TORCH_FLAG + POE_FLAME_GREEN) &&
         Flags_GetSwitch(play, POE_TORCH_FLAG + POE_FLAME_BLUE) &&
-        Flags_GetSwitch(play, POE_TORCH_FLAG + POE_FLAME_RED) && !Flags_GetSwitch(play, thisx->params)) {
+        Flags_GetSwitch(play, POE_TORCH_FLAG + POE_FLAME_RED) &&
+        (!Flags_GetSwitch(play, thisx->params) || MegaSoul_RepeatPoePending(POE_FLAME_PURPLE))) {
 
         Actor_Spawn(&play->actorCtx, play, ACTOR_EN_PO_SISTERS, 119.0f, 225.0f, -1566.0f, 0, 0, 0, thisx->params);
         play->envCtx.unk_BF = 0x4;

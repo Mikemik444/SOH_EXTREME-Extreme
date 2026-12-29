@@ -52,7 +52,11 @@ void BgHakaHuta_Init(Actor* thisx, PlayState* play) {
     this->dyna.bgId = DynaPoly_SetBgActor(play, &play->colCtx.dyna, thisx, colHeader);
     this->unk_16A = (thisx->params >> 8) & 0xFF;
     thisx->params &= 0xFF;
-    if (Flags_GetSwitch(play, thisx->params)) {
+    const bool pending =
+        (this->unk_16A == 2 && (MegaSoul_RepeatChildPending(thisx, ACTOR_EN_FIREFLY, 0) ||
+                                MegaSoul_RepeatChildPending(thisx, ACTOR_EN_FIREFLY, 1))) ||
+        (this->unk_16A == 1 && MegaSoul_RepeatChildPending(thisx, ACTOR_EN_RD, 0));
+    if (Flags_GetSwitch(play, thisx->params) && !pending) {
         this->counter = -1;
         this->actionFunc = func_8087D720;
     } else {

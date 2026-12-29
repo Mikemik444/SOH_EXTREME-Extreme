@@ -100,6 +100,10 @@ class MixedEntrancePools(OptionSet):
     keeps room doors inside each individual dungeon. Mixing room doors with an
     outside category changes the pause-menu return to the previous scene;
     dungeon-only pools retain the dungeon-spawn return.
+    With Dark World Master Quest enabled, room doors shuffle within their
+    original dungeon and bosses shuffle among boss rooms. MQ doorways and
+    their accessible ages differ from the normal layout. Other enabled
+    categories still mix, including the main dungeon entrances.
     One-way categories use this pool as destinations without creating reverse
     routes or consuming a two-way destination. Destinations
     use reviewed normal scene setups; cutscene-only, debug, and unused entries
@@ -121,9 +125,9 @@ class EntranceReachability(Choice):
     Goal Reachable: require only SOH-EXTREME's real completion condition with
     the available inventory. Both modes still enforce actual-age destinations,
     playable starting spawns, physically usable returns and source gates.
-    Archipelago's accessibility setting also applies: Full forces All
-    Destinations validation even if Goal Reachable is chosen, since Full cannot
-    be satisfied if optional checks are disconnected. To enable goal-only
+    Full accessibility keeps Goal Reachable selected. Fixed rewards must
+    remain reachable. Disconnected optional checks are removed before
+    placement. To enable goal-only
     entrance generation, choose accessibility: minimal for the SOH player.
     """
     display_name = "Entrance Reachability Requirement"

@@ -1,3 +1,4 @@
+extern void Archipelago_ReportTorch(int scene, int x, int y, int z);
 /*
  * File: z_obj_syokudai.c
  * Overlay: ovl_Obj_Syokudai
@@ -5,6 +6,7 @@
  */
 
 #include "z_obj_syokudai.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "overlays/actors/ovl_En_Arrow/z_en_arrow.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_syokudai/object_syokudai.h"
@@ -185,6 +187,15 @@ void ObjSyokudai_Update(Actor* thisx, PlayState* play2) {
             }
         }
         if (interactionType != 0) {
+            // An automatic scene switch, a normal arrow or an unlit stick
+            // cannot claim this check. A real flame can re-light an already
+            // solved puzzle stand without resetting its shared switch.
+            if (torchType && !(this->actor.params & 0x400) &&
+                ((interactionType > 0 && (dmgFlags & 0x20800)) ||
+                 (interactionType < 0 && player->unk_860 != 0))) {
+                Archipelago_ReportTorch(play->sceneNum, this->actor.home.pos.x, this->actor.home.pos.y,
+                                        this->actor.home.pos.z);
+            }
             if (this->litTimer != 0) {
                 if (interactionType < 0) {
                     if (player->unk_860 == 0) {
@@ -255,7 +266,8 @@ void ObjSyokudai_Update(Actor* thisx, PlayState* play2) {
         brightness = (u8)(Rand_ZeroOne() * 127.0f) + 128;
         Actor_PlaySfx_Flagged(&this->actor, NA_SE_EV_TORCH - SFX_FLAG);
     }
-    Lights_PointSetColorAndRadius(&this->lightInfo, brightness, brightness, 0, lightRadius);
+    const Color_RGB8 light = DarkWorldFire_Light(brightness, brightness, 0);
+    Lights_PointSetColorAndRadius(&this->lightInfo, light.r, light.g, light.b, lightRadius);
     this->flameTexScroll++;
 }
 
@@ -290,9 +302,10 @@ void ObjSyokudai_Draw(Actor* thisx, PlayState* play) {
                    Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 0x20, 0x40, 1, 0,
                                       (this->flameTexScroll * -20) & 0x1FF, 0x20, 0x80, 0, 0, 0, -20));
 
-        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 255, 0, 255);
+        const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, 255);
 
-        gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+        gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
 
         Matrix_Translate(0.0f, 52.0f, 0.0f, MTXMODE_APPLY);
         Matrix_RotateY((s16)(Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) - this->actor.shape.rot.y + 0x8000) *

@@ -22,6 +22,10 @@ bool Archipelago_ShouldHighlightNpcSpeech(const struct Actor* actor);
 bool Archipelago_IsAuthenticatedForFileSelect(void);
 // True only for the enabled AP client's current Archipelago save.
 bool Archipelago_IsCurrentSaveActive(void);
+bool Archipelago_InDarkWorld(void);
+bool Archipelago_HasDarkWorld(void);
+int Archipelago_RequestDarkWorld(void);
+void Archipelago_EnterWorldScene(int scene);
 // Save identity, independent of connection/enabled state, for physical seed rules.
 bool Archipelago_IsCurrentSaveFile(void);
 // Return -1 for shared flags, 0 for available, 1 for collected or inactive.

@@ -6,6 +6,7 @@
 
 extern "C" {
 #include "z64.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "macros.h"
 #include "variables.h"
 extern PlayState* gPlayState;
@@ -79,12 +80,21 @@ static void RegisterSpeedModifiers() {
     });
 
     // Ground run speed target, multiplied in place.
-    COND_VB_SHOULD(VB_PLAYER_MODIFY_RUN_SPEED, speedModifierActive || bunnyHoodActive, {
+    COND_VB_SHOULD(VB_PLAYER_MODIFY_RUN_SPEED, speedModifierActive || bunnyHoodActive || IS_RANDO, {
         Player* player = va_arg(args, Player*);
         f32* speedTarget = va_arg(args, f32*);
         s16* yawTarget = va_arg(args, s16*);
 
-        *speedTarget *= Ship_GetBunnyHoodRunFactor(player) * GetSpeedModifierFactor(true);
+        // Only the ground-run action reaches this hook. The A press is still
+        // handled by the regular action/roll code before held A can sprint.
+        const auto& input = gPlayState->state.input[0];
+        const bool sprint = CHECK_BTN_ALL(input.cur.button, BTN_A) && !CHECK_BTN_ALL(input.press.button, BTN_A) &&
+                            Archipelago_IsCurrentSaveActive();
+        if (sprint) {
+            *speedTarget *= player->currentMask == PLAYER_MASK_BUNNY ? 3.0f : 2.0f;
+        } else {
+            *speedTarget *= Ship_GetBunnyHoodRunFactor(player) * GetSpeedModifierFactor(true);
+        }
 
         func_8083DF68(player, *speedTarget, *yawTarget);
         func_8083DDC8(player, gPlayState);

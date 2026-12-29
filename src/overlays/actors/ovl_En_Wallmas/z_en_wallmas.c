@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_wallmas
  * Overlay: En_Wallmas
@@ -140,7 +141,8 @@ void EnWallmas_Init(Actor* thisx, PlayState* play) {
     }
 
     if (thisx->params == WMT_FLAG) {
-        if (Flags_GetSwitch(play, this->switchFlag) != 0) {
+        if (Flags_GetSwitch(play, this->switchFlag) != 0 &&
+            !MegaSoul_IsEnemyDefeatPlacementPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
             Actor_Kill(thisx);
             return;
         }
@@ -565,6 +567,7 @@ void EnWallmas_ColUpdate(EnWallmas* this, PlayState* play) {
                 (this->actor.colChkInfo.damageEffect == DAMAGE_EFFECT_STUN_BLUE)) {
                 if (this->actionFunc != EnWallmas_Stun) {
                     EnWallmas_SetupStun(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else {
                 if (this->actor.colChkInfo.damageEffect == DAMAGE_EFFECT_BURN) {

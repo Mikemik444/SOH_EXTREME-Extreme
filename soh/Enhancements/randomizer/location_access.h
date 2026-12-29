@@ -26,6 +26,7 @@ inline bool LogicHasBoulderSoul(RandomizerCheckArea area, RandomizerInf globalFl
     const int mode = ctx->GetOption(RSK_SHUFFLE_BOULDER_SOUL).Get();
     if (mode == 0) return true;
     if (mode == 1) return logic->CheckRandoInf(globalFlag);
+    if (mode == 3 && logic->CheckRandoInf(globalFlag)) return true;
     if (area < RCAREA_KOKIRI_FOREST || area >= RCAREA_INVALID) return false;
     return logic->CheckRandoInf(static_cast<RandomizerInf>(firstAreaFlag +
            (static_cast<int>(area) - static_cast<int>(RCAREA_KOKIRI_FOREST))));
@@ -37,6 +38,7 @@ inline bool LogicHasRockSoul(RandomizerCheckArea area) {
     const int mode = ctx->GetOption(RSK_SHUFFLE_ROCK_SOUL).Get();
     if (mode == 0) return true;
     if (mode == 1) return logic->CheckRandoInf(RAND_INF_ROCK_SOUL);
+    if (mode == 3 && logic->CheckRandoInf(RAND_INF_ROCK_SOUL)) return true;
     // Only these 13 map areas have physical small-rock checks or a rock-covered
     // route. Do not create an impossible dependency on an absent Rock Soul.
     switch (area) {
@@ -57,6 +59,13 @@ inline bool LogicHasRockSoul(RandomizerCheckArea area) {
     }
     return logic->CheckRandoInf(static_cast<RandomizerInf>(RAND_INF_ROCK_SOUL_REGION_0 +
            (static_cast<int>(area) - static_cast<int>(RCAREA_KOKIRI_FOREST))));
+}
+
+// At the bottom of a pool Link can roll in Iron Boots. The usual
+// explosives and Hammer alternatives require a separate dry approach.
+inline bool CanBreakSubmergedCrate() {
+    return logic->CanUse(RG_IRON_BOOTS) && (!ctx->GetOption(RSK_SHUFFLE_ROLL) || logic->HasItem(RG_ROLL)) &&
+           logic->CanBreakCrates();
 }
 
 class Region;

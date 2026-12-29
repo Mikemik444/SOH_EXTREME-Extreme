@@ -5,6 +5,7 @@
  */
 
 #include "z_en_fd.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_fw/object_fw.h"
 #include "soh/frame_interpolation.h"
@@ -756,15 +757,16 @@ void EnFd_PostLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, 
 void EnFd_Draw(Actor* thisx, PlayState* play) {
     EnFd* this = (EnFd*)thisx;
     s32 clampedHealth;
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
     Color_RGBA8 primColors[] = {
         { 255, 255, 200, 255 },
         { 200, 200, 200, 255 },
-        { 255, 255, 0, 255 },
+        { flame.core.r, flame.core.g, flame.core.b, 255 },
     };
     Color_RGBA8 envColors[] = {
         { 0, 255, 0, 255 },
         { 0, 0, 255, 255 },
-        { 255, 0, 0, 255 },
+        { flame.edge.r, flame.edge.g, flame.edge.b, 255 },
     };
     u32 frames;
     s32 pad;
@@ -890,6 +892,7 @@ void EnFd_DrawFlames(EnFd* this, PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
     firstDone = false;
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 10, 0);
     for (i = 0; i < ARRAY_COUNT(this->effects); i++, eff++) {
         if (eff->type == FD_EFFECT_FLAME) {
             FrameInterpolation_RecordOpenChild(eff, eff->epoch);
@@ -897,10 +900,10 @@ void EnFd_DrawFlames(EnFd* this, PlayState* play) {
             if (!firstDone) {
                 POLY_XLU_DISP = Gfx_SetupDL(POLY_XLU_DISP, 0);
                 gSPDisplayList(POLY_XLU_DISP++, gFlareDancerDL_7928);
-                gDPSetEnvColor(POLY_XLU_DISP++, 255, 10, 0, (u8)((this->fadeAlpha / 255.0f) * 255));
+                gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, (u8)((this->fadeAlpha / 255.0f) * 255));
                 firstDone = true;
             }
-            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 0, (u8)((this->fadeAlpha / 255.0f) * 255));
+            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, flame.core.r, flame.core.g, flame.core.b, (u8)((this->fadeAlpha / 255.0f) * 255));
             gDPPipeSync(POLY_XLU_DISP++);
             Matrix_Translate(eff->pos.x, eff->pos.y, eff->pos.z, MTXMODE_NEW);
             Matrix_ReplaceRotation(&play->billboardMtxF);

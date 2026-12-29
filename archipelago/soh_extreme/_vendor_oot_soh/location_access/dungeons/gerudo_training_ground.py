@@ -95,7 +95,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.GERUDO_TRAINING_GROUND_HAMMER_ROOM, world, [
         (Locations.GERUDO_TRAINING_GROUND_HAMMER_ROOM_CLEAR_CHEST,
-         lambda bundle: can_attack(bundle)),
+         lambda bundle: can_kill_enemy(bundle, Enemies.TORCH_SLUG, quantity=2) &
+                        can_kill_enemy(bundle, Enemies.FIRE_KEESE, quantity=2)),
         (Locations.GERUDO_TRAINING_GROUND_HAMMER_ROOM_SWITCH_CHEST,
          lambda bundle: can_use(Items.MEGATON_HAMMER, bundle) | (
              take_damage(bundle) & can_do_trick(Tricks.FLAMING_CHESTS, bundle))),

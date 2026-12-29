@@ -1,3 +1,5 @@
+#include "soh/Network/Archipelago/MedallionRules.h"
+#include "soh/Network/Archipelago/MedallionPowers.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <fast/interpreter.h>
 #include <fast/resource/ResourceType.h>
@@ -159,7 +161,10 @@ extern "C" bool ResourceMgr_IsPalLoaded() {
     return _message_0xFFFC_nes != NULL;
 }
 
+extern "C" bool Archipelago_DarkMQ(int scene);
 u32 IsSceneMasterQuest(s16 sceneNum) {
+    if (Medallion_Run() && Medal::Step(sceneNum) >= 0) return false;
+    if (Archipelago_DarkMQ(sceneNum)) return true;
     u8 mqMode = CVarGetInteger(CVAR_GENERAL("BetterDebugWarpScreenMQMode"), WARP_MODE_OVERRIDE_OFF);
     if (mqMode == WARP_MODE_OVERRIDE_MQ_AS_VANILLA) {
         return true;
@@ -274,7 +279,7 @@ extern "C" void ResourceMgr_UnloadOriginalWhenAltExists(const char* resName) {
 
 std::shared_ptr<Ship::IResource> ResourceMgr_GetResourceByNameHandlingMQ(const char* path) {
     std::string Path = path;
-    if (ResourceMgr_IsGameMasterQuest()) {
+    if (ResourceMgr_IsGameMasterQuest() && !Archipelago_DarkMQ(gPlayState->sceneNum)) {
         size_t pos = 0;
         if ((pos = Path.find("/nonmq/", 0)) != std::string::npos) {
             Path.replace(pos, 7, "/mq/");

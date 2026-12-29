@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/CastleTrials.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "global.h"
 #include "z64camera.h"
@@ -1268,7 +1269,8 @@ void Cutscene_Command_Terminator(PlayState* play, CutsceneContext* csCtx, CsCmdB
                 gSaveContext.eventChkInf[10] &= ~0x2000;
                 break;
             case 113:
-                if (Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FOREST_TRIAL) &&
+                if (Archipelago_CastleBarrierState() != 0 &&
+                    Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FOREST_TRIAL) &&
                     Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_WATER_TRIAL) &&
                     Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_SHADOW_TRIAL) &&
                     Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FIRE_TRIAL) &&

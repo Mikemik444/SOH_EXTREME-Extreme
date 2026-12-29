@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_dodongo.h"
 #include "overlays/actors/ovl_En_Bom/z_en_bom.h"
 #include "overlays/actors/ovl_En_Bombf/z_en_bombf.h"
@@ -725,6 +726,7 @@ void EnDodongo_CollisionCheck(EnDodongo* this, PlayState* play) {
                     Actor_SetColorFilter(&this->actor, 0, 0x78, 0, 0x50);
                     Actor_ApplyDamage(&this->actor);
                     EnDodongo_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else {
                 Actor_SetColorFilter(&this->actor, 0x4000, 0x78, 0, 8);

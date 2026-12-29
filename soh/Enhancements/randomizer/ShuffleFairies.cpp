@@ -11,6 +11,7 @@
 #include "soh/Enhancements/randomizer/randomizerEnumStrings.h"
 
 extern "C" {
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "src/overlays/actors/ovl_En_Elf/z_en_elf.h"
 #include "src/overlays/actors/ovl_Obj_Bean/z_obj_bean.h"
 #include "src/overlays/actors/ovl_En_Gs/z_en_gs.h"
@@ -18,16 +19,35 @@ extern "C" {
 #include "src/overlays/actors/ovl_En_Butte/z_en_butte.h"
 }
 
+// Each Obj_Mure child keeps its original array index across culling and respawns.
+// Market disables sticks and has no randomized butterfly group.
+extern "C" int64_t Archipelago_ButterflyLocation(int rc, int slot);
+struct ButterflyReward { int64_t location; };
+extern "C" int Archipelago_ButterflySlotParams(int index) {
+    if (!index) return 1;
+    if (!gPlayState || gPlayState->sceneNum == SCENE_MARKET_DAY || !Archipelago_IsCurrentSaveActive() ||
+        !CVarGetInteger(CVAR_RANDOMIZER_SETTING("IndividualButterflies"), 0)) return -1;
+    return 1 | (index << 1);
+}
+static bool CollectButterfly(Actor* actor) {
+    const auto* extra = ObjectExtension::GetInstance().Get<ButterflyReward>(actor);
+    if (!extra) return false;
+    if (!Archipelago_IsLocationSubmitted(extra->location)) Archipelago_ReportLocation(extra->location);
+    return true;
+}
+
 #define FAIRY_FLAG_TIMED (1 << 8)
 
 void ShuffleFairies_DrawRandomizedItem(EnElf* enElf, PlayState* play) {
     const auto fairyIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(&enElf->actor);
-    if (fairyIdentity == nullptr) {
-        return;
-    }
-
-    GetItemEntry randoGetItem =
-        Rando::Context::GetInstance()->GetFinalGIEntry(fairyIdentity->randomizerCheck, true, GI_FAIRY);
+    const auto* extra = ObjectExtension::GetInstance().Get<ButterflyReward>(&enElf->actor);
+    if (!extra && !fairyIdentity) return;
+    // A group shares one native RC. Resolve each additional scout by AP ID,
+    // including when a late scout arrives after the fairy has spawned.
+    GetItemEntry randoGetItem = extra
+        ? Rando::StaticData::RetrieveItem(static_cast<RandomizerGet>(
+              Archipelago_GetLocationDisplayItem(extra->location))).GetGIEntry_Copy()
+        : Rando::Context::GetInstance()->GetFinalGIEntry(fairyIdentity->randomizerCheck, true, GI_FAIRY);
     if (CVarGetInteger(CVAR_RANDOMIZER_ENHANCEMENT("MysteriousShuffle"), 0)) {
         randoGetItem = GET_ITEM_MYSTERY;
     }
@@ -104,6 +124,7 @@ void RegisterShuffleFairies() {
     // Grant item when picking up fairy.
     COND_VB_SHOULD(VB_FAIRY_HEAL, shouldRegister, {
         EnElf* enElf = va_arg(args, EnElf*);
+        CollectButterfly(&enElf->actor);
         const auto fairyIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(&enElf->actor);
         if (fairyIdentity != nullptr && fairyIdentity->randomizerInf != RAND_INF_MAX) {
             Flags_SetRandomizerInf(fairyIdentity->randomizerInf);
@@ -113,6 +134,10 @@ void RegisterShuffleFairies() {
     COND_VB_SHOULD(VB_BOTTLE_ACTOR, shouldRegister, {
         Actor* actor = va_arg(args, Actor*);
         if (actor->id == ACTOR_EN_ELF) {
+            if (CollectButterfly(actor)) {
+                actor->parent = &GET_PLAYER(gPlayState)->actor;
+                *should = false;
+            }
             const auto fairyIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
             if (fairyIdentity != nullptr && fairyIdentity->randomizerInf != RAND_INF_MAX) {
                 Flags_SetRandomizerInf(fairyIdentity->randomizerInf);
@@ -212,7 +237,26 @@ void RegisterShuffleFairies() {
     COND_VB_SHOULD(VB_SPAWN_BUTTERFLY_FAIRY, shouldRegisterButterfly, {
         if (*should) {
             EnButte* enButte = va_arg(args, EnButte*);
-            int32_t params = (gPlayState->sceneNum == SCENE_GROTTOS) ? Grotto_CurrentGrotto() : enButte->actor.params;
+            if (gPlayState->sceneNum == SCENE_MARKET_DAY) return;
+            const int slot = enButte->actor.params >> 1;
+            int32_t params = (gPlayState->sceneNum == SCENE_GROTTOS) ? Grotto_CurrentGrotto() : 1;
+            if (slot > 0 && Archipelago_IsCurrentSaveActive() &&
+                CVarGetInteger(CVAR_RANDOMIZER_SETTING("IndividualButterflies"), 0)) {
+                const auto base = ShuffleFairies_GetFairyIdentity(
+                    TWO_ACTOR_PARAMS(params, (int32_t)enButte->actor.home.pos.y), ACTOR_EN_BUTTE);
+                const auto id = Archipelago_ButterflyLocation(base.randomizerCheck, slot);
+                if (id > 0 && Archipelago_IsLocationActive(id) && !Archipelago_IsLocationSubmitted(id)) {
+                    const auto& pos = enButte->actor.focus.pos;
+                    auto* fairy = Actor_Spawn(&gPlayState->actorCtx, gPlayState, ACTOR_EN_ELF,
+                                              pos.x, pos.y - 30.0f, pos.z, 0, 0, 0, FAIRY_HEAL);
+                    if (fairy) {
+                        ObjectExtension::GetInstance().Set<ButterflyReward>(fairy, ButterflyReward{ id });
+                        fairy->draw = (ActorFunc)ShuffleFairies_DrawRandomizedItem;
+                        *should = false;
+                    }
+                }
+                return;
+            }
             if (SpawnFairy(enButte->actor.focus.pos.x, enButte->actor.focus.pos.y, enButte->actor.focus.pos.z,
                            TWO_ACTOR_PARAMS(params, (int32_t)enButte->actor.home.pos.y), FAIRY_HEAL, ACTOR_EN_BUTTE)) {
                 *should = false;

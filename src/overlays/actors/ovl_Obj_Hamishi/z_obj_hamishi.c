@@ -8,6 +8,7 @@
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/OTRGlobals.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
 
 #define FLAGS 0
 
@@ -171,16 +172,10 @@ void ObjHamishi_Update(Actor* thisx, PlayState* play) {
     ObjHamishi* this = (ObjHamishi*)thisx;
     CollisionCheckContext* colChkCtx = &play->colChkCtx;
 
-    if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHUFFLE_BOULDER_SOUL) &&
-        !Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL)) {
-        // Keep this hidden boulder solid, but ignore hammer/explosive damage
-        // until Boulder Soul is received.
+    // Use the same actor and area as rendering and collision. Recheck each
+    // frame so a soul received in this room immediately enables interaction.
+    if (!MegaSoul_CanInteractWithActor(&this->actor)) {
         this->collider.base.acFlags &= ~AC_HIT;
-        if (this->actor.xzDistToPlayer < 600.0f) {
-            Collider_UpdateCylinder(&this->actor, &this->collider);
-            CollisionCheck_SetAC(play, colChkCtx, &this->collider.base);
-            CollisionCheck_SetOC(play, colChkCtx, &this->collider.base);
-        }
         return;
     }
 

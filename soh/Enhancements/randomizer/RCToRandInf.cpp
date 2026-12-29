@@ -3,7 +3,7 @@
 #include "randomizerEnumStrings.h"
 
 bool IdentifyCheck(CheckIdentity* id, Rando::Location* loc, bool allowUnknown) {
-    if (loc == nullptr || loc->GetRandomizerCheck() != RC_UNKNOWN_CHECK) {
+    if (loc != nullptr && loc->GetRandomizerCheck() != RC_UNKNOWN_CHECK) {
         if (rcToRandomizerInf.contains(loc->GetRandomizerCheck())) {
             id->randomizerInf = rcToRandomizerInf[loc->GetRandomizerCheck()];
         } else {
@@ -13,7 +13,7 @@ bool IdentifyCheck(CheckIdentity* id, Rando::Location* loc, bool allowUnknown) {
         id->randomizerCheck = loc->GetRandomizerCheck();
         return true;
     } else if (!allowUnknown) {
-        SPDLOG_WARN("IdentifyCheck did not receive a valid RC value ({}).", loc->GetRandomizerCheck());
+        SPDLOG_WARN("IdentifyCheck did not receive a valid RC value ({}).", loc ? loc->GetRandomizerCheck() : RC_UNKNOWN_CHECK);
         assert(false);
     }
     return false;

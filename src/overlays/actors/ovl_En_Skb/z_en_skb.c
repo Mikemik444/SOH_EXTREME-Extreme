@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_skb.h"
 #include "overlays/actors/ovl_En_Encount1/z_en_encount1.h"
 #include "objects/object_skb/object_skb.h"
@@ -461,6 +462,7 @@ void func_80AFD968(EnSkb* this, PlayState* play) {
                         Actor_SetColorFilter(&this->actor, 0, 0x78, 0, 0x50);
                         Actor_ApplyDamage(&this->actor);
                         EnSkb_SetupStunned(this);
+                        MegaSoul_ReportStun((Actor*)this);
                     }
                 } else {
                     phi_v1 = 8;

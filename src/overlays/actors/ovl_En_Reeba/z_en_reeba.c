@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 
 /*
  * File: z_en_reeba.c
@@ -534,6 +535,7 @@ void EnReeba_CheckDamage(EnReeba* this, PlayState* play) {
                         Audio_PlayActorSound2(&this->actor, NA_SE_EN_GOMA_JR_FREEZE);
                         Actor_SetColorFilter(&this->actor, 0, 0xFF, 0, 0x50);
                         this->actionfunc = EnReeba_SetupStunned;
+                        MegaSoul_ReportStun((Actor*)this);
                         break;
                     }
                 case 13: // hookshot/longshot
@@ -542,6 +544,7 @@ void EnReeba_CheckDamage(EnReeba* this, PlayState* play) {
                         Actor_SetColorFilter(&this->actor, 0, 0xFF, 0, 0x50);
                         Audio_PlayActorSound2(&this->actor, NA_SE_EN_GOMA_JR_FREEZE);
                         this->actionfunc = EnReeba_SetupStunned;
+                        MegaSoul_ReportStun((Actor*)this);
                         break;
                     }
                 case 14:
@@ -565,12 +568,14 @@ void EnReeba_CheckDamage(EnReeba* this, PlayState* play) {
                     this->stunType = 2;
                     Actor_SetColorFilter(&this->actor, 0, 0xFF, 0, 80);
                     this->actionfunc = EnReeba_SetupStunned;
+                    MegaSoul_ReportStun((Actor*)this);
                     break;
                 case 1: // unknown
                     if (this->stunType != 4) {
                         this->stunType = 4;
                         Actor_SetColorFilter(&this->actor, 0, 0xFF, 0, 80);
                         this->actionfunc = EnReeba_SetupStunned;
+                        MegaSoul_ReportStun((Actor*)this);
                     }
                     break;
             }

@@ -156,7 +156,7 @@ inline bool ReadServerHintSnapshot(const std::string& raw, ServerHintSnapshot& r
     const auto rows = data.find("rows");
     if (next.nonce.empty() || next.nonce.size() > 64 || next.producer.empty() || next.producer.size() > 64 ||
         slot <= 0 || slot > std::numeric_limits<int>::max() || request < 0 || revision < 0 ||
-        rows == data.end() || !rows->is_array() || rows->size() > 20000) return false;
+        rows == data.end() || !rows->is_array() || rows->size() > 30000) return false;
     next.slot = static_cast<int>(slot);
     next.request = static_cast<uint64_t>(request);
     next.revision = static_cast<uint64_t>(revision);

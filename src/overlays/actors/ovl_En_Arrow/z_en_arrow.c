@@ -5,6 +5,7 @@
  */
 
 #include "z_en_arrow.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_gi_nuts/object_gi_nuts.h"
 
@@ -99,17 +100,18 @@ void EnArrow_Init(Actor* thisx, PlayState* play) {
         blureNormal.altPrimColor = (Color_RGBA8){ 255, 255, 170, 255 };
     }
 
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 200, 0, 255, 0, 0);
     if (CVarGetInteger(CVAR_COSMETIC("Arrows.FirePrimary.Changed"), 0)) {
         blureFire.altEnvColor =
             CVarGetColor(CVAR_COSMETIC("Arrows.FirePrimary.Value"), (Color_RGBA8){ 255, 200, 0, 0 });
     } else {
-        blureFire.altEnvColor = (Color_RGBA8){ 255, 200, 0, 0 };
+        blureFire.altEnvColor = (Color_RGBA8){ flame.core.r, flame.core.g, flame.core.b, 0 };
     }
     if (CVarGetInteger(CVAR_COSMETIC("Arrows.FireSecondary.Changed"), 0)) {
         blureFire.altPrimColor =
             CVarGetColor(CVAR_COSMETIC("Arrows.FireSecondary.Value"), (Color_RGBA8){ 255, 0, 0, 255 });
     } else {
-        blureFire.altPrimColor = (Color_RGBA8){ 255, 0, 0, 255 };
+        blureFire.altPrimColor = (Color_RGBA8){ flame.edge.r, flame.edge.g, flame.edge.b, 255 };
     }
 
     if (CVarGetInteger(CVAR_COSMETIC("Arrows.IcePrimary.Changed"), 0)) {
@@ -460,8 +462,9 @@ void EnArrow_Update(Actor* thisx, PlayState* play) {
     } else if (this->actor.params == ARROW_NORMAL_LIT) {
         static Vec3f velocity = { 0.0f, 0.5f, 0.0f };
         static Vec3f accel = { 0.0f, 0.5f, 0.0f };
-        static Color_RGBA8 primColor = { 255, 255, 100, 255 };
-        static Color_RGBA8 envColor = { 255, 50, 0, 0 };
+        const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 100, 255, 50, 0);
+        Color_RGBA8 primColor = { flame.core.r, flame.core.g, flame.core.b, 255 };
+        Color_RGBA8 envColor = { flame.edge.r, flame.edge.g, flame.edge.b, 0 };
         // spawn dust for the flame
         func_8002836C(play, &this->unk_21C, &velocity, &accel, &primColor, &envColor, 100, 0, 8);
     }

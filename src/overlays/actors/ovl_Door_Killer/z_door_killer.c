@@ -4,6 +4,7 @@
  * Description: Fake doors which attack player
  */
 
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_door_killer.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
@@ -166,7 +167,8 @@ void DoorKiller_Init(Actor* thisx, PlayState* play2) {
 
             // If tied to a switch flag and that switch flag is already set, kill the actor.
             if ((((this->actor.params >> 8) & 0x3F) != 0x3F) &&
-                Flags_GetSwitch(play, ((this->actor.params >> 8) & 0x3F))) {
+                Flags_GetSwitch(play, ((this->actor.params >> 8) & 0x3F)) &&
+                !MegaSoul_RepeatEncounterPending(MegaSoul_GetEnemyDefeatPlacement(&this->actor))) {
                 Actor_Kill(&this->actor);
             }
             break;

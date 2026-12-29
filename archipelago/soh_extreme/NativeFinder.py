@@ -7,6 +7,7 @@ import threading
 import logging
 from types import SimpleNamespace
 
+from .TrackerMirror import clock_window
 from .TrackerBootstrap import GAME, _resolved_arguments
 
 log = logging.getLogger("Client")
@@ -44,6 +45,7 @@ class NativeFinder:
         # ER source mapping, shop prices, resolved options and age pruning.
         mw = MultiWorld(1)
         mw.generation_is_fake = True
+        snapshot["_soh_tracker_replay_only"] = True
         mw.re_gen_passthrough = {GAME: snapshot}
         mw.enforce_deferred_connections = False
         mw.set_seed(seed, False, str(args.outputname))
@@ -71,22 +73,16 @@ class NativeFinder:
         if len(self.locations) != len(active):
             log.warning("No local rule for %d seed checks", len(active) - len(self.locations))
 
-    def evaluate(self, items, slot, active, checked):
-        from BaseClasses import CollectionState, ItemClassification
-        from .NpcSpeech import display_region
-        from ._vendor_oot_soh.Enums import Ages
+    def receipt_state(self, items, slot):
+        """Build the inventory and events used by both gameplay and final seed validation."""
+        from BaseClasses import CollectionState
+        state = CollectionState(self.world.multiworld)
+        self.apply_receipts(state, items, slot)
+        return state
 
+    def apply_receipts(self, state, items, slot):
+        from BaseClasses import ItemClassification
         w = self.world
-        if w is None:
-            raise ValueError("No APWorld loaded")
-        # Replayed ReceivedItems can replace a same-length prefix. Include the
-        # actual records, not just the count. Cache only within this connection.
-        key = (tuple(items), slot, frozenset(active), frozenset(checked),
-               w._extreme_live_shields, w._extreme_live_time, w._extreme_live_clock,
-               w._extreme_live_time_flags, w._extreme_live_ammo)
-        if self.last_key == key:
-            return self.result
-        state = CollectionState(w.multiworld)
         for receipt in items:
             if receipt.item <= 0:
                 continue
@@ -101,6 +97,22 @@ class NativeFinder:
         # No checked location may grant its contents here. Only local events
         # are swept. Multiworld items come exclusively from the receipt prefix.
         state.sweep_for_advancements(locations=self.events)
+
+    def evaluate(self, items, slot, active, checked):
+        from .NpcSpeech import display_region
+        from ._vendor_oot_soh.Enums import Ages
+
+        w = self.world
+        if w is None:
+            raise ValueError("No APWorld loaded")
+        # Replayed ReceivedItems can replace a same-length prefix. Include the
+        # actual records, not just the count. Cache only within this connection.
+        key = (tuple(items), slot, frozenset(active), frozenset(checked),
+               w._extreme_live_shields, w._extreme_live_time, clock_window(w._extreme_live_clock),
+               w._extreme_live_time_flags, w._extreme_live_ammo)
+        if self.last_key == key:
+            return self.result
+        state = self.receipt_state(items, slot)
         rows = []
         labels = getattr(w, "_er_labels", {})
         child_slots = getattr(w, "_age_child_slots", ())

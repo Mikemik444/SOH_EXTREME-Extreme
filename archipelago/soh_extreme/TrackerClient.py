@@ -11,7 +11,7 @@ import re
 import sys
 import time
 import uuid
-from .TrackerMirror import PROTOCOL, VERSION, TAG, encode_snapshot, snapshot_rows
+from .TrackerMirror import PROTOCOL, VERSION, TAG, encode_snapshot, snapshot_rows, SINGLE_LIMIT, PART_SIZE, clock_window
 from .HintBridge import HintBridge
 from .TrackerBootstrap import install_slot_data_core
 from .AmmoRefillRules import refill_mask, validate_observed_sources
@@ -26,9 +26,13 @@ def make_context_class(base):
 
         def __init__(self, *args, **kwargs):
             self._mirror_subscription = None
+            self._map_feed = None
             self._managed_nonce = None
             self._mirror_producer = uuid.uuid4().hex
             self._mirror_revision = 0
+            self._snapshot_parts = False
+            self._session_reply = False
+            self._snapshot_base = 0
             self._mirror_last_state = None
             self._mirror_last_signature = None
             self._mirror_packet = None
@@ -60,6 +64,7 @@ def make_context_class(base):
             # Connection loss can call CommonClient.reset_server_state without
             # calling UT.disconnect. Never keep a previous slot's world or
             # watcher alive while waiting for another Connected snapshot.
+            self._close_map()
             watcher = getattr(self, "watcher_task", None)
             if watcher is not None and not watcher.done():
                 watcher.cancel()
@@ -131,7 +136,7 @@ def make_context_class(base):
             clock=data.get('live_clock')
             time_flags=data.get('live_time_flags',0)
             if clock is not None and (type(clock) is not int or not 0 <= clock <= 0xffff or phase is None):return
-            if type(time_flags) is not int or time_flags not in (0,1):return
+            if type(time_flags) is not int or not 0 <= time_flags <= 3:return
             if phase is not None and (type(phase) is not int or phase not in (0,1)):return
             if self._managed_nonce is not None and (type(shields) is not int or not 0 <= shields <= 3):return
             ammo = None
@@ -165,6 +170,11 @@ def make_context_class(base):
             sub=self._mirror_subscription
             if sub and sub[0]==nonce and request<sub[1]:return
             self._mirror_subscription=(nonce,request)
+            self._snapshot_parts = data.get("snapshot_parts") == 1
+            self._session_reply = self._managed_nonce == nonce and data.get("session_reply") == 1
+            base = data.get("snapshot_base")
+            self._snapshot_base = (base if self._snapshot_parts and type(base) is int and base > 0
+                                   and data.get("snapshot_producer") == self._mirror_producer else 0)
             self._hint_bridge.on_bounce(data)
             # Only the game-owned worker accepts live equipment. Standalone UT
             # continues to show generation logic, including planned purchases.
@@ -232,10 +242,33 @@ def make_context_class(base):
                 return tracker_package.CurrentTrackerState.init_empty_state()
 
         def _enqueue_mirror(self, nonce, payload):
-            self._mirror_packet={'cmd':'Bounce','slots':[self.slot],
+            # AP awaits each Bounce recipient before processing the sender's
+            # next command. Echoing multi-megabyte replies to a busy worker can
+            # block later requests, including LocationChecks from the game.
+            # Only use the game-owned nonce after negotiating session routing.
+            target = {"slots": [self.slot]}
+            if getattr(self, "_session_reply", False) and nonce == self._managed_nonce:
+                target = {"tags": ["SOHExtremeReply" + nonce]}
+            self._mirror_packet={'cmd':'Bounce', **target,
                 'data':{'soh_extreme_tracker':PROTOCOL,'kind':'snapshot','nonce':nonce,'payload':payload}}
             if self._mirror_sender is None or self._mirror_sender.done():
                 self._mirror_sender=asyncio.create_task(self._send_mirror(),name='SOH tracker mirror')
+
+        def _close_map(self):
+            if getattr(self, "_map_feed", None):
+                self._map_feed.close()
+                self._map_feed = None
+
+        def _share_map(self, active, checked, rows, received, trusted):
+            if not getattr(self, "_managed_nonce", None) or not getattr(self, "auth", None):
+                return
+            try:
+                if getattr(self, "_map_feed", None) is None:
+                    from .PopTrackerMap import MapFeed
+                    self._map_feed = MapFeed(self)
+                self._map_feed.publish(active, checked, rows, received, trusted)
+            except Exception:
+                logging.getLogger("Client").debug("Optional map feed unavailable", exc_info=True)
 
         def _publish_unverified(self):
             """Keep the Finder useful when slot reconstruction or UT fails.
@@ -250,10 +283,12 @@ def make_context_class(base):
                 world_type=AutoWorldRegister.world_types.get('SOH-EXTREME')
                 active=set(self.server_locations)
                 checked=set(self.checked_locations) & active
+                self._mirror_last_signature = None
                 rows=unverified_rows(world_type,active,checked)
                 nonce,request=self._mirror_subscription
                 self._mirror_revision+=1
                 payload=encode_snapshot(nonce=nonce,request=request,revision=self._mirror_revision,
+                    allow_parts=self._snapshot_parts,
                     slot=self.slot,producer=self._mirror_producer,
                     received=len(self.tracker_items_received),active=active,checked=checked,
                     rows=rows,manual_count=0,ignored_count=0,version=VERSION + ' manifest-only',
@@ -263,6 +298,7 @@ def make_context_class(base):
                 logging.getLogger('Client').exception('SOH-EXTREME manifest-only tracker fallback failed')
                 return
             self._enqueue_mirror(nonce,payload)
+            self._share_map(active, checked, (), len(self.tracker_items_received), False)
 
         def _publish_mirror(self, result):
             if self.game!='SOH-EXTREME' or self.slot is None:return
@@ -285,13 +321,9 @@ def make_context_class(base):
                     # Cache by the native inventory/rupee/source token and all
                     # server facts which can change that proof.
                     clock = self._mirror_live_clock
-                    clock_window = ((1 if 0x4555 <= clock < 0x5000 else 0)
-                                    | (2 if 0xC000 < clock < 0xE000 else 0)
-                                    | (4 if clock <= 0x3555 or clock > 0xD556 else 0)
-                                    | (8 if 0x4555 <= clock < 0xB889 else 0))
                     key = (id(world), received, tuple(sorted(checked)),
                            self._mirror_live_ammo_state, self._mirror_live_time,
-                           clock_window, self._mirror_live_time_flags, self._mirror_live_age,
+                           clock_window(clock), self._mirror_live_time_flags, self._mirror_live_age,
                            self._mirror_ammo_sources)
                     if self._mirror_ammo_cache is not None and self._mirror_ammo_cache[0] == key:
                         refills = self._mirror_ammo_cache[1]
@@ -309,9 +341,20 @@ def make_context_class(base):
                         self._mirror_ammo_cache = (key, refills)
                 else:
                     self._mirror_ammo_cache = None
+                # Acknowledgements travel on requests. A lost reply, reconnect,
+                # changed label, different age or new check forces a full view.
+                # Even on a refresh the inventory and refill proof are new.
+                base = getattr(self, "_snapshot_base", 0)
+                signature = None
+                if self._snapshot_parts:
+                    signature = (nonce, self.slot, active, checked, tuple(
+                        (row["id"], row["state"], row["name"], row["region"]) for row in rows))
+                if not base or base != self._mirror_revision - 1 or signature != self._mirror_last_signature:
+                    base = 0
                 payload=encode_snapshot(nonce=nonce,request=request,revision=self._mirror_revision,
+                    allow_parts=self._snapshot_parts,base_revision=base,
                     slot=self.slot,producer=self._mirror_producer,received=received,
-                    active=active,checked=checked,rows=rows,
+                    active=set() if base else active,checked=set() if base else checked,rows=[] if base else rows,
                     manual_count=manual_count,
                     ignored_count=ignored_count,
                     live_shields=self._mirror_live_shields,live_time=self._mirror_live_time,
@@ -319,6 +362,7 @@ def make_context_class(base):
                     live_ammo=self._mirror_live_ammo, live_ammo_owned=self._mirror_live_ammo_owned,
                     live_rupees=self._mirror_live_rupees, live_ammo_flags=self._mirror_live_ammo_flags,
                     live_ammo_state=self._mirror_live_ammo_state, ammo_refills=refills)
+                self._mirror_last_signature = signature
             except Exception:
                 logging.getLogger('Client').exception('SOH-EXTREME tracker mirror could not build a complete snapshot')
                 self._publish_unverified()
@@ -326,16 +370,32 @@ def make_context_class(base):
             # A single sender coalesces bursts from receipts/hints and prevents
             # old queued snapshots from overtaking new ones.
             self._enqueue_mirror(nonce,payload)
+            self._share_map(active, checked, rows, received, not manual_count and not ignored_count)
 
         async def _send_mirror(self):
             try:
                 while self._mirror_packet is not None:
                     packet=self._mirror_packet;self._mirror_packet=None
-                    await self.send_msgs([packet])
+                    data = packet["data"]
+                    payload = data["payload"]
+                    if len(payload) <= SINGLE_LIMIT:
+                        await self.send_msgs([packet])
+                        continue
+                    # Each send must be a separate websocket message. Coalesce
+                    # subsequent requests only after finishing this transfer.
+                    token = uuid.uuid4().hex
+                    count = (len(payload) + PART_SIZE - 1) // PART_SIZE
+                    for index in range(count):
+                        start = index * PART_SIZE
+                        part = dict(data, kind="snapshot_part", token=token,
+                                    index=str(index), count=str(count),
+                                    payload=payload[start:start + PART_SIZE])
+                        await self.send_msgs([dict(packet, data=part)])
             except Exception:
                 logging.getLogger('Client').exception('SOH-EXTREME tracker mirror send failed')
 
         async def disconnect(self, allow_autoreconnect=False):
+            self._close_map()
             await self._hint_bridge.close()
             self._mirror_subscription=None
             self._mirror_live_shields=None
@@ -357,6 +417,7 @@ def make_context_class(base):
             await super().disconnect(allow_autoreconnect)
 
         async def shutdown(self):
+            self._close_map()
             await self._hint_bridge.close()
             await super().shutdown()
     return SohExtremeTrackerContext

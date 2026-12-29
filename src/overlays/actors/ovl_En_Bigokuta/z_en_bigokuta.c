@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_bigokuta.h"
 #include "objects/object_bigokuta/object_bigokuta.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
@@ -756,6 +757,7 @@ void EnBigokuta_UpdateDamage(EnBigokuta* this, PlayState* play) {
             if (this->actor.colChkInfo.damageEffect == 1) {
                 if (this->actionFunc != func_809BE058) {
                     func_809BD524(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else if (this->actor.colChkInfo.damageEffect == 0xF) {
                 func_809BD47C(this);

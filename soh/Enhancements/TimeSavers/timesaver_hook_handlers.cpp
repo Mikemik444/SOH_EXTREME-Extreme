@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/CastleTrials.h"
 #include <spdlog/spdlog.h>
 #include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
@@ -251,7 +252,8 @@ void TimeSaverOnVanillaBehaviorHandler(GIVanillaBehavior id, bool* should, va_li
                     case ENTR_INSIDE_GANONS_CASTLE_5:
                     case ENTR_INSIDE_GANONS_CASTLE_6:
                     case ENTR_INSIDE_GANONS_CASTLE_7:
-                        if (Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FOREST_TRIAL) &&
+                        if (Archipelago_CastleBarrierState() != 0 &&
+                            Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FOREST_TRIAL) &&
                             Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_WATER_TRIAL) &&
                             Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_SHADOW_TRIAL) &&
                             Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FIRE_TRIAL) &&

@@ -6,6 +6,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <memory>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -46,6 +47,10 @@ class ArchipelagoClient {
     std::string GetEntranceStatusText() const;
 
     void SendLocation(int64_t locationId, bool notifyRemote = false);
+    int64_t WorldLocation(int64_t id) const;
+    void LoadDarkWorld(const std::string& data);
+    void SendExactLocation(int64_t locationId, bool notifyRemote = false);
+    bool IsExactLocationSubmitted(int64_t locationId) const;
     void ReportCheck(int32_t randomizerCheck);
     void ReportBrokenSign(int32_t rc);
     void ReportNpcSpeech(int32_t randomizerCheck);
@@ -75,8 +80,16 @@ class ArchipelagoClient {
         std::vector<TrackerEffect> songs;
     };
     static const TrackerEffectCatalog& GetTrackerEffectCatalog();
+    struct WorldKeys {
+        int current = 0, collected = 0, maximum = 0;
+        bool boss = false;
+        const char* dungeon = "";
+    };
+    static WorldKeys GetWorldKeys(int scene, bool dark);
+    static const std::vector<TrackerEffect>& GetDarkSwitches(bool mq);
     static int64_t TrackerSwitchId(int64_t base, bool child);
     bool HasReceivedEffect(int64_t itemId) const;
+    bool IsScopedSoulPickup(int modIndex, int itemId, int getItemId) const;
     void LoadInteractionEffects(const std::vector<int64_t>& itemIds);
     std::vector<uint64_t> GetFallbackNpcSpeechHashes() const;
     void RegisterHooks();
@@ -95,6 +108,7 @@ class ArchipelagoClient {
     void LoadPendingLocations(const std::vector<int64_t>& locations);
     void LoadEntranceDiscoveries(const std::vector<int>& entranceIds);
     // Game-thread only, paired with the engine's inventory snapshot.
+    void LoadMapVisits(const std::string& data);
     ArchipelagoSaveSnapshot CaptureSaveSnapshot() const;
     size_t GetActiveLocationCount() const;
     size_t GetReportedActiveLocationCount() const;
@@ -204,7 +218,10 @@ class ArchipelagoClient {
     uint64_t activeManifestRevision = 1;
     uint64_t finderActiveSortedRevision = 0;
     SohExtreme::TrackerRequestPacer finderRequestPacer;
-    std::string pendingFinderPayload;
+    std::unique_ptr<SohExtreme::TrackerSnapshot> pendingFinderSnapshot;
+    std::string pendingFinderError;
+    std::set<int64_t> finderCheckedCache;
+    size_t finderReportedCount = 0;
     std::string pendingFinderNonce;
     std::string finderMirrorError;
     double finderNextRequest = 0.0;
@@ -245,6 +262,8 @@ class ArchipelagoClient {
         int64_t id;
         bool notify;
         uint64_t sequence = 0;
+        double queuedAt = 0.0;
+        bool waitLogged = false;
     };
     struct ScoutedLocation {
         int64_t itemId = 0;
@@ -344,6 +363,8 @@ class ArchipelagoClient {
     int awaitingMajorItemId = 0;
     int awaitingMajorGetItemId = 0;
     std::vector<int64_t> receivedItemSnapshot;
+    std::atomic<bool> reconcileSoulHistory{false};
+    void ReconcileSoulHistory();
     bool currentSaveIsArchipelago = false;
     bool newSaveReplayPending = false;
     bool saveMetadataLoaded = false;

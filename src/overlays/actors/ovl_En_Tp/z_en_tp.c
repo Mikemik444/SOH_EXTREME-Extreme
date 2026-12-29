@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_tp.c
  * Overlay: ovl_En_Tp
@@ -587,6 +588,7 @@ void EnTp_UpdateDamage(EnTp* this, PlayState* play) {
 
         if (this->actor.colChkInfo.damageEffect != TAILPASARAN_DMGEFF_NONE) {
             if (this->actor.colChkInfo.damageEffect == TAILPASARAN_DMGEFF_DEKUNUT) {
+                MegaSoul_ReportStun((Actor*)this);
                 phi_s4 = 1;
             }
 

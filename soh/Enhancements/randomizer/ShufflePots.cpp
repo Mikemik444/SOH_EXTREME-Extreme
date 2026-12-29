@@ -106,6 +106,7 @@ void ObjTsubo_RandomizerSpawnCollectible(ObjTsubo* potActor, PlayState* play) {
         // Actor allocation failure must leave the check pending for a revisit.
         return;
     }
+    item00->randoCheck = potIdentity->randomizerCheck;
     item00->randoInf = potIdentity->randomizerInf;
     item00->itemEntry = Rando::Context::GetInstance()->GetFinalGIEntry(potIdentity->randomizerCheck, true, GI_NONE);
     item00->actor.draw = (ActorFunc)EnItem00_DrawRandomizedItem;

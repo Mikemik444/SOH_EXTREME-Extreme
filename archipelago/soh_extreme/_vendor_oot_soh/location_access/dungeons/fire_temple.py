@@ -96,8 +96,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.FIRE_TEMPLE_LOOP_FLARE_DANCER, world, [
         (Locations.FIRE_TEMPLE_FLARE_DANCER_CHEST, lambda bundle:
-            (has_explosives(bundle) | can_use(Items.MEGATON_HAMMER, bundle))  &
-            (is_adult(bundle) | can_ground_jump(bundle)))
+            can_kill_enemy(bundle, Enemies.FLARE_DANCER) &
+            (is_adult(bundle) | can_ground_jump(bundle) | can_use(Items.HOOKSHOT, bundle)))
     ])
     # Connections
     connect_regions(Regions.FIRE_TEMPLE_LOOP_FLARE_DANCER, world, [

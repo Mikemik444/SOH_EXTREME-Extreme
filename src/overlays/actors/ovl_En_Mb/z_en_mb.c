@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_mb.c
  * Overlay: ovl_En_Mb
@@ -1437,6 +1438,7 @@ void EnMb_CheckColliding(EnMb* this, PlayState* play) {
                 if (this->state != ENMB_STATE_STUNNED) {
                     Actor_ApplyDamage(&this->actor);
                     EnMb_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else {
                 Actor_ApplyDamage(&this->actor);

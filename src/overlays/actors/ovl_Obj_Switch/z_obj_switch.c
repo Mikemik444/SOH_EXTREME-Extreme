@@ -476,6 +476,13 @@ void ObjSwitch_FloorDown(ObjSwitch* this, PlayState* play) {
             break;
         case OBJSWITCH_SUBTYPE_FLOOR_2:
         case OBJSWITCH_SUBTYPE_FLOOR_3:
+            // A block may already be resting on the Water Temple B1
+            // plate when its item arrives. Retry under real pressure only.
+            if (play->sceneNum == SCENE_WATER_TEMPLE && this->dyna.actor.room == 14 &&
+                this->dyna.actor.params == 0x1820 && DynaPolyActor_IsSwitchPressed(&this->dyna) &&
+                !Flags_GetSwitch(play, 24) && Archipelago_HasSwitchEffect(&this->dyna.actor)) {
+                ObjSwitch_SetOn(this, play);
+            }
             if (!DynaPolyActor_IsSwitchPressed(&this->dyna) && !Player_InCsMode(play)) {
                 if (this->releaseTimer <= 0) {
                     ObjSwitch_FloorReleaseInit(this);

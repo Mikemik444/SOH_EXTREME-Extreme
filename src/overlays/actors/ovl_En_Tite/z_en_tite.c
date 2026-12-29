@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_tite.c
  * Overlay: ovl_En_Tite
@@ -857,6 +858,7 @@ void EnTite_CheckDamage(Actor* thisx, PlayState* play) {
                     Actor_SetColorFilter(thisx, 0, 0x78, 0, 0x50);
                     Actor_ApplyDamage(thisx);
                     EnTite_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
                 // Otherwise apply damage and handle death where necessary
             } else {

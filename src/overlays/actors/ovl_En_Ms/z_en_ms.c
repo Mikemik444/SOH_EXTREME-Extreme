@@ -5,6 +5,7 @@
  */
 
 #include "z_en_ms.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_ms/object_ms.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 
@@ -59,13 +60,25 @@ static InitChainEntry sInitChain[] = {
     ICHAIN_F32(targetArrowOffset, 500, ICHAIN_STOP),
 };
 
+// Bean ammo and the vanilla purchase counter are shared inventory. The
+// randomized merchant instead has one sale per active AP location. The
+// submitted query resolves the current world and includes pending reports.
+static s32 EnMs_PurchaseIndex(void) {
+    const int64_t beanLocation = 745; // RC_ZR_MAGIC_BEAN_SALESMAN
+    if (Archipelago_IsCurrentSaveFile() && Archipelago_IsLocationActive(beanLocation)) {
+        return Archipelago_IsLocationSubmitted(beanLocation) ? 10 : 0;
+    }
+    return BEANS_BOUGHT;
+}
+
 void EnMs_SetOfferText(EnMs* this, PlayState* play) {
     this->actor.textId = Text_GetFaceReaction(play, 0x1B);
     if (this->actor.textId == 0) {
-        if (BEANS_BOUGHT >= 10) {
+        s32 index = EnMs_PurchaseIndex();
+        if (index >= 10) {
             this->actor.textId = 0x406B;
         } else {
-            this->actor.textId = sOfferTextIDs[BEANS_BOUGHT];
+            this->actor.textId = sOfferTextIDs[index];
         }
     }
 }
@@ -125,9 +138,15 @@ void EnMs_Talk(EnMs* this, PlayState* play) {
         }
     } else if (Message_ShouldAdvance(play)) {
         switch (play->msgCtx.choiceIndex) {
-            case 0: // yes
+            case 0: { // yes
+                // Another client can complete the sale while the prompt is open.
+                s32 index = EnMs_PurchaseIndex();
+                if (index >= 10) {
+                    Message_ContinueTextbox(play, 0x406B);
+                    return;
+                }
                 if (!GameInteractor_Should(VB_BE_ELIGIBLE_FOR_MAGIC_BEANS_PURCHASE,
-                                           (gSaveContext.rupees >= sPrices[BEANS_BOUGHT]), this)) {
+                                           (gSaveContext.rupees >= sPrices[index]), this)) {
                     Message_ContinueTextbox(play, 0x4069); // not enough rupees text
                     return;
                 }
@@ -137,6 +156,7 @@ void EnMs_Talk(EnMs* this, PlayState* play) {
                     this->actionFunc = EnMs_Sell;
                 }
                 return;
+            }
             case 1: // no
                 Message_ContinueTextbox(play, 0x4068);
             default:

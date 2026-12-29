@@ -85,6 +85,7 @@ def make_managed_context(base, config):
     class ManagedTracker(base):
         def __init__(self, *args, **kwargs):
             self.worker_exit_code = 0
+            self._refresh_handle = None
             super().__init__(*args, **kwargs)
             self._managed_nonce = config["nonce"]
 
@@ -108,6 +109,9 @@ def make_managed_context(base, config):
                 self.worker_exit_code = 22
                 self.exit_event.set()
                 return
+            # CommonClient clears auth on a socket loss. This worker has no
+            # interactive username prompt, so bind every retry to its own slot.
+            self.auth = config["slot_name"]
             await self.send_connect(game="SOH-EXTREME")
 
         def on_package(self, cmd, args):
@@ -123,6 +127,25 @@ def make_managed_context(base, config):
             # Keep the worker alive: the client can publish explicitly unverified
             # checks instead of making the in-game Finder go blank.
             # We never claim such checks are in logic or supply refill proof.
+
+        def _reset_tracker_generation(self):
+            if self._refresh_handle is not None:
+                self._refresh_handle.cancel()
+                self._refresh_handle = None
+            super()._reset_tracker_generation()
+
+        def updateTracker(self):
+            # A single pickup can trigger RoomUpdate, the receipt watcher and
+            # several live equipment updates. The private worker has no GUI or
+            # synchronous consumers. Let its socket drain, then run ONE evaluation
+            # on the latest state. Do not postpone the deadline on new packets.
+            if self._mirror_subscription and self._refresh_handle is None:
+                self._refresh_handle = asyncio.get_running_loop().call_later(0.075, self._refresh_tracker)
+
+        def _refresh_tracker(self):
+            self._refresh_handle = None
+            if self._mirror_subscription and not self.exit_event.is_set():
+                super().updateTracker()
 
         def make_gui(self):
             raise RuntimeError("No GUI belongs to the managed tracker")

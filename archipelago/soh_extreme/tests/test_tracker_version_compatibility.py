@@ -56,6 +56,17 @@ class TrackerCompatibilityTests(unittest.TestCase):
             'archipelago_seed': 42,
         }
 
+    def test_early_four_slot_uses_historical_check_options(self):
+        names = ("map_fast_warp", "add_dark_world", "dark_world_master_quest",
+                 "nighttime_items_in_shop", "age_dependent_shops", "stun_enemy_check",
+                 "light_torches_checks")
+        world = types.SimpleNamespace(options_dataclass=types.SimpleNamespace(
+            type_hints=dict.fromkeys(names, NumericOption)))
+        for explicit in ({}, {"stun_enemy_check": 2, "add_dark_world": 1}):
+            args, _, _ = self.bootstrap._resolved_arguments(world, self.snapshot(explicit), 'P', 'S')
+            for k in names:
+                self.assertEqual(getattr(args, k)[1].value, explicit.get(k, 0))
+
     def test_old_seed_without_new_cross_age_option_is_restored_disabled(self):
         args, seed, snapshot = self.bootstrap._resolved_arguments(
             DummyWorld, self.snapshot({'shuffle_roll': 1}), 'Player', 'Seed')

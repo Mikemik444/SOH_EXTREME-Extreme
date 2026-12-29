@@ -122,7 +122,12 @@ class NativeRoomParity(unittest.TestCase):
                 for row in data[category]:
                     with self.subTest(region=rr, operation=operation, target=row[key]):
                         actual = source_rule(source_region, operation, row[key])
-                        self.assertEqual(normalize(row['condition']), normalize(actual))
+                        expected = row['condition']
+                        if (rr, row[key]) == ('RR_WATER_TEMPLE_NEAR_CAGE_STEPS', 'RR_WATER_TEMPLE_NEAR_CAGE'):
+                            # The AP graph adds flag 26 via SwitchDoors. Verify that the
+                            # native guard applies to the entire group of movement options.
+                            expected = f'Archipelago_ShouldAllowSwitchFlag(5, 26) && ({expected})'
+                        self.assertEqual(normalize(expected), normalize(actual))
                     compared += 1
         self.assertEqual(compared, 1179)
 

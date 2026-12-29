@@ -23,6 +23,7 @@ Ship::IResource* OTRPlay_LoadFile(PlayState* play, const char* fileName) {
     return res.get();
 }
 
+extern "C" bool Archipelago_DarkMQ(int scene);
 extern "C" void OTRPlay_SpawnScene(PlayState* play, s32 sceneId, s32 spawn) {
     SceneTableEntry* scene = &gSceneTable[sceneId];
 
@@ -39,7 +40,7 @@ extern "C" void OTRPlay_SpawnScene(PlayState* play, s32 sceneId, s32 spawn) {
 
     std::string sceneVersion = "shared";
     if (inNonSharedScene) {
-        sceneVersion = ResourceMgr_IsGameMasterQuest() ? "mq" : "nonmq";
+        sceneVersion = !Archipelago_DarkMQ(sceneId) && ResourceMgr_IsGameMasterQuest() ? "mq" : "nonmq";
     }
     std::string scenePath = StringHelper::Sprintf("scenes/%s/%s/%s", sceneVersion.c_str(), scene->sceneFile.fileName,
                                                   scene->sceneFile.fileName);

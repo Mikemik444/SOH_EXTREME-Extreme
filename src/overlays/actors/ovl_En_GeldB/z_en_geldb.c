@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_geldb.c
  * Overlay: ovl_En_GeldB
@@ -257,7 +258,12 @@ void EnGeldB_Init(Actor* thisx, PlayState* play) {
     Actor_SetScale(thisx, 0.012499999f);
     EnGeldB_SetupWait(this);
     if ((this->keyFlag != 0) && Flags_GetCollectible(play, this->keyFlag >> 8)) {
-        Actor_Kill(thisx);
+        if (MegaSoul_IsEnemyDefeatPlacementPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
+            // The encounter is still needed, but the collectible is already owned.
+            this->keyFlag = 0;
+        } else {
+            Actor_Kill(thisx);
+        }
     }
 }
 
@@ -1377,6 +1383,7 @@ void EnGeldB_CollisionCheck(EnGeldB* this, PlayState* play) {
                     Actor_SetColorFilter(&this->actor, 0, 0x78, 0, 0x50);
                     Actor_ApplyDamage(&this->actor);
                     EnGeldB_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else {
                 Actor_SetColorFilter(&this->actor, 0x4000, 0xFF, 0, 8);

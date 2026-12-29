@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_wf.c
  * Overlay: ovl_En_Wf
@@ -262,7 +263,7 @@ void EnWf_Init(Actor* thisx, PlayState* play) {
     }
 
     if ((this->switchFlag != 0xFF) && Flags_GetSwitch(play, this->switchFlag) &&
-        !MegaSoul_IsEnemyDefeatLocationPending(thisx)) {
+        !MegaSoul_IsEnemyDefeatPlacementPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
         Actor_Kill(thisx);
     }
 }
@@ -1294,6 +1295,7 @@ void EnWf_UpdateDamage(EnWf* this, PlayState* play) {
                         Actor_SetColorFilter(&this->actor, 0, 120, 0, 80);
                         Actor_ApplyDamage(&this->actor);
                         EnWf_SetupStunned(this);
+                        MegaSoul_ReportStun((Actor*)this);
                     }
                 } else { // LIGHT_MAGIC, FIRE, NONE
                     Actor_SetColorFilter(&this->actor, 0x4000, 255, 0, 8);

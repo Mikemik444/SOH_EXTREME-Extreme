@@ -85,7 +85,8 @@ extern "C" void EnKusa_RandomizerDraw(Actor* thisx, PlayState* play) {
 uint8_t EnKusa_RandomizerHoldsItem(EnKusa* grassActor, PlayState* play) {
     const auto grassIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(&grassActor->actor);
 
-    if (grassIdentity == nullptr || grassIdentity->randomizerCheck == RC_MAX)
+    if (grassIdentity == nullptr || grassIdentity->randomizerCheck == RC_MAX ||
+        grassIdentity->randomizerCheck == RC_UNKNOWN_CHECK || grassIdentity->randomizerInf == RAND_INF_MAX)
         return false;
 
     RandomizerCheck rc = grassIdentity->randomizerCheck;
@@ -95,7 +96,7 @@ uint8_t EnKusa_RandomizerHoldsItem(EnKusa* grassActor, PlayState* play) {
     // Don't pull randomized item if grass isn't randomized or is already checked
     if (!IS_RANDO || (grassSetting.Is(RO_SHUFFLE_GRASS_OVERWORLD) && isDungeon) ||
         (grassSetting.Is(RO_SHUFFLE_GRASS_DUNGEONS) && !isDungeon) ||
-        Flags_GetRandomizerInf(grassIdentity->randomizerInf) || rc == RC_UNKNOWN_CHECK) {
+        Flags_GetRandomizerInf(grassIdentity->randomizerInf)) {
         return false;
     } else {
         return true;
@@ -109,6 +110,8 @@ void EnKusa_RandomizerSpawnCollectible(EnKusa* grassActor, PlayState* play) {
     }
 
     EnItem00* item00 = (EnItem00*)Item_DropCollectible2(play, &grassActor->actor.world.pos, ITEM00_SOH_DUMMY);
+    if (item00 == nullptr) return;
+    item00->randoCheck = grassIdentity->randomizerCheck;
     item00->randoInf = grassIdentity->randomizerInf;
     item00->itemEntry = Rando::Context::GetInstance()->GetFinalGIEntry(grassIdentity->randomizerCheck, true, GI_NONE);
     item00->actor.draw = (ActorFunc)EnItem00_DrawRandomizedItem;

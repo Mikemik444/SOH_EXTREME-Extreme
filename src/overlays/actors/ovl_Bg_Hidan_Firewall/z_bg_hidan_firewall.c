@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_hidan_firewall.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
 
 #define FLAGS 0
@@ -207,8 +208,9 @@ void BgHidanFirewall_Draw(Actor* thisx, PlayState* play) {
     POLY_XLU_DISP = Gfx_SetupDL(POLY_XLU_DISP, 0x14);
 
     gSPSegment(POLY_XLU_DISP++, 0x08, SEGMENTED_TO_VIRTUAL(sFireballTexs[this->unk_150]));
-    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x01, 255, 255, 0, 150);
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 255);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x01, flame.core.r, flame.core.g, flame.core.b, 150);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 255);
     gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_XLU_DISP++, gFireTempleFireballUpperHalfDL);
 

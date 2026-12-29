@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_zf.c
  * Overlay: ovl_En_Zf
@@ -351,7 +352,9 @@ void EnZf_Init(Actor* thisx, PlayState* play) {
     } else { // Minibosses
         posDiff = player->actor.world.pos.y - thisx->world.pos.y;
 
-        if ((ABS(posDiff) <= 100.0f) && !Flags_GetSwitch(play, this->clearFlag)) {
+        if ((ABS(posDiff) <= 100.0f) &&
+            (!Flags_GetSwitch(play, this->clearFlag) ||
+             MegaSoul_IsEnemyDefeatPlacementPending(MegaSoul_GetEnemyDefeatPlacement(thisx)))) {
             this->homePlatform = this->curPlatform = EnZf_FindPlatform(&thisx->world.pos, 0);
             EnZf_SetupDropIn(this);
             D_80B4A1B4 = 1;
@@ -2009,6 +2012,7 @@ void EnZf_UpdateDamage(EnZf* this, PlayState* play) {
                     Actor_SetColorFilter(&this->actor, 0, 120, 0, 80);
                     Actor_ApplyDamage(&this->actor);
                     EnZf_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else {
                 Audio_PlayActorSound2(&this->actor, NA_SE_EN_RIZA_CRY);

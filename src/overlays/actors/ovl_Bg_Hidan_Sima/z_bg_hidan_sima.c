@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_hidan_sima.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
 
 #define FLAGS 0
@@ -285,8 +286,9 @@ void BgHidanSima_Draw(Actor* thisx, PlayState* play) {
         gSPDisplayList(POLY_OPA_DISP++, gFireTempleStonePlatform2DL);
         if (this->actionFunc == func_8088E7A8) {
             POLY_XLU_DISP = Gfx_SetupDL(POLY_XLU_DISP, 0x14);
-            gDPSetPrimColor(POLY_XLU_DISP++, 0, 1, 255, 255, 0, 150);
-            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 255);
+            const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+            gDPSetPrimColor(POLY_XLU_DISP++, 0, 1, flame.core.r, flame.core.g, flame.core.b, 150);
+            gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 255);
             POLY_XLU_DISP = func_8088EB54(play, this, POLY_XLU_DISP);
         }
     }

@@ -1,5 +1,6 @@
 #include "z_en_ex_ruppy.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/UnderwaterPickup.h"
 #include "vt.h"
 #include "../ovl_En_Diving_Game/z_en_diving_game.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -241,15 +242,24 @@ void EnExRuppy_EnterWater(EnExRuppy* this, PlayState* play) {
 
     if ((divingGame != NULL) && (divingGame->actor.update != NULL) && (divingGame->unk_2A2 == 2)) {
         this->invisible = false;
-        this->actor.world.pos.x = ((Rand_ZeroOne() - 0.5f) * 300.0f) + -260.0f;
-        this->actor.world.pos.y = ((Rand_ZeroOne() - 0.5f) * 200.0f) + 370.0f;
-        temp_f2 = this->unk_15A * -50.0f;
-        if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
-            temp_f2 += -500.0f;
-            this->actor.world.pos.z = ((Rand_ZeroOne() - 0.5f) * 80.0f) + temp_f2;
+        // Extending the ten-rupee line to fifteen puts throws on the bank.
+        // Keep stage 3 in the flat pool (floor -120, surface 0). Each
+        // throw gets a separate cell, with jitter and the original AP ordinal.
+        const f32 jitterX = Rand_ZeroOne() - 0.5f;
+        this->actor.world.pos.y = (Rand_ZeroOne() - 0.5f) * 200.0f + 370.0f;
+        const f32 jitterZ = Rand_ZeroOne() - 0.5f;
+        if (SohExtreme_DivingStage() == 3) {
+            const s32 slot = this->unk_15A - 1;
+            this->actor.world.pos.x = -380.0f + (slot % 3) * 120.0f + jitterX * 52.0f;
+            this->actor.world.pos.z = -450.0f - (slot / 3) * 80.0f + jitterZ * 18.0f;
         } else {
-            temp_f2 += -300.0f;
-            this->actor.world.pos.z = ((Rand_ZeroOne() - 0.5f) * 60.0f) + temp_f2;
+            this->actor.world.pos.x = jitterX * 300.0f - 260.0f;
+            temp_f2 = this->unk_15A * -50.0f;
+            if (!Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_SILVER_SCALE)) {
+                this->actor.world.pos.z = jitterZ * 80.0f + (temp_f2 - 500.0f);
+            } else {
+                this->actor.world.pos.z = jitterZ * 60.0f + (temp_f2 - 300.0f);
+            }
         }
         this->actionFunc = EnExRuppy_Sink;
         this->actor.gravity = -1.0f;
@@ -261,13 +271,17 @@ void EnExRuppy_Sink(EnExRuppy* this, PlayState* play) {
     Vec3f pos;
     s32 pad;
 
-    if ((this->actor.bgCheckFlags & 0x20) && (this->actor.yDistToWater > 15.0f)) {
+    if ((this->actor.bgCheckFlags & BGCHECKFLAG_WATER) && (this->actor.yDistToWater > 15.0f)) {
         pos = this->actor.world.pos;
         pos.y += this->actor.yDistToWater;
         this->actor.velocity.y = -1.0f;
         this->actor.gravity = -0.2f;
         EffectSsGSplash_Spawn(play, &pos, 0, 0, 0, 800);
         Sfx_PlaySfxAtPos(&this->actor.projectedPos, NA_SE_EV_BOMB_DROP_WATER);
+        this->actionFunc = EnExRuppy_WaitInGame;
+    } else if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
+        // A shelf or a shallow landing can stop the fall before the splash
+        // threshold. Use the ordinary pickup path, never award on landing.
         this->actionFunc = EnExRuppy_WaitInGame;
     }
     divingGame = (EnDivingGame*)this->actor.parent;
@@ -277,25 +291,26 @@ void EnExRuppy_Sink(EnExRuppy* this, PlayState* play) {
     }
 }
 
+// The original throw ordinal survives the scatter. Drawing and collection
+// must resolve the same location even when earlier stages are replayed.
+int64_t EnExRuppy_GetDivingLocation(const Actor* actor) {
+    const EnExRuppy* rupee = (const EnExRuppy*)actor;
+    const EnDivingGame* host = (const EnDivingGame*)actor->parent;
+    if (rupee->actionFunc != EnExRuppy_WaitInGame || !host || !host->actor.update ||
+        host->phase == ENDIVINGGAME_PHASE_ENDED) return 0;
+    const s32 stage = SohExtreme_DivingStage();
+    const s32 count = stage * 5;
+    const s32 index = count - rupee->unk_15A;
+    return index >= 0 && index < count ? 9822000LL + (stage - 1) * 16 + index : 0;
+}
+
 void EnExRuppy_WaitInGame(EnExRuppy* this, PlayState* play) {
     EnDivingGame* divingGame;
-    Vec3f D_80A0B388 = { 0.0f, 0.1f, 0.0f };
-    Vec3f D_80A0B394 = { 0.0f, 0.0f, 0.0f };
     f32 localConst = 30.0f;
 
-    if (this->timer == 0) {
+    if (this->timer == 0 && (this->actor.bgCheckFlags & BGCHECKFLAG_WATER)) {
         this->timer = 10;
         EffectSsBubble_Spawn(play, &this->actor.world.pos, 0.0f, 5.0f, 5.0f, Rand_ZeroFloat(0.03f) + 0.07f);
-    }
-    if ((play->gameplayFrames & 15) == (this->unk_15A & 15)) {
-        // One low-cost glint every 16 frames per underwater rupee.
-        Vec3f v = { 0.0f, 0.04f, 0.0f };
-        Vec3f a = { 0.0f, 0.0f, 0.0f };
-        Vec3f pos = this->actor.world.pos;
-        Color_RGBA8 prim = { 70, 205, 255, 255 };
-        Color_RGBA8 env = { 225, 255, 255, 255 };
-        pos.y += 10.0f;
-        EffectSsKiraKira_SpawnDispersed(play, &pos, &v, &a, &prim, &env, 2500, 18);
     }
     if (this->actor.parent != NULL) {
         divingGame = (EnDivingGame*)this->actor.parent;
@@ -304,16 +319,9 @@ void EnExRuppy_WaitInGame(EnExRuppy* this, PlayState* play) {
                 this->timer = 20;
                 this->actionFunc = EnExRuppy_Kill;
             } else if (this->actor.xyzDistToPlayerSq < SQ(localConst)) {
-                // SOH_EXTREME_DIVING_SWITCH_V1: per-physical-rupee AP check.
-                // Initial throw ordinal was preserved in unk_15A at spawn.
-                // Even an already-checked or off-line AP reward still counts
-                // toward the diving challenge's usual win threshold.
-                const s32 stage = SohExtreme_DivingStage();
-                const s32 throwCount = stage * 5;
-                const s32 ordinal = this->unk_15A;
-                const s32 index = throwCount - ordinal;
-                const int64_t location = 9822000LL + (stage - 1) * 16 + index;
-                if (index >= 0 && index < throwCount &&
+                // Replayed rupees still count toward the diving challenge.
+                const int64_t location = EnExRuppy_GetDivingLocation(&this->actor);
+                if (location > 0 &&
                     Archipelago_IsLocationActive(location) &&
                     !Archipelago_IsLocationReported(location)) {
                     Archipelago_ReportLocation(location);

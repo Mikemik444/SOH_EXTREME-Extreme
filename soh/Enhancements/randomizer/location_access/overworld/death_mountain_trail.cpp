@@ -40,17 +40,17 @@ void RegionTable_Init_DeathMountainTrail() {
         LOCATION(RC_DMT_CIRCLE_ROCK_6,                    (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL))),
         LOCATION(RC_DMT_CIRCLE_ROCK_7,                    (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL))),
         LOCATION(RC_DMT_CIRCLE_ROCK_8,                    (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL))),
-        LOCATION(RC_DMT_CHILD_BOULDER,                    logic->IsChild && logic->BlastOrSmash()),
-        LOCATION(RC_DMT_BOULDER_1,                        logic->BlastOrSmash()),
-        LOCATION(RC_DMT_BOULDER_2,                        logic->BlastOrSmash()),
-        LOCATION(RC_DMT_BRONZE_BOULDER_1,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_2,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_3,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_4,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_5,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_6,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_7,                 logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_11,                logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_CHILD_BOULDER,                    logic->IsChild && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash()),
+        LOCATION(RC_DMT_BOULDER_1,                        LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash()),
+        LOCATION(RC_DMT_BOULDER_2,                        LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash()),
+        LOCATION(RC_DMT_BRONZE_BOULDER_1,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_2,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_3,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_4,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_5,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_6,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_7,                 logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_11,                logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
         LOCATION(RC_DMT_ABOVE_DODONGO_RECTANGLE_SIGN,     logic->IsChild && logic->CanRead()),
         LOCATION(RC_DMT_ADULT_CENTER_EXIT_ARROW_SIGN,     logic->IsAdult && logic->CanRead()),
         LOCATION(RC_DMT_CHILD_CENTER_EXIT_RECTANGLE_SIGN, logic->IsChild && logic->CanRead()),
@@ -63,7 +63,9 @@ void RegionTable_Init_DeathMountainTrail() {
         //Exits
         ENTRANCE(RR_KAK_BEHIND_GATE,          true),
         ENTRANCE(RR_GORON_CITY,               true),
-        ENTRANCE(RR_DEATH_MOUNTAIN_ROCKFALL,  AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL));}) || (logic->IsAdult && ((logic->BeanPlanted(LOGIC_PLANT_DEATH_MOUNTAIN_TRAIL_BEAN) && logic->HasItem(RG_GORONS_BRACELET)) || (logic->CanUse(RG_HOVER_BOOTS) && ctx->GetTrickOption(RT_DMT_CLIMB_HOVERS))))),
+        // The trail is blocked by bombable boulders. The adult bypasses
+        // avoid these actors, and the small summit rock uses its own soul.
+        ENTRANCE(RR_DEATH_MOUNTAIN_ROCKFALL,  AnyAgeTime([]{return LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash();}) || (logic->IsAdult && ((logic->BeanPlanted(LOGIC_PLANT_DEATH_MOUNTAIN_TRAIL_BEAN) && logic->HasItem(RG_GORONS_BRACELET)) || (logic->CanUse(RG_HOVER_BOOTS) && ctx->GetTrickOption(RT_DMT_CLIMB_HOVERS))))),
         // The entrance bombstone exists only on the child trail. The bracelet
         // method uses the nearby Bomb Flower and includes shuffled Grab.
         ENTRANCE(RR_DODONGOS_CAVERN_ENTRYWAY,
@@ -79,17 +81,17 @@ void RegionTable_Init_DeathMountainTrail() {
                                                (logic->CanUse(RG_MEGATON_HAMMER) || (ctx->GetTrickOption(RT_BOULDER_COLLISION) && logic->CanUse(RG_LONGSHOT)) || (ctx->GetTrickOption(RT_ITEM_EXTENSION) && logic->CanUse(RG_HOOKSHOT)) || 
                                                 (ctx->GetTrickOption(RT_DMT_UPPER_GS) && (logic->CanJumpslash() || logic->CanUse(RG_DINS_FIRE) || logic->HasExplosives() || (ctx->GetTrickOption(RT_ITEM_EXTENSION) && logic->CanUse(RG_FAIRY_SLINGSHOT)) || 
                                                                                           (ctx->GetTrickOption(RT_BOULDER_COLLISION) && logic->CanKillEnemy(RE_GOLD_SKULLTULA, ED_LONGSHOT)))))),
-        LOCATION(RC_DMT_BRONZE_BOULDER_8,      logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_9,      logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_BRONZE_BOULDER_10,     logic->IsAdult && logic->CanUse(RG_MEGATON_HAMMER)),
-        LOCATION(RC_DMT_COW_BOULDER,           logic->BlastOrSmash()),
+        LOCATION(RC_DMT_BRONZE_BOULDER_8,      logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_9,      logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_BRONZE_BOULDER_10,     logic->IsAdult && LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL_REGION_0) && logic->CanUse(RG_MEGATON_HAMMER)),
+        LOCATION(RC_DMT_COW_BOULDER,           LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash()),
     }, {
         //Exits
         ENTRANCE(RR_DEATH_MOUNTAIN_TRAIL,  true),
         //bunny keeps you ahead of the aimed boulders, but random boulders ahead become unavoidable because the aimed boulders catch you if you change course
         ENTRANCE(RR_DEATH_MOUNTAIN_SUMMIT, logic->HasItem(RG_CLIMB) &&
                                            (logic->IsAdult || ctx->GetTrickOption(RT_DMT_SHIELDLESS_CLIMB) || logic->HasItem(RG_HYLIAN_SHIELD) || logic->CanUse(RG_NAYRUS_LOVE))),
-        ENTRANCE(RR_DMT_COW_GROTTO,        AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL));})),
+        ENTRANCE(RR_DMT_COW_GROTTO,        AnyAgeTime([]{return LogicHasBoulderSoul(RCAREA_DEATH_MOUNTAIN_TRAIL, RAND_INF_BOULDER_SOUL, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0) && logic->BlastOrSmash();})),
     });
 
     areaTable[RR_DEATH_MOUNTAIN_SUMMIT] = Region("Death Mountain Summit", SCENE_DEATH_MOUNTAIN_TRAIL, {
@@ -113,7 +115,7 @@ void RegionTable_Init_DeathMountainTrail() {
         ENTRANCE(RR_DEATH_MOUNTAIN_ROCKFALL,  true),
         ENTRANCE(RR_DMC_UPPER_ENTRY,          true),
         ENTRANCE(RR_DMT_OWL_FLIGHT,           logic->IsChild && (!ctx->GetOption(RSK_SHUFFLE_NPC_SOUL) || logic->HasItem(RG_NPC_SOUL)) && (!ctx->GetOption(RSK_SHUFFLE_SPEAK) || logic->HasItem(RG_SPEAK_HYLIAN))),
-        ENTRANCE(RR_DMT_GREAT_FAIRY_FOUNTAIN, AnyAgeTime([]{return (logic->CanBreakRocks() && LogicHasRockSoul(RCAREA_DEATH_MOUNTAIN_TRAIL));})),
+        ENTRANCE(RR_DMT_GREAT_FAIRY_FOUNTAIN, AnyAgeTime([]{return logic->BlastOrSmash();})),
     });
 
     areaTable[RR_DMT_OWL_FLIGHT] = Region("DMT Owl Flight", SCENE_DEATH_MOUNTAIN_TRAIL, {}, {}, {

@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_eiyer.h"
 #include "objects/object_ei/object_ei.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
@@ -624,6 +625,7 @@ void EnEiyer_UpdateDamage(EnEiyer* this, PlayState* play) {
             } else if (this->actor.colChkInfo.damageEffect == 1) {
                 if (this->actionFunc != EnEiyer_Stunned) {
                     EnEiyer_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else if (this->actor.colChkInfo.health != 0) {
                 Audio_PlayActorSound2(&this->actor, NA_SE_EN_EIER_DAMAGE);

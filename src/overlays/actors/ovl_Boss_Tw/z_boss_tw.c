@@ -1,4 +1,5 @@
 #include "z_boss_tw.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "textures/boss_title_cards/object_tw.h"
 #include "objects/object_tw/object_tw.h"
@@ -3409,8 +3410,9 @@ void func_80942C70(Actor* thisx, PlayState* play) {
         alpha = this->beamScale * 100.0f * 255.0f;
 
         if (this->actor.params == 1) {
-            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 60, alpha);
-            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 128);
+            const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 60, 255, 0, 0);
+            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, flame.core.r, flame.core.g, flame.core.b, alpha);
+            gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 128);
         } else {
             gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 255, alpha);
             gDPSetEnvColor(POLY_XLU_DISP++, 100, 100, 255, 128);

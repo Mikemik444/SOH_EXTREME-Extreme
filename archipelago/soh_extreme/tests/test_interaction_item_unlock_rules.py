@@ -48,7 +48,17 @@ class InteractionItemUnlockContracts(unittest.TestCase):
                     and getattr(n.targets[0], 'id', '') == 'BREAKABLE_SIGN_RCS')
         self.assertEqual(keys, cuttable)
         self.assertEqual(len(keys), 35)
-        actor = (ROOT / 'src/overlays/actors/ovl_En_Kanban/z_en_kanban.c').read_text()
+        # The actor can lose pieces only where normal attacks are available.
+        # The registry must retain even the retired IDs for old manifests.
+        params = (ROOT / 'src/code/z_parameter.c').read_text(encoding='utf-8')
+        restricted = {scene for scene, flags in re.findall(
+            r'\{\s*(SCENE_\w+),\s*(0x\w+),', params) if int(flags, 16) & 0x30 == 0x10}
+        scenes = dict(re.findall(r'locationTable\[(RC_\w+)\].*?Location::Sign\(.*?\b(SCENE_\w+),', signs))
+        retired = next(ast.literal_eval(n.value.args[0]) for n in assignments if isinstance(n, ast.Assign)
+                       and getattr(n.targets[0], 'id', '') == 'RESTRICTED_BREAK_SIGN_RCS')
+        self.assertEqual(retired, {rc for rc in keys if scenes[rc] in restricted})
+        self.assertEqual(len(keys - retired), 32)
+        actor = (ROOT / 'src/overlays/actors/ovl_En_Kanban/z_en_kanban.c').read_text(encoding='utf-8')
         self.assertEqual(actor.count("Archipelago_OnSignBroken("), 1)
         self.assertLess(actor.index("if (piece->partFlags == 0)"), actor.index("Archipelago_OnSignBroken("))
         self.assertLess(actor.index("this->partFlags &= ~sCutFlags"), actor.index("Archipelago_OnSignBroken("))
@@ -177,6 +187,17 @@ std::unordered_set<int> flags,events;
 std::unordered_set<int64_t> sent;
 int slot, options;
 bool LINK_IS_CHILD=true, splitFlags=false, splitChecks=false;
+constexpr int64_t kDarkSwitches=420000000, kMirrorFlags=400000000, kDarkKeys=410000000;
+constexpr int SCENE_INSIDE_GANONS_CASTLE=13;
+constexpr int64_t kDarkInventory=430000000;
+bool SeparateWorldInventory(){return false;}
+bool DarkInventoryItem(int64_t){return false;}
+void GrantWorldReceipt(int64_t,bool){assert(false);}
+bool IsDarkKey(int64_t){return false;}
+bool GiveWorldKey(bool,int,bool){return false;}
+bool mq=false, darkCastle=false, newCastle=false;
+bool Archipelago_DarkMQ(int){return mq;}
+bool Archipelago_InDarkWorld(){return mq || darkCastle;}
 struct ArchipelagoClient {
     static ArchipelagoClient& GetInstance(){static ArchipelagoClient ap; return ap;}
     bool IsGameplaySessionActive(){return true;}
@@ -192,6 +213,7 @@ void Flags_UnsetSwitch(Scene*,int f){flags.erase(f);}
 void Flags_SetEventChkInf(int e){events.insert(e);}
 #define CVAR_RANDOMIZER_SETTING(x) x
 int CVarGetInteger(std::string name,int){
+    if(name=="DarkCastleProgress")return newCastle;
     if(name=="AgeDependentSwitchFlags")return splitFlags;
     if(name=="AgeDependentSwitchChecks")return splitChecks;
     return options & (name=="SongCheckLocations"?1:name=="SwitchFlagItem"?2:4);
@@ -207,7 +229,9 @@ int main(){
     for (options=0; options<8; ++options) for (auto& r:kApInteractionCatalog) {
         gOwnedInteractionEffects.clear(); flags.clear(); events.clear(); sent.clear();
         scene.sceneNum=r.scene; slot=r.fountainSlot;
-        Actor a{r.actorId,r.params,r.room,{{float(r.x),float(r.y),float(r.z)}}};
+        mq = r.effectId>=kDarkSwitches;
+        Actor a{r.actorId,r.params | (mq?r.flag<<8:0),r.room,
+                {{float(r.x),r.checkId==330006009LL?483.f:float(r.y),float(r.z)}}};
         bool song=r.songType>=0, enabled=options & (song?1:2);
         auto interact=[&](){return song?Archipelago_OnSongInteraction(&a):Archipelago_OnSwitchInteraction(&a,true);};
         Archipelago_ApplySceneInteractionEffects();
@@ -223,12 +247,12 @@ int main(){
             gOwnedInteractionEffects.clear();
         }
         CommitApInteractionEffect(r.effectId);
-        assert(sent.empty() && flags.contains(r.flag)==(enabled && r.flag!=63));
+        assert(sent.empty() && flags.contains(r.flag)==(enabled && r.flag!=63 && r.checkId!=9760037));
         flags.clear(); events.clear();
         CommitApInteractionEffect(r.effectId);
         assert(flags.empty() && events.empty());
         Archipelago_ApplySceneInteractionEffects();
-        assert(sent.empty() && flags.contains(r.flag)==(enabled && r.flag!=63));
+        assert(sent.empty() && flags.contains(r.flag)==(enabled && r.flag!=63 && r.checkId!=9760037));
         if (song && r.songType!=7) assert(events.contains(r.songType)==enabled);
         assert(Archipelago_HasPendingSongCheck(&a)==(song && enabled));
         interact();
@@ -246,32 +270,73 @@ int main(){
             options=6; splitFlags=mode&1; splitChecks=mode&2;
             LINK_IS_CHILD=true; scene.sceneNum=r.scene;
             gOwnedInteractionEffects.clear(); flags.clear(); sent.clear();
-            Actor a{r.actorId,r.params,r.room,{{float(r.x),float(r.y),float(r.z)}}};
+            mq = r.effectId>=kDarkSwitches;
+        Actor a{r.actorId,r.params | (mq?r.flag<<8:0),r.room,
+                {{float(r.x),r.checkId==330006009LL?483.f:float(r.y),float(r.z)}}};
             const auto child=r.effectId+(splitFlags?10000:0);
             const auto adult=r.effectId+(splitFlags?20000:0);
             CommitApInteractionEffect(adult);
-            assert(sent.empty() && flags.contains(r.flag)==!splitFlags);
+            assert(sent.empty() && flags.contains(r.flag)==(!splitFlags && r.checkId!=9760037));
             assert(Archipelago_OnSwitchInteraction(&a,true)==!splitFlags);
             assert(sent.contains(r.checkId));
             if(r.flag<32) {
                 auto bit=uint32_t{1}<<r.flag;
-                assert(Archipelago_FilterSavedSwitches(r.scene,bit)==(splitFlags?0u:bit));
+                assert(Archipelago_FilterSavedSwitches(r.scene,bit)==((splitFlags || r.checkId==9760037)?0u:bit));
             }
             CommitApInteractionEffect(child);
-            assert(flags.contains(r.flag));
+            assert(flags.contains(r.flag)==(r.checkId!=9760037));
             flags.clear(); CommitApInteractionEffect(child); assert(flags.empty());
             LINK_IS_CHILD=false; Archipelago_ApplySceneInteractionEffects();
-            assert(flags.contains(r.flag) && sent.size()==1);
+            assert(flags.contains(r.flag)==(r.checkId!=9760037) && sent.size()==1);
             assert(Archipelago_OnSwitchInteraction(&a,true));
             assert(sent.size()==(splitChecks?2:1));
-            assert(sent.contains(r.checkId+(splitChecks?70000000:0)));
+            assert(sent.contains(r.checkId+(splitChecks?(mq?10000000:70000000):0)));
             if(r.offCheckId) {
                 Archipelago_OnSwitchInteraction(&a,false);
                 assert(sent.contains(r.offCheckId+(splitChecks?70000000:0)));
             }
         }
     }
-    splitFlags=splitChecks=false;
+    mq=splitFlags=splitChecks=false;
+    int tested=0;
+    for (const auto& r : kApInteractionCatalog) {
+        if (r.scene!=13 || !r.effectId || r.songType>=0) continue;
+        for(bool split : {false,true}) {
+            splitFlags=split;
+            newCastle=true; darkCastle=false;
+            const auto light=CurrentEffect(r);
+            darkCastle=true;
+            assert(CurrentEffect(r)==light+kMirrorFlags);
+            newCastle=false;
+            assert(CurrentEffect(r)==light);
+            ++tested;
+        }
+    }
+    assert(tested>0);
+    darkCastle=splitFlags=false;
+    // An old shared flag must not flood the B1 block room over intact walls.
+    constexpr uint32_t plate=1u<<24, left=1u<<17, right=1u<<18, level=1u<<29;
+    scene.sceneNum=5; options=6; LINK_IS_CHILD=true;
+    for (auto walls : {0u,left,right,left|right}) {
+        auto saved=level|walls|plate;
+        assert(Archipelago_FilterSavedSwitches(5,saved)==(walls==(left|right)?saved:(saved&~plate)));
+        assert(Archipelago_FilterSavedSwitches(4,saved)==saved);
+        mq=true; assert(Archipelago_FilterSavedSwitches(5,saved)==saved); mq=false;
+        options=4; assert(Archipelago_FilterSavedSwitches(5,saved)==saved); options=6;
+    }
+    scene.roomCtx.curRoom.num=14;
+    Actor blockPlate{298,0x1820,14,{{0,-320,-3670}}};
+    flags.clear(); sent.clear(); gOwnedInteractionEffects.clear();
+    assert(!Archipelago_ShouldAllowSwitchFlag(5,24));
+    assert(!Archipelago_OnSwitchInteraction(&blockPlate,true));
+    assert(sent.contains(9760037) && flags.empty());
+    sent.clear(); CommitApInteractionEffect(9505122);
+    Archipelago_ApplySceneInteractionEffects();
+    Archipelago_ApplyInteractionEffectForActor(&blockPlate);
+    assert(flags.empty() && sent.empty() && Archipelago_HasSwitchEffect(&blockPlate));
+    assert(Archipelago_OnSwitchInteraction(&blockPlate,true));
+    Flags_SetSwitch(&scene,24);
+    assert(flags.contains(24) && sent.contains(9760037));
     options=1; scene.sceneNum=5; flags.clear(); gOwnedInteractionEffects={9506002,9506003,9506004};
     Archipelago_ApplySceneInteractionEffects(); assert(flags.size()==1 && flags.contains(28));
     flags={29}; Archipelago_ApplySceneInteractionEffects(); assert(flags.size()==1 && flags.contains(29));

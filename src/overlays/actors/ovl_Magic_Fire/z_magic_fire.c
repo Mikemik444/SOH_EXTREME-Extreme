@@ -5,6 +5,7 @@
  */
 
 #include "z_magic_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "soh/ResourceManagerHelpers.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_UPDATE_DURING_OCARINA)
@@ -215,8 +216,9 @@ void MagicFire_Draw(Actor* thisx, PlayState* play) {
     s32 pad2;
     s32 i;
     u8 alpha;
-    Color_RGB8 Spell_env = { 255, 0, 0 };
-    Color_RGB8 Spell_col = { 255, 200, 0 };
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 200, 0, 255, 0, 0);
+    Color_RGB8 Spell_env = flame.edge;
+    Color_RGB8 Spell_col = flame.core;
     if (CVarGetInteger(CVAR_COSMETIC("Magic.DinsSecondary.Changed"), 0)) {
         Spell_env = CVarGetColor24(CVAR_COSMETIC("Magic.DinsSecondary.Value"), Spell_env);
     }
@@ -227,8 +229,10 @@ void MagicFire_Draw(Actor* thisx, PlayState* play) {
     if (this->action > 0) {
         OPEN_DISPS(play->state.gfxCtx);
         POLY_XLU_DISP = Gfx_SetupDL_57(POLY_XLU_DISP);
-        gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, (u8)(s32)(60 * this->screenTintIntensity),
-                        (u8)(s32)(20 * this->screenTintIntensity), (u8)(s32)(0 * this->screenTintIntensity),
+        const bool darkFire = Archipelago_InDarkWorld();
+        gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, (u8)(s32)((darkFire ? 36 : 60) * this->screenTintIntensity),
+                        (u8)(s32)((darkFire ? 8 : 20) * this->screenTintIntensity),
+                        (u8)(s32)((darkFire ? 60 : 0) * this->screenTintIntensity),
                         (u8)(s32)(120 * this->screenTintIntensity));
         gDPSetAlphaDither(POLY_XLU_DISP++, G_AD_DISABLE);
         gDPSetColorDither(POLY_XLU_DISP++, G_CD_DISABLE);

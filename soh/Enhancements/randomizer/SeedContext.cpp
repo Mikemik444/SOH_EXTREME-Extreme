@@ -1,3 +1,4 @@
+extern "C" bool Archipelago_DarkMQ(int scene);
 #include "SeedContext.h"
 #include "static_data.h"
 #include "RegionalSanity.h"
@@ -148,6 +149,7 @@ void Context::AddLocations(const Container& locations, std::vector<RandomizerChe
 
 bool Context::IsQuestOfLocationActive(RandomizerCheck rc) {
     const auto loc = Rando::StaticData::GetLocation(rc);
+    if (Archipelago_DarkMQ(loc->GetScene())) return loc->GetQuest() != RCQUEST_VANILLA;
     return loc->GetQuest() == RCQUEST_BOTH ||
            loc->GetQuest() == RCQUEST_MQ && mDungeons->GetDungeonFromScene(loc->GetScene())->IsMQ() ||
            loc->GetQuest() == RCQUEST_VANILLA && mDungeons->GetDungeonFromScene(loc->GetScene())->IsVanilla();

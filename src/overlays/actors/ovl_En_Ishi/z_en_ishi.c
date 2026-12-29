@@ -8,6 +8,7 @@
 #include "overlays/effects/ovl_Effect_Ss_Kakera/z_eff_ss_kakera.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
 #include "soh/OTRGlobals.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/savestate_serialize.h"
 
@@ -365,31 +366,15 @@ void EnIshi_SetupWait(EnIshi* this) {
     this->actionFunc = EnIshi_Wait;
 }
 
-static s32 EnIshi_HasRequiredSoul(s16 type) {
-    // Only the small, carryable rocks use Rock Soul. The large silver variant
-    // is a boulder and must unlock when Boulder Soul arrives, even mid-scene.
-    if (!IS_RANDO) return true;
-    if (type == ROCK_LARGE) {
-        return !Randomizer_GetSettingValue(RSK_SHUFFLE_BOULDER_SOUL) ||
-               Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL);
-    }
-    return !Randomizer_GetSettingValue(RSK_SHUFFLE_ROCK_SOUL) ||
-           Flags_GetRandomizerInf(RAND_INF_ROCK_SOUL);
-}
-
 void EnIshi_Wait(EnIshi* this, PlayState* play) {
     static u16 liftSounds[] = { NA_SE_PL_PULL_UP_ROCK, NA_SE_PL_PULL_UP_BIGROCK };
     s32 pad;
     s16 type = this->actor.params & 1;
 
-    // Hidden regular rocks are non-solid. Large silver boulders retain their
-    // object collision; neither form accepts hits or lifting before its Soul.
-    if (!EnIshi_HasRequiredSoul(type)) {
+    // Use the same actor and area as rendering and collision. Recheck each
+    // frame so a soul received in this room immediately enables interaction.
+    if (!MegaSoul_CanInteractWithActor(&this->actor)) {
         this->collider.base.acFlags &= ~AC_HIT;
-        if (type == ROCK_LARGE && this->actor.xzDistToPlayer < 400.0f) {
-            Collider_UpdateCylinder(&this->actor, &this->collider);
-            CollisionCheck_SetOC(play, &play->colChkCtx, &this->collider.base);
-        }
         return;
     }
 

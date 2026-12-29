@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_dekubaba.h"
 #include "objects/object_dekubaba/object_dekubaba.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -888,6 +889,7 @@ void EnDekubaba_Hit(EnDekubaba* this, PlayState* play) {
                 }
             } else {
                 EnDekubaba_SetupStunnedVertical(this);
+                MegaSoul_ReportStun((Actor*)this);
             }
         }
     }

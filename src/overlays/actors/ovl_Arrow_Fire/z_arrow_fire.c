@@ -5,6 +5,7 @@
  */
 
 #include "z_arrow_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "overlays/actors/ovl_En_Arrow/z_en_arrow.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_UPDATE_DURING_OCARINA)
@@ -194,11 +195,12 @@ void ArrowFire_Draw(Actor* thisx, PlayState* play2) {
     EnArrow* arrow;
     Actor* tranform;
 
-    Color_RGB8 primaryColor = { 255, 200, 0 };
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 200, 0, 255, 0, 0);
+    Color_RGB8 primaryColor = flame.core;
     if (CVarGetInteger(CVAR_COSMETIC("Arrows.FirePrimary.Changed"), 0)) {
         primaryColor = CVarGetColor24(CVAR_COSMETIC("Arrows.FirePrimary.Value"), primaryColor);
     }
-    Color_RGB8 secondaryColor = { 255, 0, 0 };
+    Color_RGB8 secondaryColor = flame.edge;
     if (CVarGetInteger(CVAR_COSMETIC("Arrows.FireSecondary.Changed"), 0)) {
         secondaryColor = CVarGetColor24(CVAR_COSMETIC("Arrows.FireSecondary.Value"), secondaryColor);
     }

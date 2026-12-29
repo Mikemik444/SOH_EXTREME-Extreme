@@ -1,4 +1,5 @@
 #include "soh/Enhancements/randomizer/EnemyDropBridge.h"
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_floormas
  * Overlay: En_Floormas
@@ -1019,6 +1020,7 @@ void EnFloormas_ColliderCheck(EnFloormas* this, PlayState* play) {
                 if ((this->actor.colChkInfo.damageEffect == 4) || (this->actor.colChkInfo.damageEffect == 1)) {
                     if (this->actionFunc != EnFloormas_Freeze) {
                         EnFloormas_SetupFreeze(this);
+                        MegaSoul_ReportStun((Actor*)this);
                     }
                 } else {
                     if (this->actor.colChkInfo.damageEffect == 2) {

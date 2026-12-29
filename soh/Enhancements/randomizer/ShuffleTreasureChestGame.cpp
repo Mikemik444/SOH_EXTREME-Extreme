@@ -26,6 +26,7 @@ static bool IsSfmWolfosChest(Actor* chest) {
            Archipelago_IsCurrentSaveActive();
 }
 
+extern "C" int64_t Archipelago_DarkAgeChest(int rc);
 static bool GetActiveAgeChest(Actor* actor, int64_t* id) {
     if (!actor || actor->id != ACTOR_EN_BOX || !gPlayState || !Archipelago_IsCurrentSaveActive()) return false;
     const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
@@ -38,6 +39,7 @@ static bool GetActiveAgeChest(Actor* actor, int64_t* id) {
         ? RC_SFM_WOLFOS_GROTTO_CHEST
         : OTRGlobals::Instance->gRandomizer->GetCheckFromActor(
               actor->id, gPlayState->sceneNum, actor->params);
+    if ((mode == 2 || mode == 3) && (*id = Archipelago_DarkAgeChest(rc)) != 0) return true;
     *id = SohExtreme::AgeChestLocation(rc, mode, LINK_IS_CHILD);
     return *id != 0;
 }

@@ -91,7 +91,7 @@ void EnHintnuts_Init(Actor* thisx, PlayState* play) {
         this->actor.params &= 0xFF;
         sPuzzleCounter = 0;
         if (this->actor.textId == 0x109B) {
-            if (Flags_GetClear(play, 0x9) != 0 && !MegaSoul_IsEnemyDefeatLocationPending(thisx)) {
+            if (Flags_GetClear(play, 0x9) != 0 && !MegaSoul_IsEnemyDefeatPlacementPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
                 Actor_Kill(&this->actor);
                 return;
             }

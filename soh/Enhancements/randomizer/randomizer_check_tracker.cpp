@@ -1,3 +1,7 @@
+#include "soh/Network/Archipelago/MedallionRules.h"
+#include "soh/Network/Archipelago/MedallionPowers.h"
+extern "C" bool Archipelago_DarkDataMissing();
+#include "EnemyDropSlots.h"
 #include <array>
 #include <cstdio>
 #include <map>
@@ -280,7 +284,6 @@ static bool IsEnemyDefeatReachable(const EnemyDefeatFinderEntry& entry) {
     auto enemyLogic = Rando::Context::GetInstance()->GetLogic();
     if (region == nullptr || enemyLogic == nullptr || !region->HasAccess()) return false;
     if (!MegaSoul_HasEnemyDefeatSoul(entry.actorId)) return false;
-    if (entry.actorId == ACTOR_EN_TUBO_TRAP && !enemyLogic->HasItem(RG_POT_SOUL)) return false;
     if (entry.grottoId >= 0 && Rando::Context::GetInstance()->GetOption(RSK_SHUFFLE_SHOVEL) &&
         !enemyLogic->HasItem(RG_SHOVEL)) return false;
     SohExtreme::ScopedCheckFinderLogic<Rando::Logic, SaveContext> liveEnemyLogic(*enemyLogic, gSaveContext);
@@ -1919,6 +1922,37 @@ static bool FinderNpcSpeechScenePresent(int64_t id, int scene, int age) {
 
 static SohExtreme::TrackerScene FinderRowScene(int64_t id, const ArchipelagoClient& client,
                                                const SohExtreme::TrackerScene& current, int age, int time) {
+    if ((id >= 350'000'000LL && id < 356'000'000LL) || (id >= 360'000'000LL && id < 366'000'000LL)) {
+        const int scene = static_cast<int>((id % 1000000LL) / 10000LL);
+        return FinderScene(scene, Rando::TryGetAreaFromScene(static_cast<uint8_t>(scene)));
+    }
+    if ((id >= 330'000'000LL && id < 330'012'000LL) || (id >= 340'000'000LL && id < 340'012'000LL)) {
+        const int scene = static_cast<int>((id % 1000000LL) / 1000LL);
+        return FinderScene(scene, Rando::TryGetAreaFromScene(static_cast<uint8_t>(scene)));
+    }
+    id = Medal::Source(id);
+    if (id >= 200'000'000LL && id < 310'000'000LL) id -= 200'000'000LL;
+    // Expedition IDs encode the physical scene (or a reusable grotto's
+    // entrance index), independent of the selected world and age.
+    if (id >= 13000000 && id < 16000000) {
+        const int action = static_cast<int>(id % 1000000);
+        int scene = -1;
+        if (action < 12288) scene = action / 1024;
+        else if (action >= 20000 && action < 22000) scene = (action - 20000) / 16;
+        else if (action >= 30000 && action < 30528)
+            return FinderScene(SCENE_GROTTOS, RCAREA_INVALID, (action - 30000) / 16);
+        else if (action >= 50000 && action < 51200) scene = action % 1000;
+        if (scene >= 0 && scene < SCENE_ID_MAX)
+            return FinderScene(scene, Rando::TryGetAreaFromScene(static_cast<uint8_t>(scene)));
+    }
+    if (id >= 12'100'000 && id < 12'101'000) {
+        static constexpr struct { int64_t id; int scene, x, y, z; } torches[] = {
+#include "soh/Network/Archipelago/TorchChecks.inc"
+        };
+        for (const auto& t : torches)
+            if (id == t.id) return FinderScene(t.scene, Rando::TryGetAreaFromScene(static_cast<uint8_t>(t.scene)));
+    }
+
     struct CrossingScene { int64_t location; int scene; RandomizerCheckArea area; int grotto; };
     static const std::map<int64_t, CrossingScene> crossings=[] {
         const CrossingScene entries[] = {
@@ -1961,6 +1995,15 @@ static SohExtreme::TrackerScene FinderRowScene(int64_t id, const ArchipelagoClie
         }
         return FinderScene(scene, area, route.grotto);
     }
+
+    // Resolve visual grouping through the actual source. Never rewrite the
+    // network ID used for submission, checked state or item previews.
+    id = SohExtreme::DropSource(id);
+    if (id > 70'000'000 && id < 84'000'000) id -= 70'000'000;
+    if (id >= 9'900'000 && id < 9'901'000) id -= 100'000; // stun -> encounter
+    if (id >= 9'701'000 && id < 9'705'000) id = 9'700'000 + id % 1000; // butterfly
+    if (id >= 12'700'000 && id < 12'701'000) id -= 3'000'000; // sign
+    if (id >= 12'000'624 && id <= 12'000'687) id -= 12'000'000; // night shelf
     // The AP interaction catalogue is keyed by actor placement. Both
     // directions of a toggle belong to the same physical switch.
     struct FinderInteraction {
@@ -2009,7 +2052,8 @@ static SohExtreme::TrackerScene FinderRowScene(int64_t id, const ArchipelagoClie
         for (const auto& check : SohExtreme::kDestructibleChecks)
             if (check.check == id)
                 return FinderScene(check.scene,
-                    Rando::TryGetAreaFromScene(static_cast<uint8_t>(check.scene)), -1);
+                    Rando::TryGetAreaFromScene(static_cast<uint8_t>(check.scene)),
+                    check.scene == SCENE_GROTTOS ? GROTTO_HC_STORMS_OFFSET : -1);
     }
     // New first-talk Gossip Stone checks use stable RC hint-stone identities.
     // The same native scene/grotto overrides as the existing hint catalogue
@@ -2109,6 +2153,28 @@ static const SohExtreme::EntranceEndpoint* FinderCheckArrival(int64_t location) 
     const auto* source = SohExtreme::EntranceEndpointByCheck(location);
     if (!source || !Archipelago_EntranceDestinationName(source->id)) return nullptr;
     return SohExtreme::EntranceEndpointById(Archipelago_EntranceDestination(source->id));
+}
+
+// Describe physical approaches only. Reachability comes from the APWorld.
+static const char* WaterTempleApproachHint(int64_t location) {
+    int64_t id = Medal::Source(location);
+    if (id >= 200'000'000LL && id < 310'000'000LL) id -= 200'000'000LL;
+    const auto door = SohExtreme::SharedSceneTransitionLocationId(id);
+    if (id >= 70'000'000LL && id < 100'000'000LL) id -= 70'000'000LL;
+    if (id >= 29'800'000LL && id < 29'900'000LL) id -= 20'000'000LL;
+    if (door == 11205160 || door == 11205161 || id == 9800256 || id == 9760034) {
+        return "Dragon Room approach: hit the Room 9 crystal for the jet (flag 61), or equip Hover Boots. "
+               "For the hover route, back up against the left wall facing the door and hold A to sprint "
+               "straight over the narrow side lip. The center gap is wider.";
+    }
+    if (id == 9760035) {
+        return "The crystal is on the approach side of the gap, before the jet.";
+    }
+    if (id == 9800270 || id == 9800271) {
+        return "These Tektites are on the far bank. From the block puzzle side, use the floor plate "
+               "to raise the three jets (flag 62).";
+    }
+    return nullptr;
 }
 
 // Debug visibility never evaluates or submits checks. Room numbers are engine
@@ -2380,14 +2446,14 @@ static const char* TrackerCheckAction(int64_t id) {
         return nullptr;
     }
     if (client.IsLocationReported(id)) return "Already collected";
-    if (client.IsLocationSubmitted(id)) return "Waiting for Archipelago confirmation";
+    if (client.IsExactLocationSubmitted(id)) return "Waiting for Archipelago confirmation";
 
     if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyDown(ImGuiKey_LeftShift)) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
             // Same pending/report/retry and remote-item feedback as a physical check.
-            client.SendLocation(id, true);
-            if (client.IsLocationSubmitted(id)) return "Sent to Archipelago";
+            client.SendExactLocation(id, true);
+            if (client.IsExactLocationSubmitted(id)) return "Sent to Archipelago";
         }
     }
     return "Left Ctrl + Left Shift + left-click to collect this check on the server";
@@ -2620,12 +2686,14 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
     static std::string cachedNonce;
     static size_t cachedChecked = static_cast<size_t>(-1);
     static size_t cachedRows = static_cast<size_t>(-1);
+    bool changedRows = false;
     if (snapshot != nullptr) {
         const auto viewRevision = snapshot->viewRevision ? snapshot->viewRevision : snapshot->revision;
         if (cachedSource != snapshot || cachedRevision != viewRevision ||
             cachedNonce != snapshot->nonce ||
             cachedChecked != snapshot->checked.size() ||
             cachedRows != snapshot->rows.size()) {
+            changedRows = true;
             localDisplay = *snapshot;
             if (localDisplay.rows.size() + localDisplay.checked.size() < localDisplay.active.size()) {
                 std::set<int64_t> present;
@@ -2733,20 +2801,41 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
     const char* ageKey = builtIn ? CVAR_TRACKER_CHECK("BuiltInAgeOnly") :
                                    CVAR_TRACKER_CHECK("CurrentAgeOnlyV2");
     bool currentAgeOnly = CVarGetInteger(ageKey, builtIn ? 0 : 1) != 0;
+    static bool currentWorldOnly = true;
+    const bool dual = Archipelago_HasDarkWorld() || Medallion_PowersEnabled();
+    if (dual) {
+        ImGui::Checkbox("Current world only", &currentWorldOnly);
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", Medallion_Run() == Medal::Spirit ? "Spirit Run" : Medallion_Run() == Medal::Rush ? "Boss Rush" : Archipelago_InDarkWorld() ? "Dark World" : "Normal World");
+        if (Archipelago_DarkDataMissing())
+            ImGui::TextWrapped("Missing MQ layout data. Place Archipelago worlds/oot/data/mqu.json beside SoH.");
+    }
+    const int worldFilter = dual && currentWorldOnly ? (Medallion_Run() ? Medallion_Run() + 2 : Archipelago_InDarkWorld() ? 2 : 1) : 0;
     if (ImGui::Checkbox("Current age only", &currentAgeOnly)) {
         CVarSetInteger(ageKey, currentAgeOnly);
         Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
     }
     const bool filterAge = currentAgeOnly && gPlayState != nullptr;
     const bool adult = LINK_IS_ADULT;
-    size_t normal = 0, glitched = 0, unknown = 0, inaccessible = 0, unknownAge = 0;
-    for (const auto& row : snapshot->rows) {
-        if (filterAge && !SohExtreme::TrackerRowMatchesAge(row, adult)) continue;
-        if (filterAge && SohExtreme::TrackerRowAgeMask(row) == 0) ++unknownAge;
-        if (row.state == 1) ++normal;
-        else if (row.state == 2) ++glitched;
-        else if (row.state == 4) ++inaccessible;
-        else ++unknown;
+    // Counts and the view fingerprint depend on the normalized view, not the
+    // render frame. Maintain one cache for both embedded and standalone draws.
+    static size_t normal = 0, glitched = 0, unknown = 0, inaccessible = 0, unknownAge = 0;
+    static int countAge = -1;
+    const int selectedAge = filterAge ? (adult ? 2 : 1) : 0;
+    if (changedRows || selectedAge != countAge) {
+        countAge = selectedAge;
+        normal = glitched = unknown = inaccessible = unknownAge = 0;
+        for (const auto& row : snapshot->rows) {
+            if (filterAge) {
+                const auto ages = SohExtreme::TrackerRowAgeMask(row);
+                if (ages && !(ages & selectedAge)) continue;
+                if (!ages) ++unknownAge;
+            }
+            if (row.state == 1) ++normal;
+            else if (row.state == 2) ++glitched;
+            else if (row.state == 4) ++inaccessible;
+            else ++unknown;
+        }
     }
     const auto checkedCount = snapshot->checked.size();
     const auto activeCount = snapshot->active.size();
@@ -2835,23 +2924,16 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
         bool ageOnly = false;
         bool showInaccessible = true;
         bool normalOnlyReachable = false;
+        int worldFilter = 0;
         bool details = false;
         bool mappings = false;
         std::vector<SohExtreme::TrackerSceneGroup> groups;
         std::vector<SohExtreme::TrackerMapRegionGroup> regions;
     };
     static FinderRenderCache cache;
-    uint64_t fingerprint = 14695981039346656037ULL;
-    for (const auto& row : snapshot->rows) {
-        fingerprint ^= static_cast<uint64_t>(row.id);
-        fingerprint *= 1099511628211ULL;
-        fingerprint ^= static_cast<uint64_t>(row.state);
-        fingerprint *= 1099511628211ULL;
-        fingerprint ^= static_cast<uint64_t>(row.name.size()) << 32 | row.region.size();
-        fingerprint *= 1099511628211ULL;
-    }
-    fingerprint ^= static_cast<uint64_t>(snapshot->checked.size());
-    fingerprint *= 1099511628211ULL;
+    // Every replacement invalidates group pointers, even with identical sizes.
+    static uint64_t fingerprint = 0;
+    if (changedRows) ++fingerprint;
     const std::string query = filter.InputBuf;
     const int night = IS_NIGHT ? 1 : 0;
     const bool normalOnlyReachable = onlyReachable && !nativeFallback;
@@ -2868,6 +2950,7 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
         cache.first != currentFirst || cache.only != onlyCurrent ||
         cache.ageOnly != filterAge || cache.showInaccessible != showInaccessible ||
         cache.normalOnlyReachable != normalOnlyReachable ||
+        cache.worldFilter != worldFilter ||
         cache.details != showRoomDoorNumbers ||
         cache.mappings != sceneMappingsReady;
     if (refreshCache) {
@@ -2880,6 +2963,8 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
                 // offers a compact reachability-only filter independent of
                 // Universal Tracker's presentation preferences.
                 if (normalOnlyReachable && row.state != 1) return false;
+                if (worldFilter && !(row.id >= 13100001 && row.id <= 13100005) &&
+                    (Medal::World(row.id) ? Medal::World(row.id) + 2 : row.id >= 200'000'000LL ? 2 : 1) != worldFilter) return false;
                 if (row.state == 4 && !showInaccessible) return false;
                 if (filterAge && !SohExtreme::TrackerRowMatchesAge(row, adult)) return false;
                 // No text search: skip all expensive destination/detail strings.
@@ -2914,6 +2999,7 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
         cache.ageOnly = filterAge;
         cache.showInaccessible = showInaccessible;
         cache.normalOnlyReachable = normalOnlyReachable;
+        cache.worldFilter = worldFilter;
         cache.details = showRoomDoorNumbers;
         cache.mappings = sceneMappingsReady;
     }
@@ -3076,6 +3162,11 @@ static void DrawAPCheckBrowser(bool embeddedClassic = false) {
                                 if (prompt) ImGui::TextUnformatted(prompt);
                                 ImGui::Text("Map region: %s", region.name.c_str());
                                 ImGui::TextUnformatted(SohExtreme::CleanTrackerLabel(row->region).c_str());
+                                if (const char* hint = WaterTempleApproachHint(row->id)) {
+                                    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+                                    ImGui::TextUnformatted(hint);
+                                    ImGui::PopTextWrapPos();
+                                }
                                 if (row->id >= 11211290 && row->id <= 11211307) {
                                     ImGui::TextWrapped("Maze directions are relative to looking into the maze "
                                                        "from its lobby entrance.");

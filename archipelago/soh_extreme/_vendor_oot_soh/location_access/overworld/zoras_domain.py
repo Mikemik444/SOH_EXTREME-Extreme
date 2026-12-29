@@ -74,7 +74,8 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.ZORAS_DOMAIN, world, [
         (Regions.ZR_BEHIND_WATERFALL, lambda bundle: True_()),
-        (Regions.LH_FROM_SHORTCUT, lambda bundle: is_child(bundle) & (
+        (Regions.LH_FROM_SHORTCUT, lambda bundle: (is_child(bundle) | (has_item(Items.WATER_MEDALLION, bundle)
+             if world.options.enable_medallion_except_light_has_effects.value else False_())) & (
             has_item(Items.SILVER_SCALE, bundle) | can_use(Items.IRON_BOOTS, bundle))),
         (Regions.ZD_BEHIND_KING_ZORA,
          lambda bundle: has_item(Events.DELIVER_LETTER, bundle) | OptionFilter(ZorasFountain, ZorasFountain.option_open) | (

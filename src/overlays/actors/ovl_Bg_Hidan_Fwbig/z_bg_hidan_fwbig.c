@@ -6,6 +6,7 @@
  */
 
 #include "z_bg_hidan_fwbig.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
@@ -262,10 +263,11 @@ void BgHidanFwbig_Draw(Actor* thisx, PlayState* play) {
     gSPSegment(POLY_XLU_DISP++, 0x0A, SEGMENTED_TO_VIRTUAL(gEffUnknown5Tex));
 
     height = thisx->scale.y * 2400.0f;
-    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 220, 0,
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 220, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b,
                     ((height - (thisx->home.pos.y - thisx->world.pos.y)) * 255.0f) / height);
 
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
 
     gSPSegment(POLY_XLU_DISP++, 0x08,
                Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, play->gameplayFrames % 0x80, 0, 0x20, 0x40, 1, 0,

@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/MedallionPowers.h"
 /*
  * File: z_bg_spot06_objects.c
  * Overlay: ovl_Bg_Spot06_Objects
@@ -154,7 +155,7 @@ void BgSpot06Objects_Init(Actor* thisx, PlayState* play) {
             Actor_ProcessInitChain(thisx, sInitChainWaterPlane);
             thisx->flags = ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED;
 
-            if (LINK_IS_ADULT && !Flags_GetEventChkInf(EVENTCHKINF_RAISED_LAKE_HYLIA_WATER)) {
+            if (LINK_IS_ADULT && !Medallion_Thawed() && !Flags_GetEventChkInf(EVENTCHKINF_RAISED_LAKE_HYLIA_WATER)) {
                 if (gSaveContext.sceneLayer < 4) {
                     this->lakeHyliaWaterLevel = -681.0f;
                     play->colCtx.colHeader->waterBoxes[LHWB_GERUDO_VALLEY_RIVER_LOWER].ySurface =
@@ -184,7 +185,7 @@ void BgSpot06Objects_Init(Actor* thisx, PlayState* play) {
             this->dyna.bgId = DynaPoly_SetBgActor(play, &play->colCtx.dyna, thisx, colHeader);
             this->actionFunc = BgSpot06Objects_DoNothing;
 
-            if (!LINK_IS_ADULT) {
+            if (!LINK_IS_ADULT || Medallion_Thawed()) {
                 Actor_Kill(thisx);
             }
             break;

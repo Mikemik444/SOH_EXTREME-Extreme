@@ -63,7 +63,8 @@ void EnBlkobj_Init(Actor* thisx, PlayState* play) {
 
     Actor_ProcessInitChain(&this->dyna.actor, sInitChain);
     DynaPolyActor_Init(&this->dyna, DPM_UNK);
-    if (Flags_GetClear(play, this->dyna.actor.room)) {
+    if (Flags_GetClear(play, this->dyna.actor.room) &&
+        !MegaSoul_RepeatChildPending(thisx, ACTOR_EN_TORCH2, 0)) {
         this->alpha = 255;
         EnBlkobj_SetupAction(this, EnBlkobj_DoNothing);
     } else {

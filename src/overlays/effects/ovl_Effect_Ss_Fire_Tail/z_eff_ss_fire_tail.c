@@ -5,6 +5,7 @@
  */
 
 #include "z_eff_ss_fire_tail.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 #define rScale regs[0]
@@ -121,8 +122,9 @@ void EffectSsFireTail_Draw(PlayState* play, u32 index, EffectSs* this) {
 
     gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
-    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x80, this->rPrimColorR, this->rPrimColorG, this->rPrimColorB, 255);
-    gDPSetEnvColor(POLY_XLU_DISP++, this->rEnvColorR, this->rEnvColorG, this->rEnvColorB, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(this->rPrimColorR, this->rPrimColorG, this->rPrimColorB, this->rEnvColorR, this->rEnvColorG, this->rEnvColorB);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x80, flame.core.r, flame.core.g, flame.core.b, 255);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     gSPSegment(POLY_XLU_DISP++, 0x08,
                Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 32, 64, 1, 0, (play->state.frames * -0x14) & 0x1FF, 32,
                                   128, 0, 0, 0, -0x14));

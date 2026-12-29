@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_dodojr.c
  * Overlay: ovl_En_Dodojr
@@ -365,6 +366,7 @@ s32 EnDodojr_CheckDamaged(EnDodojr* this, PlayState* play) {
             Actor_SetColorFilter(&this->actor, 0, 200, 0, 120);
             EnDodojr_SetupFlipBounce(this);
             this->actionFunc = EnDodojr_StunnedBounce;
+            MegaSoul_ReportStun((Actor*)this);
         }
 
         return 0;

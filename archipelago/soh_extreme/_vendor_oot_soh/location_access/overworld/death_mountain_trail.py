@@ -21,6 +21,12 @@ class LocalEvents(StrEnum):
     DMT_BEAN_PLANTED = "DMT Bean Planted"
 
 
+def _can_break_trail_boulder(bundle) -> Rule:
+    # Obj_Bombiwa blocks the ascent and covers the cow grotto. The small
+    # rocks on the summit use an independent Rock Soul and allow Grab.
+    return extreme_requirement(bundle, "shuffle_boulder_soul", "Normal Boulder Soul") & blast_or_smash(bundle)
+
+
 def set_region_rules(world: "SohWorld") -> None:
     player = world.player
 
@@ -69,7 +75,7 @@ def set_region_rules(world: "SohWorld") -> None:
         # Bombchus are a method, never a substitute for Boulder Soul.
         (Regions.DEATH_MOUNTAIN_SUMMIT, lambda bundle:
             can_climb(bundle)
-            & (can_break_rocks(bundle) | (is_adult(bundle) & (
+            & (_can_break_trail_boulder(bundle) | (is_adult(bundle) & (
                 (has_item(LocalEvents.DMT_BEAN_PLANTED, bundle) & has_item(Items.GORONS_BRACELET, bundle))
                 | (can_use(Items.HOVER_BOOTS, bundle) & can_do_trick(Tricks.DMT_CLIMB_HOVERS, bundle)))))
             & (is_adult(bundle) | has_item(Items.HYLIAN_SHIELD, bundle) | can_use(Items.NAYRUS_LOVE, bundle))),
@@ -77,9 +83,8 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DODONGOS_CAVERN_ENTRYWAY, lambda bundle:
          is_adult(bundle) | can_break_dc_entrance_boulder(bundle)),
         # The cow grotto is on the rockfall approach, BELOW the summit climb.
-        # Preserve the explosives and rock soul needed to clear that approach
-        # and the covering boulder. The shared grotto rule also requires Shovel.
-        (Regions.DMT_COW_GROTTO, lambda bundle: can_break_rocks(bundle) & has_explosives(bundle)),
+        # The separate grotto rule also requires Shovel.
+        (Regions.DMT_COW_GROTTO, _can_break_trail_boulder),
         (Regions.DMT_STORMS_GROTTO, lambda bundle: can_open_storms_grotto(bundle))
     ])
 
@@ -110,7 +115,7 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.DEATH_MOUNTAIN_TRAIL, lambda bundle: True_()),
         (Regions.DMC_UPPER_LOCAL, lambda bundle: True_()),
         (Regions.DMT_OWL_FLIGHT, lambda bundle: is_child(bundle) & can_interact_npc(bundle, "Hylian")),
-        (Regions.DMT_COW_GROTTO, lambda bundle: blast_or_smash(bundle)),
+        (Regions.DMT_COW_GROTTO, _can_break_trail_boulder),
         (Regions.DMT_GREAT_FAIRY_FOUNTAIN, lambda bundle: blast_or_smash(bundle))
     ])
 

@@ -39,7 +39,19 @@ class RockSoulTests(unittest.TestCase):
         self.assertIn('MegaSoul_CanUseRockAtActor(const Actor* actor)',native)
         self.assertIn('RAND_INF_ROCK_SOUL_REGION_0',native)
         self.assertIn('Get() == 1 && !HasItem(RG_ROCK_SOUL)',logic)
-        self.assertIn('RockSoulMissing((thisx->params & 1) != 0, (thisx->params & 1) != 0, thisx)',rock_actor)
+        self.assertEqual(rock_actor.count('if (MegaSoul_ShouldHideActor(thisx)) return;'), 3)
+        self.assertIn('if (MegaSoul_CanInteractWithActor(rockActor))', rock_actor)
+        for actor in ('En_Ishi', 'Obj_Bombiwa', 'Obj_Hamishi'):
+            path = ROOT / 'src/overlays/actors' / f'ovl_{actor}' / f'z_{actor.lower()}.c'
+            source = path.read_text('utf8')
+            self.assertNotRegex(source, r'Flags_GetRandomizerInf\(RAND_INF_\w*?(?:ROCK|BOULDER)_SOUL\)')
+            gate = source.split('if (!MegaSoul_CanInteractWithActor(&this->actor)) {', 1)[1]
+            locked, unlocked = gate.split('    }', 1)
+            self.assertIn('return;', locked)
+            self.assertNotIn('CollisionCheck_SetOC', locked)
+            self.assertIn('CollisionCheck_SetOC', unlocked)
+            if actor == 'En_Ishi':
+                self.assertIn('Actor_OfferGetItem', unlocked)
         self.assertIn('LogicHasRockSoul(RandomizerCheckArea area)',(NATIVE/'location_access.h').read_text('utf8'))
         for source in (NATIVE / 'location_access/overworld').glob('*.cpp'):
             txt = source.read_text('utf8')
@@ -130,6 +142,7 @@ class ChestTests(unittest.TestCase):
         catalog = [
             stub(name='Rock', address=9700011, family='rock', rc='RC_TEST_ROCK'),
             stub(name='Read', address=9700250, family='sign', rc='RC_TEST_SIGN'),
+            stub(name='Wonder', address=9700029, family='wonder', rc='RC_WONDER'),
             stub(name='Royal', address=9700254, family='sign', rc='RC_GY_ROYAL_TOMB_GRAVE'),
             stub(name='Boulder', address=9700100, family='boulder', rc='RC_TEST_BOULDER'),
         ]
@@ -137,7 +150,14 @@ class ChestTests(unittest.TestCase):
         modules[package + '.ForkLocations'] = stub(FORK_LOCATIONS=catalog, BREAKABLE_SIGNS=[stub(name="Cut", address=12700001, family="break_sign")], RETIRED_FORK_LOCATION_IDS=set())
         modules[package + '.GrassSoulCatalog'] = stub(GRASS_BY_AP_ID={2036: (0, 12)})
         modules[package + '._vendor_oot_soh.Locations'] = stub(location_data_table={'Patch': stub(loc_id=2036)},
+                                                   freestanding_overworld_location_table={'Green Rupee': stub(loc_id=1588)},
+                                                   freestanding_dungeon_location_table={'Heart': stub(loc_id=1690)},
+                                                   pots_overworld_location_table={'Pot': stub(loc_id=794)},
+                                                   pots_dungeon_location_table={},
+                                                   crates_overworld_location_table={'Crate': stub(loc_id=1411)},
+                                                   crates_dungeon_location_table={}, no_logic_crates_location_table={},
                                                    fairies_fountain_location_table={"Fountain": stub(loc_id=1788)})
+        modules[package + '.PhysicalChecks'] = stub(AGE_OBJECTS={})
         modules[package + '.GossipRead'] = stub(NAME_TO_ID={"Stone": 9780000})
         modules[package + '.InteractionLocations'] = stub(CHECKS=[
             stub(category="switch", name="Plate", id=9760000, opposite_name="Off", opposite_id=9761000),
@@ -152,15 +172,18 @@ class ChestTests(unittest.TestCase):
                                          'Read [Adult]': 79700250, 'Talk [Adult]': 80000000,
                                          'Cut [Adult]': 82700001, 'Fountain [Adult]': 70001788,
                                          'Stone [Adult]': 79780000, 'Plate [Adult]': 79760000,
-                                         'Off [Adult]': 79761000})
+                                         'Off [Adult]': 79761000, 'Pot [Adult]': 70000794, 'Crate [Adult]': 70001411,
+                                         'Wonder [Adult]': 79700029, 'Green Rupee [Adult]': 70001588})
         keys = ['shuffle_grass', 'shuffle_rocks', 'shuffle_signs', 'npc_speech_sanity',
-                'breakable_sign_checks', 'shuffle_fountain_fairies', 'gossip_stone_read_checks', 'switch_sends_check']
-        for mask in range(256):
+                'breakable_sign_checks', 'shuffle_fountain_fairies', 'gossip_stone_read_checks', 'switch_sends_check',
+                'shuffle_pots', 'shuffle_crates', 'shuffle_freestanding_items', 'shuffle_wonder_items']
+        for mask in range(1 << len(keys)):
             opts = {key: stub(current_key='age_dependent' if mask & (1 << i) else 'true')
                     for i, key in enumerate(keys)}
+            opts.update(stun_enemy_check=stub(value=0), age_dependent_shops=stub(value=0))
             actual = {name for name, address in ai.eligible(stub(options=stub(**opts)))}
             expected = {name for i, name in enumerate(('Patch', 'Rock', 'Read', 'Talk', 'Cut', 'Fountain',
-                                                        'Stone', 'Plate')) if mask & (1 << i)}
+                                                        'Stone', 'Plate', 'Pot', 'Crate', 'Green Rupee', 'Wonder')) if mask & (1 << i)}
             if 'Plate' in expected:
                 expected.add('Off')
             self.assertEqual(actual, expected)

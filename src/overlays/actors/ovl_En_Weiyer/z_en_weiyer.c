@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_weiyer.c
  * Overlay: ovl_En_Weiyer
@@ -568,6 +569,7 @@ void EnWeiyer_UpdateDamage(EnWeiyer* this, PlayState* play) {
             if (this->actor.colChkInfo.damageEffect == 1) {
                 if (this->actionFunc != EnWeiyer_Stunned) {
                     EnWeiyer_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else if (Actor_ApplyDamage(&this->actor) == 0) {
                 Enemy_StartFinishingBlow(play, &this->actor);

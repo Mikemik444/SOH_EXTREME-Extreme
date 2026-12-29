@@ -9,6 +9,7 @@
 #include "objects/object_bombiwa/object_bombiwa.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/OTRGlobals.h"
+#include "soh/Enhancements/randomizer/SoulActorAccess.h"
 
 #define FLAGS 0
 
@@ -127,16 +128,10 @@ void ObjBombiwa_Update(Actor* thisx, PlayState* play) {
     ObjBombiwa* this = (ObjBombiwa*)thisx;
     s32 pad;
 
-    if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHUFFLE_BOULDER_SOUL) &&
-        !Flags_GetRandomizerInf(RAND_INF_BOULDER_SOUL)) {
-        // Keep the boulder physically blocking the world, but make it immune to
-        // explosives/hammer until Boulder Soul is received.
+    // Use the same actor and area as rendering and collision. Recheck each
+    // frame so a soul received in this room immediately enables interaction.
+    if (!MegaSoul_CanInteractWithActor(&this->actor)) {
         this->collider.base.acFlags &= ~AC_HIT;
-        if (this->actor.xzDistToPlayer < 800.0f) {
-            Collider_UpdateCylinder(&this->actor, &this->collider);
-            CollisionCheck_SetAC(play, &play->colChkCtx, &this->collider.base);
-            CollisionCheck_SetOC(play, &play->colChkCtx, &this->collider.base);
-        }
         return;
     }
 

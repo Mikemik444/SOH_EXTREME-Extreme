@@ -2879,6 +2879,9 @@ void Interface_LoadActionLabelB(PlayState* play, u16 action) {
 s32 Health_ChangeBy(PlayState* play, s16 healthChange) {
     u16 heartCount;
     u16 healthLevel;
+    if (healthChange < 0 && Archipelago_InDarkWorld()) {
+        healthChange = healthChange < -16384 ? -32768 : healthChange * 2;
+    }
 
     // "＊＊＊＊＊ Fluctuation=%d (now=%d, max=%d) ＊＊＊"
     osSyncPrintf("＊＊＊＊＊  増減=%d (now=%d, max=%d)  ＊＊＊", healthChange, gSaveContext.health,

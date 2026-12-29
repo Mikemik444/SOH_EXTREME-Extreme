@@ -188,7 +188,8 @@ def set_region_rules(world: "SohWorld") -> None:
         # Voiding without Swim returns to the last entrance; it cannot create
         # access to Lake Hylia on the other side of this water transition.
         (Regions.LAKE_HYLIA, lambda bundle: can_swim(bundle)),
-        (Regions.ZORAS_DOMAIN, lambda bundle: is_child(bundle) &
+        (Regions.ZORAS_DOMAIN, lambda bundle: (is_child(bundle) | (has_item(Items.WATER_MEDALLION, bundle)
+             if world.options.enable_medallion_except_light_has_effects.value else False_())) &
          (has_item(Items.SILVER_SCALE, bundle) |
           can_use(Items.IRON_BOOTS, bundle))),
     ])
@@ -230,17 +231,15 @@ def set_region_rules(world: "SohWorld") -> None:
           has_item(Items.BRONZE_SCALE, bundle))),
         (Locations.LH_LAB_TRADE_EYEBALL_FROG, lambda bundle: is_adult(bundle) &
          can_use(Items.EYEBALL_FROG, bundle)),
-        (Locations.LH_GS_LAB_CRATE, lambda bundle: can_use(Items.IRON_BOOTS, bundle) &
-         can_use(Items.HOOKSHOT, bundle) &
-         can_break_crates(bundle)),
+        (Locations.LH_GS_LAB_CRATE, lambda bundle: can_break_submerged_crate(bundle) &
+         can_use(Items.HOOKSHOT, bundle)),
         (Locations.LH_LAB_FRONT_RUPEE, lambda bundle: can_use(Items.IRON_BOOTS, bundle) |
          has_item(Items.GOLDEN_SCALE, bundle)),
         (Locations.LH_LAB_LEFT_RUPEE, lambda bundle: can_use(Items.IRON_BOOTS, bundle) |
          has_item(Items.GOLDEN_SCALE, bundle)),
         (Locations.LH_LAB_RIGHT_RUPEE, lambda bundle: can_use(Items.IRON_BOOTS, bundle) |
          has_item(Items.GOLDEN_SCALE, bundle)),
-        (Locations.LH_LAB_CRATE, lambda bundle: can_use(Items.IRON_BOOTS, bundle) &
-         can_break_crates(bundle)),
+        (Locations.LH_LAB_CRATE, can_break_submerged_crate),
     ])
     # Connections
     connect_regions(Regions.LH_LAB, world, [

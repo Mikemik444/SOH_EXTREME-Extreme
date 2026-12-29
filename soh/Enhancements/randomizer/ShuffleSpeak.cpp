@@ -7,6 +7,8 @@ extern "C" {
 extern PlayState* gPlayState;
 }
 
+#include "SoulActorAccess.h"
+
 void RegisterShuffleSpeak() {
     bool shouldRegister = IS_RANDO && Rando::Context::GetInstance()->GetOption(RSK_SHUFFLE_SPEAK).Get();
 
@@ -17,7 +19,7 @@ void RegisterShuffleSpeak() {
         const auto context = Rando::Context::GetInstance();
         // Scrub Soul controls existence; trading is still an NPC interaction.
         if ((context->GetOption(RSK_SHUFFLE_NPC_SOUL).Get() != 0 &&
-             !Flags_GetRandomizerInf(RAND_INF_NPC_SOUL)) ||
+             !MegaSoul_CanUseNpc()) ||
             (context->GetOption(RSK_SHUFFLE_SPEAK).Get() != 0 &&
              !Flags_GetRandomizerInf(RAND_INF_CAN_SPEAK_DEKU))) {
             *should = false;

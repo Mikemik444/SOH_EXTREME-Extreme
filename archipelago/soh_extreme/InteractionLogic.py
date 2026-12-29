@@ -95,7 +95,9 @@ _PHYSICAL_SWITCH_ANCHORS = {
     9760027: (5, 0, 19, 19, 'RR_WATER_TEMPLE_2F_CENTRAL_LM', (-182, 417, 440)),
     9760031: (5, 4, 5, 8, 'RR_WATER_TEMPLE_JET_CHEST_ROOM', (1134, 800, -965)),
     9760032: (5, 6, 8, 49, 'RR_WATER_TEMPLE_TOGGLE_SWITCH', (-3160, 760, -540)),
-    9760035: (5, 9, 2, 61, 'RR_WATER_TEMPLE_OUTSIDE_DRAGON_ROOM', (-1011, 60, -1034)),
+    # The crystal is on the U-bend bank at z=-1034. The jet is at
+    # z=-1265 and the Tektite and door are on the opposite bank.
+    9760035: (5, 9, 2, 61, 'RR_WATER_TEMPLE_BLOCK_U_BEND', (-1011, 60, -1034)),
     9760037: (5, 14, 10, 24, 'RR_WATER_TEMPLE_BLOCK_ROOM', (0, -320, -3670)),
     9760049: (13, 6, 14, 55, 'RR_GANONS_CASTLE_FOREST_TRIAL_BEAMOS_ROOM', (1821, -50, 1919)),
     9760052: (13, 18, 15, 21, 'RR_GANONS_CASTLE_SPIRIT_TRIAL_BEFORE_SWITCH', (-1620, 150, 786)),
@@ -301,6 +303,20 @@ def switch_rule(world, c, region):
         return H.can_swim(b) | H.can_use(Items.IRON_BOOTS, b)
     if c.id == 9760028:
         return H.can_use(Items.IRON_BOOTS, b) & H.can_use(Items.HOOKSHOT, b)
+    if c.id == 9760030:
+        # A generic hit on an exposed crystal doesn't reach through the bars.
+        # Use the native through-gate attack, without requiring this check's
+        # own flag. An already open gate also permits an ordinary direct hit.
+        from .EnemyRoomLogic import GRAPH
+        from .SwitchDoors import effect_name
+        rr = _PHYSICAL_SWITCH_ANCHORS[c.id][4]
+        condition, = (e['condition'] for e in GRAPH[rr]['exits']
+                      if e['target'] == 'RR_WATER_TEMPLE_GS_CAGE')
+        expr = world._extreme_room_compiler.expr
+        hit = expr(condition, rr)
+        if world.options.switch_flag_item.value:
+            hit |= H.SwitchHas(effect_name((5, 39))) & expr('CanHitSwitch()', rr)
+        return hit
     if c.id == 9760034:
         return H.can_use(Items.IRON_BOOTS, b) & H.can_use(Items.HOOKSHOT, b)
     if c.id == 9760033:
@@ -400,6 +416,31 @@ def set_rules(world, add_rule):
         if loc.parent_region.name != str(region):
             action &= PhysicalInteractionRegion(str(region))
         add_rule(loc, action, register_indirects=True)
+
+
+def gate_castle_barrier(world, add_rule):
+    """The barrier precedes the scene transition, including its AP check."""
+    if not world.options.add_dark_world.value or not world.ganons_trials:
+        return
+    from .EnemyRoomLogic import NativeEnemyRegions, event_item
+    from ._vendor_oot_soh.Enums import GanonsTrials
+    from . import SceneTransitions
+    from rule_builder.rules import HasAll
+
+    clears = [event_item('LOGIC_' + trial.name + '_CLEAR') for trial in GanonsTrials
+              if str(trial) in world.ganons_trials]
+    if len(clears) != len(world.ganons_trials):
+        raise OptionError("Unknown required castle trial")
+    gate = HasAll(*clears, *('Dark World: ' + name for name in clears))
+    for region in (Regions.GANONS_TOWER_ENTRYWAY, NativeEnemyRegions.RR_GANONS_TOWER_ENTRYWAY):
+        for edge in world.get_region(str(region)).entrances:
+            add_rule(edge, gate, register_indirects=True)
+    transitions = {edge['id'] + offset for edge in SceneTransitions.CATALOG
+                   if edge.get('source_scene') == 13 and edge.get('target_scene') == 10
+                   for offset in (0, SceneTransitions.CHILD_CHECK_OFFSET, SceneTransitions.ADULT_CHECK_OFFSET)}
+    for location in world.get_locations():
+        if location.address in transitions:
+            add_rule(location, gate)
 
 
 def gate_dungeon_rooms(world, add_rule):
@@ -518,11 +559,27 @@ def trim_absent_switch_ages(world):
             if c.category == "switch" and not mask & (1 << c.actor["scene_id"]):
                 unused.add(f"{c.effect_item} [{label}]")
     world._switch_scene_masks = masks
-    # Maintain pool size. Never remove an item locked into a location.
-    for i, item in enumerate(world.multiworld.itempool):
-        if item.player != world.player or item.name not in unused:
-            continue
-        filler = world.create_item("Recovery Heart")
-        world.multiworld.itempool[i] = filler
-        if item in world.item_pool:
-            world.item_pool[world.item_pool.index(item)] = filler
+    # Unused variants first remove provisional over-allocation. Replace only
+    # the remainder with filler. Never touch other slots or locked locations.
+    debt = getattr(world, "_pending_switch_slots", 0)
+    pool = world.multiworld.itempool
+    slots = [i for i, item in enumerate(pool)
+             if item.player == world.player and item.name in unused]
+    if len(slots) < debt and not world.options.add_dark_world.value:
+        raise OptionError(f"Age-dependent switch flags need {debt - len(slots)} more checks. "
+                          "Enable additional location shuffles or use shared switch flags.")
+    for i in reversed(slots):
+        item = pool[i]
+        if debt:
+            debt -= 1
+            pool.pop(i)
+            if item in world.item_pool:
+                world.item_pool.remove(item)
+        else:
+            filler = world.create_item("Recovery Heart")
+            pool[i] = filler
+            if item in world.item_pool:
+                world.item_pool[world.item_pool.index(item)] = filler
+    # Dark World checks are created after this pass. Count those available
+    # slots before rejecting a seed with more switch items than light checks.
+    world._pending_switch_slots = debt

@@ -64,4 +64,6 @@ typedef struct EnDns {
     /* 0x02C4 */ f32 yInitPos;
 } EnDns; // size = 0x02C8
 
+s32 EnDns_HasPurchasedOneTimeItem(s16 type);
+
 #endif

@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_peehat.h"
 #include "objects/object_peehat/object_peehat.h"
@@ -357,6 +358,7 @@ void EnPeehat_Ground_StateGround(EnPeehat* this, PlayState* play) {
 }
 
 void EnPeehat_Flying_SetStateGround(EnPeehat* this) {
+    this->actor.flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
     Animation_Change(&this->skelAnime, &gPeehatRisingAnim, 0.0f, 3.0f, Animation_GetLastFrame(&gPeehatRisingAnim),
                      ANIMMODE_ONCE, 0.0f);
     this->seekPlayerTimer = 400;
@@ -392,7 +394,20 @@ void EnPeehat_Flying_SetStateFly(EnPeehat* this) {
     EnPeehat_SetupAction(this, EnPeehat_Flying_StateFly);
 }
 
+static s32 EnPeehat_HasFlyingCheck(EnPeehat* this) {
+    return this->actor.params == PEAHAT_TYPE_FLYING && Archipelago_IsCurrentSaveActive() &&
+           MegaSoul_IsEnemyDefeatPlacementPending(MegaSoul_GetEnemyDefeatPlacement(&this->actor));
+}
+
 void EnPeehat_Flying_StateFly(EnPeehat* this, PlayState* play) {
+    // The two stationary parents normally disable targeting and hover far
+    // above the returning boomerang. Lower the exposed root while approached.
+    if (EnPeehat_HasFlyingCheck(this)) {
+        this->actor.flags |= ACTOR_FLAG_ATTENTION_ENABLED;
+        Math_SmoothStepToF(&this->actor.world.pos.y, this->actor.home.pos.y + 125.0f, 0.15f, 12.0f, 0.5f);
+    } else {
+        this->actor.flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
+    }
     Audio_PlayActorSound2(&this->actor, NA_SE_EN_PIHAT_FLY - SFX_FLAG);
     SkelAnime_Update(&this->skelAnime);
     if (!IS_DAY || this->xzDistToRise < this->actor.xzDistToPlayer) {
@@ -792,7 +807,11 @@ void EnPeehat_StateBoomerangStunned(EnPeehat* this, PlayState* play) {
     Math_SmoothStepToF(&this->actor.speedXZ, 0.0f, 1.0f, 1.0f, 0.0f);
     Math_SmoothStepToF(&this->actor.world.pos.y, this->actor.floorHeight, 1.0f, 8.0f, 0.0f);
     if (this->actor.colorFilterTimer == 0) {
-        EnPeehat_Ground_SetStateRise(this);
+        if (this->actor.params == PEAHAT_TYPE_FLYING && Archipelago_IsCurrentSaveActive()) {
+            EnPeehat_Flying_SetStateRise(this);
+        } else {
+            EnPeehat_Ground_SetStateRise(this);
+        }
     }
 }
 
@@ -902,6 +921,7 @@ void EnPeehat_Adult_CollisionCheck(EnPeehat* this, PlayState* play) {
         } else if (this->actor.colChkInfo.damageEffect == PEAHAT_DMG_EFF_BOOMERANG) {
             if (this->state != PEAHAT_STATE_STUNNED) {
                 EnPeehat_SetStateBoomerangStunned(this);
+                MegaSoul_ReportStun((Actor*)this);
             }
             return;
         } else {
@@ -949,7 +969,8 @@ void EnPeehat_Update(Actor* thisx, PlayState* play) {
         this->jiggleRot += this->jiggleRotInc;
     }
     // if PEAHAT_TYPE_GROUNDED
-    if (thisx->params < 0) {
+    if (thisx->params < 0 || (thisx->params == PEAHAT_TYPE_FLYING &&
+                              (thisx->flags & ACTOR_FLAG_ATTENTION_ENABLED))) {
         // Set the Z-Target point on the Peahat's weak point
         thisx->focus.pos.x = this->colJntSph.elements[0].dim.worldSphere.center.x;
         thisx->focus.pos.y = this->colJntSph.elements[0].dim.worldSphere.center.y;

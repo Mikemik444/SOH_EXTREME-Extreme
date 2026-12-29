@@ -797,6 +797,14 @@ BREAKABLE_SIGN_RCS = frozenset({
     "RC_SHADOW_TEMPLE_TRUTHSPINNER_RECTANGLE_SIGN",
     "RC_SHADOW_TEMPLE_FALLING_SPIKES_RECTANGLE_SIGN",
 })
+# These wooden signs can be read, but the rooms disable normal attacks.
+# Keep their break IDs registered for servers that already placed items there.
+RESTRICTED_BREAK_SIGN_RCS = frozenset({
+    "RC_MK_SHOOTING_GALLERY_RECTANGLE_SIGN",
+    "RC_KAK_SHOOTING_GALLERY_RECTANGLE_SIGN",
+    "RC_LH_FISHING_POND_RECTANGLE_SIGN",
+})
+assert RESTRICTED_BREAK_SIGN_RCS <= BREAKABLE_SIGN_RCS
 BREAK_SIGN_OFFSET = 3_000_000
 BREAKABLE_SIGNS = tuple(
     replace(loc, name="Break Sign: " + loc.name.removeprefix("EXTREME "),

@@ -5,6 +5,7 @@
  */
 
 #include "z_eff_ss_en_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 #define rScaleMax regs[0]
@@ -87,8 +88,9 @@ void EffectSsEnFire_Draw(PlayState* play, u32 index, EffectSs* this) {
     }
 
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
-    gDPSetEnvColor(POLY_XLU_DISP++, redGreen * 12.7f, 0, 0, 0);
-    gDPSetPrimColor(POLY_XLU_DISP++, 0x0, 0x80, redGreen * 12.7f, redGreen * 12.7f, 0, 255);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(redGreen * 12.7f, redGreen * 12.7f, 0, redGreen * 12.7f, 0, 0);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0x0, 0x80, flame.core.r, flame.core.g, flame.core.b, 255);
     gSPSegment(POLY_XLU_DISP++, 0x08,
                Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 0x20, 0x40, 1, 0, (this->rScroll * -0x14) & 0x1FF, 0x20,
                                   0x80, 0, 0, 0, -0x14));

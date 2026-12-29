@@ -1570,7 +1570,7 @@
   "208": [
     {
       "region": "RR_FOREST_TEMPLE_FLOORMASTER_ROOM",
-      "condition": "logic->CanDamage() && logic->HasItem(RG_OPEN_CHEST)"
+      "condition": "logic->CanKillEnemy(RE_FLOORMASTER) && logic->HasItem(RG_OPEN_CHEST)"
     }
   ],
   "206": [
@@ -2616,7 +2616,7 @@
   "367": [
     {
       "region": "RR_GERUDO_TRAINING_GROUND_HAMMER_ROOM",
-      "condition": "logic->CanAttack() && logic->HasItem(RG_OPEN_CHEST)"
+      "condition": "logic->CanKillEnemy(RE_TORCH_SLUG, ED_CLOSE, true, 2) && logic->CanKillEnemy(RE_FIRE_KEESE, ED_CLOSE, true, 2) && logic->HasItem(RG_OPEN_CHEST)"
     }
   ],
   "368": [
@@ -4550,7 +4550,7 @@
   "589": [
     {
       "region": "RR_WATER_TEMPLE_BOULDERS_SOUTH",
-      "condition": "logic->CanUse(RG_LONGSHOT)"
+      "condition": "logic->IsAdult && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_LONGSHOT)"
     },
     {
       "region": "RR_WATER_TEMPLE_CANAL_ALCOVE",
@@ -4558,11 +4558,11 @@
     },
     {
       "region": "RR_WATER_TEMPLE_BOULDER_CANAL",
-      "condition": "(logic->IsAdult && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_BOOMERANG)) || \n                                                                        (logic->CanUse(RG_IRON_BOOTS) && logic->CanUse(RG_HOOKSHOT))"
+      "condition": "(logic->IsAdult && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_BOOMERANG)) || \n                                                                        (logic->CanUse(RG_IRON_BOOTS) && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_HOOKSHOT))"
     },
     {
       "region": "RR_WATER_TEMPLE_BEHIND_CANAL",
-      "condition": "logic->CanUse(RG_IRON_BOOTS) && logic->CanUse(RG_HOOKSHOT) && logic->WaterTimer() >= 8"
+      "condition": "logic->CanUse(RG_IRON_BOOTS) && logic->CanGetEnemyDrop(RE_GOLD_SKULLTULA, ED_HOOKSHOT) && logic->WaterTimer() >= 8"
     }
   ],
   "1048": [

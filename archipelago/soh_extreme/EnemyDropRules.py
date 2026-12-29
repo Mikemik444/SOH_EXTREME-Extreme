@@ -8,7 +8,7 @@ from rule_builder.rules import Has, And, Or, True_, False_
 from Options import OptionError
 from ._vendor_oot_soh.Enums import Regions, Items, Tricks, Enemies, EnemyDistance
 from ._vendor_oot_soh.LogicHelpers import (
-    SwitchHas,
+    SwitchHas, GraveTime,
     can_use, has_item, has_explosives, is_child, is_adult, extreme_requirement,
     has_fire_source_with_torch, can_play_song, can_do_trick, can_talk_hint_scrub, at_day, at_night,
     can_kill_enemy,
@@ -24,7 +24,7 @@ def encounter_key(entry):
             entry.room, entry.grotto_id, entry.spawn_mask, entry.combat, entry.encounter_gate)
 
 
-def enemy_drop_rule(world, entry):
+def enemy_drop_rule(world, entry, stun=None, phase=None, *, taking_damage=False):
     o = world.options
     region = resolve_enemy_region(entry.region_token)
     if region is None:
@@ -49,7 +49,7 @@ def enemy_drop_rule(world, entry):
         gates.append(can_talk_hint_scrub(b))
     if entry.grotto_id >= 0 and o.shuffle_shovel.value:
         gates.append(Has("Shovel"))
-    if entry.scene_id == 0x22:  # Market Ruins: combat C-button items are disabled.
+    if entry.scene_id == 0x22 and not taking_damage:  # Market Ruins: combat C-button items are disabled.
         # The eight ReDeads need a usable adult B-button sword. Owning Hammer,
         # sticks or magic elsewhere does not make them usable in this scene.
         gates.append(can_use(Items.MASTER_SWORD, b) | can_use(Items.BIGGORONS_SWORD, b))
@@ -57,14 +57,20 @@ def enemy_drop_rule(world, entry):
     # Four Keese in the Royal Family's Tomb entrance must be defeated to lift
     # the door to room 1. Room-0 Keese are deliberately NOT gated behind
     # themselves. ReDead drops in room 1 inherit this physical progression.
-    # Zelda's Lullaby for the tomb entrance is applied in the world's
-    # set_rules() for every scene-0x41 enemy, independently of this door.
+    # The parent region supplies the actual tomb entrance, including shuffled song effects.
     if entry.scene_id == 0x41 and entry.room == 1:
         gates.append(can_kill_enemy(b, Enemies.KEESE, EnemyDistance.CLOSE, True, 4))
 
     # Build each branch from only that age's usable weapons. Combining a generic
     # "child reachable" with an independently adult-reachable Bow was unsound.
     def age_combat(adult):
+        # Taking a hit still needs the actual encounter, including age,
+        # time, souls and any earlier gates. No kill weapon is required.
+        if taking_damage:
+            return True_()
+        if stun:
+            from .PhysicalChecks import stun_rule
+            return stun_rule(b, stun)
         # can_use handles direction-specific cross-age equip unlocks. The
         # `adult` parameter still represents the actor/room's real age.
         sword = (can_use(Items.MASTER_SWORD, b) | can_use(Items.BIGGORONS_SWORD, b)
@@ -131,7 +137,7 @@ def enemy_drop_rule(world, entry):
         return combat
 
     def time_available(night):
-        if not o.shuffle_flow_of_time.value:
+        if phase is None and not o.shuffle_flow_of_time.value:
             return True_()
         # Use the same current-save phase and usable-song rules as NPCs and doors.
         return at_night(b) if night else at_day(b)
@@ -144,6 +150,10 @@ def enemy_drop_rule(world, entry):
         tod = True_() if mask == 3 else time_available(mask == 2)
         ages.append((is_adult(b) if adult else is_child(b)) & tod & age_combat(adult))
     gates.append(Or(*ages) if ages else False_())
+    if entry.scene_id == 0x3F and phase is not None:
+        # The ReDead drop is selected at defeat. The grave has a fixed clock
+        # and Sun's Song stuns the enemy without changing the time inside.
+        gates.append(GraveTime(True_(), night=phase))
 
     # En_Peehat remains loaded at night, but both adult Peahat variants stay
     # buried and only spawn larvae when struck. Defeating those offspring does
@@ -177,7 +187,7 @@ def enemy_drop_rule(world, entry):
         if o.shuffle_speak.value:
             gates.append(Has("Speak" if o.shuffle_speak.value == 1 else "Speak Hylian"))
     elif gate == "grave":
-        gates.append(grab())
+        gates.extend((grab(), GraveTime(at_night(b))))
     elif gate == "swim":
         gates.append(has_item(Items.BRONZE_SCALE, b))
     elif gate == "gv_lower_current":

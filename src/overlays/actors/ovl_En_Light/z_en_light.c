@@ -5,6 +5,7 @@
  */
 
 #include "z_en_light.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 
@@ -45,6 +46,20 @@ static FlameParams D_80A9E840[] = {
     { { 255, 170, 255, 255 }, { 255, 0, 100 }, 75 }, { { 255, 170, 255, 255 }, { 100, 0, 255 }, 75 },
     { { 170, 255, 255, 255 }, { 0, 0, 255 }, 75 },   { { 170, 255, 255, 255 }, { 0, 150, 255 }, 75 },
 };
+
+// The table is shared by normal fire, candles and colored magical flames.
+static FlameParams EnLight_FlameParams(EnLight* this) {
+    FlameParams params = D_80A9E840[this->actor.params & 0xF];
+    if (params.envColor.r == 255 && params.envColor.b == 0 && params.envColor.g < 100) {
+        const DarkWorldFireColors flame = DarkWorldFire_Palette(params.primColor.r, params.primColor.g,
+                                                               params.primColor.b, 255, params.envColor.g, 0);
+        params.primColor.r = flame.core.r;
+        params.primColor.g = flame.core.g;
+        params.primColor.b = flame.core.b;
+        params.envColor = flame.edge;
+    }
+    return params;
+}
 
 void EnLight_Init(Actor* thisx, PlayState* play) {
     EnLight* this = (EnLight*)thisx;
@@ -90,15 +105,15 @@ void EnLight_UpdatePosRot(EnLight* this, PlayState* play) {
 
 void EnLight_Update(Actor* thisx, PlayState* play) {
     f32 intensity;
-    FlameParams* flameParams;
+    FlameParams flameParams;
     s16 radius;
     EnLight* this = (EnLight*)thisx;
 
-    flameParams = &D_80A9E840[this->actor.params & 0xF];
+    flameParams = EnLight_FlameParams(this);
     intensity = (Rand_ZeroOne() * 0.5f) + 0.5f;
     radius = (this->actor.params < 0) ? 100 : 300;
-    Lights_PointSetColorAndRadius(&this->lightInfo, (flameParams->primColor.r * intensity),
-                                  (flameParams->primColor.g * intensity), (flameParams->primColor.b * intensity),
+    Lights_PointSetColorAndRadius(&this->lightInfo, (flameParams.primColor.r * intensity),
+                                  (flameParams.primColor.g * intensity), (flameParams.primColor.b * intensity),
                                   radius);
     EnLight_UpdatePosRot(this, play);
 
@@ -109,12 +124,12 @@ void EnLight_Update(Actor* thisx, PlayState* play) {
 
 void EnLight_UpdateSwitch(Actor* thisx, PlayState* play) {
     f32 intensity;
-    FlameParams* flameParams;
+    FlameParams flameParams;
     EnLight* this = (EnLight*)thisx;
     f32 scale;
 
-    flameParams = &D_80A9E840[this->actor.params & 0xF];
-    scale = this->actor.scale.x / ((f32)flameParams->scale * 0.0001);
+    flameParams = EnLight_FlameParams(this);
+    scale = this->actor.scale.x / ((f32)flameParams.scale * 0.0001);
 
     if ((this->actor.params & 0x800) != 0) {
         if (Flags_GetSwitch(play, (this->actor.params & 0x3F0) >> 4)) {
@@ -138,10 +153,10 @@ void EnLight_UpdateSwitch(Actor* thisx, PlayState* play) {
         }
     }
 
-    Actor_SetScale(&this->actor, ((f32)flameParams->scale * 0.0001) * scale);
+    Actor_SetScale(&this->actor, ((f32)flameParams.scale * 0.0001) * scale);
     intensity = (Rand_ZeroOne() * 0.5f) + 0.5f;
-    Lights_PointSetColorAndRadius(&this->lightInfo, (flameParams->primColor.r * intensity),
-                                  (flameParams->primColor.g * intensity), (flameParams->primColor.b * intensity),
+    Lights_PointSetColorAndRadius(&this->lightInfo, (flameParams.primColor.r * intensity),
+                                  (flameParams.primColor.g * intensity), (flameParams.primColor.b * intensity),
                                   300.0f * scale);
     EnLight_UpdatePosRot(this, play);
 
@@ -153,10 +168,10 @@ void EnLight_UpdateSwitch(Actor* thisx, PlayState* play) {
 void EnLight_Draw(Actor* thisx, PlayState* play) {
     EnLight* this = (EnLight*)thisx;
     s32 pad;
-    FlameParams* flameParams;
+    FlameParams flameParams;
     Gfx* dList;
 
-    flameParams = &D_80A9E840[this->actor.params & 0xF];
+    flameParams = EnLight_FlameParams(this);
 
     OPEN_DISPS(play->state.gfxCtx);
 
@@ -168,17 +183,18 @@ void EnLight_Draw(Actor* thisx, PlayState* play) {
                                       0, 0, -20));
 
         dList = gEffFire1DL;
-        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flameParams->primColor.r, flameParams->primColor.g,
-                        flameParams->primColor.b, flameParams->primColor.a);
-        gDPSetEnvColor(POLY_XLU_DISP++, flameParams->envColor.r, flameParams->envColor.g, flameParams->envColor.b, 0);
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flameParams.primColor.r, flameParams.primColor.g,
+                        flameParams.primColor.b, flameParams.primColor.a);
+        gDPSetEnvColor(POLY_XLU_DISP++, flameParams.envColor.r, flameParams.envColor.g, flameParams.envColor.b, 0);
     } else {
         gSPSegment(POLY_XLU_DISP++, 0x08,
                    Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 16, 32, 1, ((this->timer * 2) & 63),
                                       (this->timer * -6) & 127 * 1, 16, 32, 0, 0, 2, -6));
 
         dList = gUnusedCandleDL;
-        gDPSetPrimColor(POLY_XLU_DISP++, 0xC0, 0xC0, 255, 200, 0, 0);
-        gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+        const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 200, 0, 255, 0, 0);
+        gDPSetPrimColor(POLY_XLU_DISP++, 0xC0, 0xC0, flame.core.r, flame.core.g, flame.core.b, 0);
+        gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     }
 
     Matrix_RotateY((s16)((Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) - this->actor.shape.rot.y) + 0x8000) *

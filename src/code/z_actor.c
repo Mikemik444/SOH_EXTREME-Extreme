@@ -1,9 +1,13 @@
+#include "soh/Network/Archipelago/MedallionPowers.h"
 #include "global.h"
 #include "vt.h"
 
 #include "overlays/actors/ovl_Arms_Hook/z_arms_hook.h"
 #include "overlays/actors/ovl_En_Arrow/z_en_arrow.h"
 #include "overlays/actors/ovl_En_Part/z_en_part.h"
+#include "overlays/actors/ovl_En_Ex_Ruppy/z_en_ex_ruppy.h"
+#include "overlays/actors/ovl_En_G_Switch/z_en_g_switch.h"
+#include "overlays/actors/ovl_En_Si/z_en_si.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "objects/object_bdoor/object_bdoor.h"
@@ -25,6 +29,7 @@
 #include "soh/Enhancements/randomizer/SoulActorAccess.h"
 #include "soh/Enhancements/randomizer/ActorDrawRecovery.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/UnderwaterPickup.h"
 
 // Consumed by exactly one Actor_Spawn, before nested child spawns.
 static s16 sEnemySceneSpawnIndex = -1;
@@ -2735,6 +2740,12 @@ void Actor_UpdateAll(PlayState* play, ActorContext* actorCtx) {
                 actor->xyzDistToPlayerSq = SQ(actor->xzDistToPlayer) + SQ(actor->yDistToPlayer);
 
                 actor->yawTowardsPlayer = Actor_WorldYawTowardActor(actor, &player->actor);
+                if ((actor->category == ACTORCAT_ENEMY || actor->category == ACTORCAT_BOSS ||
+                     (actor->flags & ACTOR_FLAG_HOSTILE)) && Medallion_Hidden()) {
+                    actor->xzDistToPlayer = 32000.0f;
+                    actor->xyzDistToPlayerSq = SQ(32000.0f);
+                    actor->yawTowardsPlayer = actor->shape.rot.y + 0x8000;
+                }
                 actor->flags &= ~ACTOR_FLAG_SFX_FOR_PLAYER_BODY_HIT;
 
                 if ((DECR(actor->freezeTimer) == 0) &&
@@ -2812,8 +2823,68 @@ void Actor_FaultPrint(Actor* actor, char* command) {
     FaultDrawer_Printf("ACTOR NAME %08x:%s", actor, name);
 }
 
+// Only live pickups. Several actors also represent gallery targets,
+// cutscene props or a short animation after an item has been collected.
+extern void EnExRuppy_WaitInGame(EnExRuppy* rupee, PlayState* play);
+extern void EnGSwitch_SilverRupeeIdle(EnGSwitch* rupee, PlayState* play);
+extern void func_80AFB950(EnSi* token, PlayState* play);
+
+static bool Actor_IsVisiblePickup(const Actor* actor) {
+    if (!actor->update || !actor->draw) return false;
+    switch (actor->id) {
+        case ACTOR_EN_ITEM00: {
+            const EnItem00* item = (const EnItem00*)actor;
+            return item->actionFunc != func_8001E5C8 && !(item->unk_156 & item->unk_158);
+        }
+        case ACTOR_EN_EX_RUPPY: {
+            const EnExRuppy* rupee = (const EnExRuppy*)actor;
+            return !rupee->invisible && rupee->actionFunc == EnExRuppy_WaitInGame;
+        }
+        case ACTOR_EN_G_SWITCH:
+            return ((const EnGSwitch*)actor)->actionFunc == EnGSwitch_SilverRupeeIdle;
+        case ACTOR_EN_SI:
+            return ((const EnSi*)actor)->actionFunc != func_80AFB950;
+        case ACTOR_ITEM_OCARINA:
+            return actor->params == 3;
+        case ACTOR_ITEM_B_HEART:
+        case ACTOR_ITEM_ETCETERA:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static void Actor_DrawUnderwaterPickupGlow(PlayState* play, const Actor* actor) {
+    if (!Actor_IsVisiblePickup(actor)) return;
+    // Stationary pickups do not always update yDistToWater. Query the
+    // current room's surface so lowering the water removes the halo too.
+    const Vec3f pos = actor->world.pos;
+    f32 surface = pos.y;
+    WaterBox* waterBox;
+    if (!WaterBox_GetSurface1(play, &play->colCtx, pos.x, pos.z, &surface, &waterBox) || surface <= pos.y) return;
+    if (!Archipelago_HasPendingUnderwaterPickup(actor)) return;
+
+    const f32 pulse = Math_SinS((s16)(play->gameplayFrames * 1200 + (s32)pos.x * 71));
+    const f32 scale = 0.050f + 0.006f * pulse;
+    Matrix_Push();
+    Matrix_Translate(pos.x, pos.y + 14.0f, pos.z, MTXMODE_NEW);
+    Matrix_Mult(&play->billboardMtxF, MTXMODE_APPLY);
+    Matrix_Scale(scale, scale, scale, MTXMODE_APPLY);
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_25Xlu(play->state.gfxCtx);
+    gDPPipeSync(POLY_XLU_DISP++);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 185, 255, 255, (u8)(175.0f + 35.0f * pulse));
+    gDPSetEnvColor(POLY_XLU_DISP++, 0, 165, 235, 255);
+    gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+    gSPDisplayList(POLY_XLU_DISP++, gEffFlash1DL);
+    CLOSE_DISPS(play->state.gfxCtx);
+    Matrix_Pop();
+}
+
 static void Actor_DrawEnemyCheckGlow(PlayState* play, Actor* actor) {
-    if (play == NULL || play->state.gfxCtx == NULL || !MegaSoul_ShouldHighlightEnemy(actor)) return;
+    if (play == NULL || play->state.gfxCtx == NULL) return;
+    const EnemyCheckGlow glow = MegaSoul_GetEnemyCheckGlow(actor);
+    if (glow == ENEMY_CHECK_GLOW_NONE) return;
 
     // Draw only during this actor's normal render pass: hidden, culled and
     // destroyed actors never acquire an independent effect or saved Actor*.
@@ -2838,8 +2909,13 @@ static void Actor_DrawEnemyCheckGlow(PlayState* play, Actor* actor) {
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
     gDPPipeSync(POLY_XLU_DISP++);
-    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 240, 110, (u8)(100.0f + 35.0f * pulse));
-    gDPSetEnvColor(POLY_XLU_DISP++, 180, 90, 0, 255);
+    if (glow == ENEMY_CHECK_GLOW_STUN) {
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 205, 125, 255, (u8)(140.0f + 35.0f * pulse));
+        gDPSetEnvColor(POLY_XLU_DISP++, 90, 15, 210, 255);
+    } else {
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 240, 110, (u8)(100.0f + 35.0f * pulse));
+        gDPSetEnvColor(POLY_XLU_DISP++, 180, 90, 0, 255);
+    }
     gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
     gSPDisplayList(POLY_XLU_DISP++, gEffFlash1DL);
     CLOSE_DISPS(play->state.gfxCtx);
@@ -2884,6 +2960,8 @@ static void Actor_RecoverTruncatedButterflyDraw(Actor* actor) {
     osSyncPrintf("SOH-EXTREME: recovered truncated butterfly draw callback; scene %d, params %d\n",
                  gPlayState->sceneNum, actor->params);
 }
+
+extern void Play_DarkWorldShade(GraphicsContext* gfxCtx, bool dim);
 
 void Actor_Draw(PlayState* play, Actor* actor) {
     FaultClient faultClient;
@@ -2941,7 +3019,44 @@ void Actor_Draw(PlayState* play, Actor* actor) {
         }
     }
 
+    // Actor-specific cosmetics may change the shader. Reset it at the
+    // draw boundary for both opaque and translucent models. Dark Link
+    // keeps his authored opacity and brightness throughout the fight.
+    const bool darkWorld = Archipelago_InDarkWorld();
+    if (darkWorld) {
+        Play_DarkWorldShade(play->state.gfxCtx, actor->id != ACTOR_EN_TORCH2);
+    }
+    const bool shadow = actor->id == ACTOR_PLAYER && Medallion_Hidden();
+    if (shadow) {
+        OPEN_DISPS(play->state.gfxCtx);
+        gDPSetGrayscaleColor(POLY_OPA_DISP++, 36, 10, 65, 211);
+        gDPSetGrayscaleColor(POLY_XLU_DISP++, 36, 10, 65, 211);
+        gSPGrayscale(POLY_OPA_DISP++, true);
+        gSPGrayscale(POLY_XLU_DISP++, true);
+        CLOSE_DISPS(play->state.gfxCtx);
+    }
     Actor_CallWithEnemySpawnSource(actor->draw, actor, play);
+    if (shadow) {
+        Play_DarkWorldShade(play->state.gfxCtx, darkWorld);
+        const float pulse = Math_SinS((s16)(play->gameplayFrames * 1350));
+        Matrix_Push();
+        Matrix_Translate(actor->world.pos.x, actor->world.pos.y + (LINK_IS_ADULT ? 32.0f : 22.0f),
+                         actor->world.pos.z, MTXMODE_NEW);
+        Matrix_Mult(&play->billboardMtxF, MTXMODE_APPLY);
+        Matrix_Scale(0.135f, LINK_IS_ADULT ? 0.22f : 0.16f, 0.13f, MTXMODE_APPLY);
+        OPEN_DISPS(play->state.gfxCtx);
+        Gfx_SetupDL_25Xlu(play->state.gfxCtx);
+        gDPPipeSync(POLY_XLU_DISP++);
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 42, 15, 80, (u8)(115 + 24 * pulse));
+        gDPSetEnvColor(POLY_XLU_DISP++, 8, 0, 21, 255);
+        gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+        gSPDisplayList(POLY_XLU_DISP++, gEffFlash1DL);
+        CLOSE_DISPS(play->state.gfxCtx);
+        Matrix_Pop();
+    }
+    if (darkWorld && actor->id == ACTOR_EN_TORCH2) {
+        Play_DarkWorldShade(play->state.gfxCtx, true);
+    }
 
     if (actor->colorFilterTimer != 0) {
         if (actor->colorFilterParams & 0x2000) {
@@ -2955,6 +3070,7 @@ void Actor_Draw(PlayState* play, Actor* actor) {
         actor->shape.shadowDraw(actor, lights, play);
     }
 
+    Actor_DrawUnderwaterPickupGlow(play, actor);
     if (!Actor_DrawNpcSpeechGlow(play, actor)) {
         Actor_DrawEnemyCheckGlow(play, actor);
     }

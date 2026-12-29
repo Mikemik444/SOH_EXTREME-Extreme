@@ -24,7 +24,7 @@ class FullStockRuleRegistrationTests(unittest.TestCase):
         self.assertFalse(result["issues"], "\n".join(result["issues"][:30]))
         self.assertEqual(result["stock_numeric_checks"], 1684)
         self.assertEqual(result["stock_rules_authored"], 1684)
-        self.assertEqual(result["numeric_checks_declared"], 4161)
+        self.assertEqual(result["numeric_checks_declared"], 4168)
         self.assertEqual(result["entrance_endpoints_audited"], 713)
         self.assertEqual(len(result["stock_rows"]), 1684)
         self.assertTrue(all(row["rule_registration"] == "PASS" for row in result["stock_rows"]))

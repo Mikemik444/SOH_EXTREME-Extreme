@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_hidan_rsekizou.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
 
 #define FLAGS 0
@@ -196,8 +197,9 @@ Gfx* BgHidanRsekizou_DrawFireball(PlayState* play, BgHidanRsekizou* this, s16 fr
     frame++;
     fVar6 = (frame != 4) ? frame + ((3 - this->bendFrame) * (1.0f / 3.0f)) : frame;
 
-    gDPSetPrimColor(displayList++, 0, 1, 255, 255, 0, 150);
-    gDPSetEnvColor(displayList++, 255, 0, 0, 255);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetPrimColor(displayList++, 0, 1, flame.core.r, flame.core.g, flame.core.b, 150);
+    gDPSetEnvColor(displayList++, flame.edge.r, flame.edge.g, flame.edge.b, 255);
 
     if (a == 0) {
         sins = -Math_SinS(this->dyna.actor.shape.rot.y - (frame * 1500));

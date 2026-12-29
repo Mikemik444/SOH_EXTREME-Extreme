@@ -1,3 +1,5 @@
+#include "soh/Network/Archipelago/MedallionPowers.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "z_kaleido_scope.h"
 #include "textures/parameter_static/parameter_static.h"
 #include "textures/icon_item_static/icon_item_static.h"
@@ -5,7 +7,57 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 
+#include <math.h>
+
 extern const char* digitTextures[];
+
+extern bool Archipelago_CanEnterDarkWorld(void);
+
+// A soft golden rim beneath the 24px icon. Use a separate quad so the
+// cursor, quest-page rotation and original icon vertices stay untouched.
+static void KaleidoScope_DrawLightHalo(PlayState* play, GraphicsContext* gfxCtx, const Vtx* icon) {
+    static u64 halo[40 * 40 / 8];
+    static bool ready = false;
+    Vtx* quad = Graph_Alloc(gfxCtx, 4 * sizeof(Vtx));
+    s32 i;
+    s32 pulse = 158 + (s32)(52.0f * Math_SinS((s16)(play->state.frames * 0x600u)));
+    s32 alpha = pulse * play->pauseCtx.alpha / 255;
+    if (quad == NULL) return;
+    if (!ready) {
+        for (i = 0; i < 40 * 40; ++i) {
+            f32 x = (i % 40) - 19.5f;
+            f32 y = (i / 40) - 19.5f;
+            f32 r = sqrtf(x * x + y * y);
+            f32 falloff = 1.0f - fabsf(r - 11.5f) / 8.0f;
+            f32 ray = (1.0f - fminf(fabsf(x), fabsf(y)) / 2.0f);
+            if (falloff < 0.0f) falloff = 0.0f;
+            if (ray < 0.0f) ray = 0.0f;
+            ((u8*)halo)[i] = (u8)(255.0f * falloff * (falloff + ray * (1.0f - falloff)));
+        }
+        ready = true;
+    }
+    for (i = 0; i < 4; ++i) {
+        quad[i] = icon[i];
+        quad[i].v.ob[0] += (i & 1) ? 8 : -8;
+        quad[i].v.ob[1] += (i & 2) ? -8 : 8;
+        quad[i].v.tc[0] = (i & 1) ? (40 << 5) : 0;
+        quad[i].v.tc[1] = (i & 2) ? (40 << 5) : 0;
+    }
+
+    OPEN_DISPS(gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 216, 92, alpha);
+    gDPSetCombineLERP(POLY_OPA_DISP++, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0,
+                      0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0);
+    gDPLoadTextureBlock(POLY_OPA_DISP++, halo, G_IM_FMT_I, G_IM_SIZ_8b, 40, 40, 0,
+                        G_TX_CLAMP, G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    gSPVertex(POLY_OPA_DISP++, (uintptr_t)quad, 4, 0);
+    gSP1Quadrangle(POLY_OPA_DISP++, 0, 2, 3, 1, 0);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineLERP(POLY_OPA_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
+                      PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+    CLOSE_DISPS(gfxCtx);
+}
 
 void KaleidoScope_DrawQuestStatus(PlayState* play, GraphicsContext* gfxCtx) {
 
@@ -345,13 +397,39 @@ void KaleidoScope_DrawQuestStatus(PlayState* play, GraphicsContext* gfxCtx) {
             }
         }
 
-        if (CHECK_QUEST_ITEM(sp218)) {
+        // The unfilled return control stays visible without owning the
+        // dark Light Medallion. It grants no quest bit or trial access.
+        const bool homeControl = (sp218 == QUEST_MEDALLION_LIGHT && Archipelago_InDarkWorld()) ||
+            (sp218 == QUEST_MEDALLION_SPIRIT && Medallion_Run() == 1) ||
+            (sp218 == QUEST_MEDALLION_FIRE && Medallion_Run() == 2);
+        const bool icy = sp218 == QUEST_MEDALLION_WATER && Medallion_Thawed();
+        if (CHECK_QUEST_ITEM(sp218) || homeControl) {
+            if (sp218 == QUEST_MEDALLION_LIGHT && pauseCtx->pageIndex == PAUSE_QUEST &&
+                pauseCtx->state == 6 && pauseCtx->unk_1E4 == 0 && Archipelago_CanEnterDarkWorld()) {
+                KaleidoScope_DrawLightHalo(play, gfxCtx, &pauseCtx->questVtx[sp21A]);
+            }
             gDPPipeSync(POLY_OPA_DISP++);
             gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
             gDPSetEnvColor(POLY_OPA_DISP++, D_8082A0D8[sp218], D_8082A0E4[sp218], D_8082A0F0[sp218], 0);
             gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[sp21A], 4, 0);
 
+            const bool darkMedallion = icy || homeControl || (Archipelago_InDarkWorld() &&
+                CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldInventory"), 0));
+            if (darkMedallion) {
+                if (icy) {
+                    gDPSetGrayscaleColor(POLY_OPA_DISP++, 130, 233, 255, 255);
+                } else if (CHECK_QUEST_ITEM(sp218)) {
+                    gDPSetGrayscaleColor(POLY_OPA_DISP++, 68, 42, 95, 132);
+                } else {
+                    gDPSetGrayscaleColor(POLY_OPA_DISP++, 50, 50, 50, 255);
+                }
+                gSPGrayscale(POLY_OPA_DISP++, true);
+                gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 0);
+            }
             KaleidoScope_DrawQuadTextureRGBA32(gfxCtx, gItemIcons[ITEM_MEDALLION_FOREST + sp218], 24, 24, 0);
+            if (darkMedallion) {
+                gSPGrayscale(POLY_OPA_DISP++, false);
+            }
         }
     }
 

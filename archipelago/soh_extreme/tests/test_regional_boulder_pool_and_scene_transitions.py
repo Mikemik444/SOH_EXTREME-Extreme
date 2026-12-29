@@ -126,7 +126,7 @@ class SceneTransitionAgeTests(unittest.TestCase):
         self.assertIn('can_climb(bundle)) | can_use(Items.HOOKSHOT, bundle)', crater)
         # Age-dependent grave pull gates remain physical constraints: Ageless
         # equipment does not make Child Link an adult or make it nighttime.
-        self.assertIn('can_grab(bundle) & (is_adult(bundle) | at_night(bundle))', grave)
+        self.assertEqual(grave.count('can_grab(bundle) & (is_adult(bundle) | GraveTime(at_night(bundle), allow_day_pull=True))'), 2)
         self.assertIn('can_grab(bundle) & is_adult(bundle)', grave)
 
 

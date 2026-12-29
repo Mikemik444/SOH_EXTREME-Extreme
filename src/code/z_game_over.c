@@ -3,6 +3,8 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 
+extern void Archipelago_OnLocalGameOver(void);
+
 void GameOver_Init(PlayState* play) {
     play->gameOverCtx.state = GAMEOVER_INACTIVE;
 }
@@ -29,6 +31,7 @@ void GameOver_Update(PlayState* play) {
 
     switch (gameOverCtx->state) {
         case GAMEOVER_DEATH_START:
+            Archipelago_OnLocalGameOver();
             Message_CloseTextbox(play);
 
             gSaveContext.timerState = TIMER_STATE_OFF;

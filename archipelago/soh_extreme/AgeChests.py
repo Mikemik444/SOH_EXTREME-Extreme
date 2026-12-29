@@ -156,9 +156,11 @@ def retire_unreachable(world):
     progression when trimming itempool in the same way as scene transitions.
     """
     records = list(pairs(world))
-    if world.using_ut or not records: return 0
+    split_drops = getattr(world, "_split_drops", ())
+    if world.using_ut or not (records or split_drops): return 0
     state = world.multiworld.get_all_state(False, allow_partial_entrances=True)
     locations = [loc for pair in records for loc in pair]
+    locations.extend(split_drops)
     starter = CollectionState(world.multiworld)
     starter.sweep_for_advancements()
     inaccessible = [loc for loc in locations

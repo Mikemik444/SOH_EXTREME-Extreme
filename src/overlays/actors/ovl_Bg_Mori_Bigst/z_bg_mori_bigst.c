@@ -114,10 +114,16 @@ void BgMoriBigst_WaitForMoriTex(BgMoriBigst* this, PlayState* play) {
     if (Object_IsLoaded(&play->objectCtx, this->moriTexObjIndex)) {
         thisx->draw = BgMoriBigst_Draw;
         if (Flags_GetClear(play, thisx->room) && (GET_PLAYER(play)->actor.world.pos.y > 700.0f)) {
-            if (Flags_GetSwitch(play, (thisx->params >> 8) & 0x3F)) {
-                BgMoriBigst_SetupDone(this, play);
-            } else {
+            // Both floors share a room. Only the upper controller's own slots
+            // may restart a completed wave when returning as the other age.
+            if (!Flags_GetSwitch(play, (thisx->params >> 8) & 0x3F) ||
+                MegaSoul_RepeatChildPending(thisx, ACTOR_EN_TEST, 0)) {
                 BgMoriBigst_SetupStalfosFight(this, play);
+            } else if (MegaSoul_RepeatChildPending(thisx, ACTOR_EN_TEST, 1) ||
+                       MegaSoul_RepeatChildPending(thisx, ACTOR_EN_TEST, 2)) {
+                BgMoriBigst_SetupStalfosPairFight(this, play);
+            } else {
+                BgMoriBigst_SetupDone(this, play);
             }
         } else {
             BgMoriBigst_SetupNoop(this, play);

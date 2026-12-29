@@ -5,6 +5,7 @@
 #include "dungeon.h"
 #include "logic.h"
 
+#include "soh/frame_interpolation.h"
 extern "C" {
 #include "soh_assets.h"
 #include "z64.h"
@@ -396,11 +397,21 @@ extern "C" void Randomizer_DrawTriforcePieceGI(PlayState* play, GetItemEntry get
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+static void DrawWorldPickup(PlayState* play, Color_RGB8 color);
+
+extern "C" void Randomizer_DrawDarkWorldItem(PlayState* play, GetItemEntry*) {
+    DrawWorldPickup(play, { 31, 18, 56 });
+}
+
 extern "C" void Randomizer_DrawMysteryItem(PlayState* play, GetItemEntry* getItemEntry) {
     Color_RGB8 color = { 0, 60, 100 };
     if (CVarGetInteger(CVAR_COSMETIC("World.MysteryItem.Changed"), 0)) {
         color = CVarGetColor24(CVAR_COSMETIC("World.MysteryItem.Value"), color);
     }
+    DrawWorldPickup(play, color);
+}
+
+static void DrawWorldPickup(PlayState* play, Color_RGB8 color) {
 
     OPEN_DISPS(play->state.gfxCtx);
 

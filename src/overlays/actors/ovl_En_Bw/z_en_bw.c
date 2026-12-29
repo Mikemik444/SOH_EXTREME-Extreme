@@ -1,3 +1,5 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 /*
  * File: z_en_bw.c
  * Overlay: ovl_En_Bw
@@ -701,6 +703,7 @@ void func_809D0584(EnBw* this, PlayState* play) {
                 if (this->unk_23C == 0) {
                     Actor_ApplyDamage(&this->actor);
                     Actor_SetColorFilter(&this->actor, 0, 0x78, 0, 0x50);
+                    MegaSoul_ReportStun((Actor*)this);
                     func_809D03CC(this);
                     this->unk_248 = 0.0f;
                 }
@@ -885,12 +888,13 @@ void EnBw_Draw(Actor* thisx, PlayState* play2) {
     Matrix_Translate(thisx->world.pos.x, thisx->world.pos.y + ((thisx->scale.y - 0.013f) * 1000.0f), thisx->world.pos.z,
                      MTXMODE_NEW);
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
 
     gSPSegment(POLY_XLU_DISP++, 0x08,
                Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 0x20, 0x40, 1, 0, (play->gameplayFrames * -20) % 0x200,
                                   0x20, 0x80, 0, 0, 0, -20));
-    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 255, 0, 255);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, 255);
     Matrix_Scale(this->unk_248 * 0.01f, this->unk_248 * 0.01f, this->unk_248 * 0.01f, MTXMODE_APPLY);
     Matrix_ReplaceRotation(&play->billboardMtxF);
     gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);

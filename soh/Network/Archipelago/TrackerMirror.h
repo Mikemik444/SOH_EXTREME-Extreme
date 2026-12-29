@@ -14,8 +14,8 @@
 #include <vector>
 
 namespace SohExtreme {
-constexpr size_t kTrackerMaxEntries = 20000;
-constexpr size_t kTrackerMaxBytes = 2000000;
+constexpr size_t kTrackerMaxEntries = 30000;
+constexpr size_t kTrackerMaxBytes = 3000000;
 constexpr const char* kTrackerProtocol = "SOHExtremeFinder1";
 // Release metadata only. Display compatibility is defined by the wire format,
 // not by matching client/APWorld release labels (including future releases).
@@ -33,7 +33,7 @@ struct TrackerSnapshot {
     uint32_t slot = 0, manualCount = 0, ignoredCount = 0;
     uint32_t liveShields = 0xffffffffu; // 1 Deku, 2 Hylian; sentinel for standalone UT
     uint32_t liveTime = 0xffffffffu; // optional TIME extension: 0 day, 1 night
-    uint32_t liveClock = 0xffffffffu, liveTimeFlags = 0; // CLCK: raw clock and Dampe-all-night flag
+    uint32_t liveClock = 0xffffffffu, liveTimeFlags = 0; // CLCK: raw clock, bit 0 DampeAllNight, bit 1 DayGravePull
     uint32_t liveAmmo = 0xffffffffu, liveAmmoOwned = 0, liveRupees = 0, liveAmmoFlags = 0;
     uint64_t liveAmmoState = 0;
     uint32_t ammoRefills = 0; // proven renewable sources; absent extension keeps the last unit
@@ -42,6 +42,8 @@ struct TrackerSnapshot {
     std::vector<TrackerRow> rows;
     // Local presentation key only. Never read from the wire or used as proof.
     uint64_t viewRevision = 0;
+    // A refresh can reuse only the exact previously accepted row set.
+    uint64_t baseRevision = 0;
 };
 inline std::vector<uint8_t> DecodeTrackerBase64(const std::string& encoded) {
     if (encoded.empty() || encoded.size() % 4 || encoded.size() > ((kTrackerMaxBytes + 2) / 3) * 4)
@@ -92,10 +94,17 @@ inline TrackerSnapshot DecodeTrackerSnapshot(const std::string& encoded) {
         return result;
     };
     const uint8_t magic[] = {'S','E','F','T','1',0};
-    if (data.size() < sizeof(magic) || !std::equal(std::begin(magic), std::end(magic), data.begin()))
+    const uint8_t refresh[] = {'S','E','F','H','1',0};
+    const bool reuse = data.size() >= sizeof(refresh) &&
+                       std::equal(std::begin(refresh), std::end(refresh), data.begin());
+    if (!reuse && (data.size() < sizeof(magic) || !std::equal(std::begin(magic), std::end(magic), data.begin())))
         throw std::invalid_argument("Unknown tracker protocol");
     pos = sizeof(magic);
     TrackerSnapshot result;
+    if (reuse) {
+        result.baseRevision = integer(8);
+        if (!result.baseRevision) throw std::invalid_argument("Missing tracker base revision");
+    }
     result.nonce = text(); result.producer = text(); result.version = text();
     if (result.nonce.size() != 32 || result.producer.empty() || result.producer.size() > 64)
         throw std::invalid_argument("Invalid tracker session");
@@ -119,6 +128,9 @@ inline TrackerSnapshot DecodeTrackerSnapshot(const std::string& encoded) {
         throw std::invalid_argument("Checked location outside active set");
     const auto count = integer(4);
     if (count > kTrackerMaxEntries) throw std::invalid_argument("Too many tracker rows");
+    if (reuse && (count || !result.active.empty() || !result.checked.empty()))
+        throw std::invalid_argument("Unexpected rows in tracker refresh");
+    result.rows.reserve(count);
     std::set<int64_t> seen;
     for (uint64_t i = 0; i < count; ++i) {
         TrackerRow row;
@@ -139,7 +151,7 @@ inline TrackerSnapshot DecodeTrackerSnapshot(const std::string& encoded) {
         if (integer(4) != 0x4b434c43u) throw std::invalid_argument("Unknown tracker clock extension");
         result.liveClock = static_cast<uint32_t>(integer(4));
         result.liveTimeFlags = static_cast<uint32_t>(integer(4));
-        if (result.liveClock > 0xffffu || result.liveTimeFlags > 1)
+        if (result.liveClock > 0xffffu || result.liveTimeFlags > 3)
             throw std::invalid_argument("Invalid tracker clock state");
     }
     if (pos != data.size()) {
@@ -185,7 +197,11 @@ class TrackerRequestPacer {
 };
 class TrackerMirrorState {
   public:
+    // Only a previously accepted, complete snapshot may be acknowledged.
+    uint64_t AcknowledgedRevision() const { return hasSnapshot_ ? snapshot_.revision : 0; }
+    const std::string& Producer() const { return producer_; }
     void Reset(const std::string& nonce) {
+        manifestRevision_ = 0; partiallyVerified_ = false;
         nonce_ = nonce; snapshot_ = {}; producer_.clear(); hasSnapshot_ = false;
         request_ = 0; lastReceive_ = 0;
         displaySnapshot_ = {}; displayChecked_.clear(); displayDirty_ = true;
@@ -212,22 +228,56 @@ class TrackerMirrorState {
         // Unknown AP-only checks may coexist with perfectly valid evaluated
         // rows. Keep their display, but never let an incomplete inventory
         // evaluation authorize gameplay ammunition refills.
-        if (candidate.version.find("manifest-only") != std::string::npos ||
-            std::any_of(candidate.rows.begin(), candidate.rows.end(),
-                        [](const TrackerRow& row) { return row.state == 3; })) {
-            candidate.ammoRefills = 0;
+        const bool reuse = candidate.baseRevision != 0;
+        if (reuse) {
+            if (!hasSnapshot_ || candidate.producer != producer_ || candidate.version != snapshot_.version ||
+                candidate.baseRevision != snapshot_.revision || !candidate.active.empty() ||
+                !candidate.checked.empty() || !candidate.rows.empty()) {
+                error = "Tracker refresh has no matching base.";
+                return false;
+            }
+            candidate.active.swap(snapshot_.active);
+            candidate.checked.swap(snapshot_.checked);
+            candidate.rows.swap(snapshot_.rows);
+            candidate.baseRevision = 0;
+        } else {
+            manifestRevision_ = 0;
+            partiallyVerified_ = std::any_of(candidate.rows.begin(), candidate.rows.end(),
+                [](const TrackerRow& row) { return row.state == 3; });
+            displayDirty_ = true;
         }
-        producer_ = candidate.producer; snapshot_ = std::move(candidate);
-        hasSnapshot_ = true; displayDirty_ = true; lastReceive_ = now; error.clear(); return true;
+        if (candidate.version.find("manifest-only") != std::string::npos || partiallyVerified_)
+            candidate.ammoRefills = 0;
+        producer_ = candidate.producer;
+        snapshot_ = std::move(candidate);
+        if (reuse && !displayDirty_) {
+            // Refresh the display metadata without copying thousands of rows.
+            displaySnapshot_.request = snapshot_.request;
+            displaySnapshot_.revision = snapshot_.revision;
+            displaySnapshot_.received = snapshot_.received;
+            displaySnapshot_.manualCount = snapshot_.manualCount;
+            displaySnapshot_.ignoredCount = snapshot_.ignoredCount;
+            displaySnapshot_.liveShields = snapshot_.liveShields;
+            displaySnapshot_.liveTime = snapshot_.liveTime;
+            displaySnapshot_.liveClock = snapshot_.liveClock;
+            displaySnapshot_.liveTimeFlags = snapshot_.liveTimeFlags;
+            displaySnapshot_.liveAmmo = snapshot_.liveAmmo;
+            displaySnapshot_.liveAmmoOwned = snapshot_.liveAmmoOwned;
+            displaySnapshot_.liveRupees = snapshot_.liveRupees;
+            displaySnapshot_.liveAmmoFlags = snapshot_.liveAmmoFlags;
+            displaySnapshot_.liveAmmoState = snapshot_.liveAmmoState;
+        }
+        hasSnapshot_ = true; lastReceive_ = now; error.clear(); return true;
     }
     const TrackerSnapshot* Current(uint32_t slot, uint64_t received, const std::set<int64_t>& active,
                                    const std::set<int64_t>& checked, double now, std::string& status,
                                    uint32_t liveShields = 0xffffffffu, uint32_t liveTime = 0xffffffffu,
                                    uint32_t liveClock = 0xffffffffu, uint32_t liveTimeFlags = 0,
-                                   uint32_t liveAmmo = 0xffffffffu, uint64_t liveAmmoState = 0) const {
+                                   uint32_t liveAmmo = 0xffffffffu, uint64_t liveAmmoState = 0,
+                                   uint64_t manifestRevision = 0) const {
         if (!hasSnapshot_) { status = "Starting the automatic AP tracker..."; return nullptr; }
         if (now - lastReceive_ > 10.0) { status = "Tracker snapshot expired; waiting for a live update."; return nullptr; }
-        if (snapshot_.slot != slot || snapshot_.active != active) { status = "Tracker location manifest differs from this slot."; return nullptr; }
+        if (snapshot_.slot != slot || !MatchesManifest(active, manifestRevision)) { status = "Tracker location manifest differs from this slot."; return nullptr; }
         if (snapshot_.version.find("manifest-only") != std::string::npos) {
             status = "The AP tracker has only the seed manifest; access rules could not be evaluated.";
             return nullptr;
@@ -235,8 +285,6 @@ class TrackerMirrorState {
         // Rows marked unverified must not invalidate OTHER checks proven by
         // Universal Tracker.  Accept() has already revoked ammo permissions
         // from this snapshot, preserving the stricter gameplay safety rule.
-        const bool partiallyVerified = std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
-            [](const TrackerRow& row) { return row.state == 3; });
         if (snapshot_.received != received || snapshot_.checked != checked) {
             status = "Synchronizing AP items and checked locations with the selected evaluator..."; return nullptr;
         }
@@ -255,7 +303,7 @@ class TrackerMirrorState {
             (snapshot_.liveAmmo != liveAmmo || snapshot_.liveAmmoState != liveAmmoState)) {
             status = "Synchronizing Link's carried ammunition with the AP tracker..."; return nullptr;
         }
-        status = partiallyVerified
+        status = partiallyVerified_
             ? "Universal Tracker is running: verified checks are usable; entries marked [Unverified] have no proven access rule."
             : "Automatic AP tracker - all active checks evaluated with Universal Tracker rules.";
         return &snapshot_;
@@ -284,14 +332,14 @@ class TrackerMirrorState {
                                    const std::set<int64_t>& checked, double now, std::string& status,
                                    uint32_t liveShields = 0xffffffffu, uint32_t liveTime = 0xffffffffu,
                                    uint32_t liveClock = 0xffffffffu, uint32_t liveTimeFlags = 0,
-                                   uint32_t liveAmmo = 0xffffffffu, uint64_t liveAmmoState = 0) const {
+                                   uint32_t liveAmmo = 0xffffffffu, uint64_t liveAmmoState = 0,
+                                   uint64_t manifestRevision = 0) const {
         const auto* fresh = Current(slot, received, active, checked, now, status, liveShields,
-                                    liveTime, liveClock, liveTimeFlags, liveAmmo, liveAmmoState);
-        if (!hasSnapshot_ || snapshot_.slot != slot || snapshot_.active != active) return nullptr;
+                                    liveTime, liveClock, liveTimeFlags, liveAmmo, liveAmmoState, manifestRevision);
+        if (!hasSnapshot_ || snapshot_.slot != slot || !MatchesManifest(active, manifestRevision)) return nullptr;
         if (fresh == nullptr) {
             const bool unverified = snapshot_.version.find("manifest-only") != std::string::npos ||
-                std::any_of(snapshot_.rows.begin(), snapshot_.rows.end(),
-                    [](const TrackerRow& row) { return row.state == 3; });
+                                    partiallyVerified_;
             status = unverified
                 ? "Tracker evaluation unavailable: checks marked [Unverified] are NOT confirmed reachable."
                 : (now - lastReceive_ > 10.0
@@ -329,6 +377,16 @@ class TrackerMirrorState {
         return &displaySnapshot_;
     }
   private:
+    // The client increments this revision whenever it replaces its active ID set.
+    // Callers without a revision still compare every ID on every call.
+    bool MatchesManifest(const std::set<int64_t>& active, uint64_t revision) const {
+        if (revision && revision == manifestRevision_) return true;
+        if (snapshot_.active != active) return false;
+        manifestRevision_ = revision;
+        return true;
+    }
+    mutable uint64_t manifestRevision_ = 0;
+    bool partiallyVerified_ = false;
     mutable TrackerSnapshot displaySnapshot_;
     mutable std::set<int64_t> displayChecked_;
     mutable bool displayDirty_ = true;

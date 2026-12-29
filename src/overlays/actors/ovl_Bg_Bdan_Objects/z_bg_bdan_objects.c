@@ -126,7 +126,8 @@ void BgBdanObjects_Init(Actor* thisx, PlayState* play) {
         Collider_InitCylinder(play, &this->collider);
         Collider_SetCylinder(play, &this->collider, &this->dyna.actor, &sCylinderInit);
         thisx->world.pos.y += -79.0f;
-        if (Flags_GetClear(play, thisx->room)) {
+        if (Flags_GetClear(play, thisx->room) &&
+            !MegaSoul_RepeatChildPending(thisx, ACTOR_EN_BIGOKUTA, 0)) {
             Flags_SetSwitch(play, this->switchFlag);
             this->actionFunc = BgBdanObjects_SinkToFloorHeight;
         } else {

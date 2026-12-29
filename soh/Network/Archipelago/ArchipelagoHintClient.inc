@@ -159,7 +159,7 @@ std::string ArchipelagoClient::GetRevealedHintTargetsJson() const {
 bool ArchipelagoClient::LoadRevealedHintTargetsJson(const std::string& raw) {
     if (raw.size() > 8 * 1024 * 1024) return false;
     const auto rows = nlohmann::json::parse(raw, nullptr, false);
-    if (!rows.is_array() || rows.size() > 20000) return false;
+    if (!rows.is_array() || rows.size() > 30000) return false;
     std::map<ApHintIdentity, SohExtreme::HintTarget> next;
     for (const auto& row : rows) {
         if (!row.is_object()) return false;

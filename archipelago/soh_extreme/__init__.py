@@ -5,7 +5,7 @@ import pkgutil
 import json
 import dataclasses
 import logging
-from BaseClasses import Item, ItemClassification, CollectionState, Location, Tutorial
+from BaseClasses import Item, ItemClassification, CollectionState, Location, Tutorial, Entrance
 from rule_builder.cached_world import CachedRuleBuilderWorld
 from worlds.AutoWorld import WebWorld, LogicMixin
 from settings import Group, Bool
@@ -33,7 +33,7 @@ from ._vendor_oot_soh.ItemPool import (
     get_filler_item, give_starting_items,
 )
 from ._vendor_oot_soh.Hints import CreateNonlocalHints, CreateInGameHints
-from rule_builder.rules import Rule, Has, And, Or, True_, CanReachRegion, CanReachLocation
+from rule_builder.rules import Rule, Has, And, Or, True_, False_, CanReachRegion, CanReachLocation
 from ._vendor_oot_soh.Enums import Ages
 from ._vendor_oot_soh.LogicHelpers import (
     can_use, can_use_any, has_item, has_explosives, blast_or_smash, blue_fire,
@@ -47,13 +47,13 @@ from worlds.generic.Rules import add_rule
 from Options import OptionError
 from .Options import SohExtremeOptions, extreme_option_groups
 from .SongNotes import SONG_NOTE_LAYOUT, selected_song_names, song_note_mask
-from .ForkLocations import FORK_LOCATIONS, FORK_LOCATION_NAME_TO_ID, RETIRED_FORK_LOCATION_IDS, BREAKABLE_SIGNS
+from .ForkLocations import FORK_LOCATIONS, FORK_LOCATION_NAME_TO_ID, RETIRED_FORK_LOCATION_IDS, BREAKABLE_SIGNS, RESTRICTED_BREAK_SIGN_RCS
 # Feed cuts through the same room, age and time rules as their sign actor.
 # Preserve the original one-to-one native lookup used by other catalogues.
 FORK_LOCATIONS = FORK_LOCATIONS + BREAKABLE_SIGNS
 FORK_LOCATION_NAME_TO_ID = FORK_LOCATION_NAME_TO_ID | {loc.name: loc.address for loc in BREAKABLE_SIGNS}
 from .PhysicalChestTypes import CHEST_TYPES_BY_AP_ID
-from . import AgeChests, AgeInteractions
+from . import AgeChests, AgeInteractions, PhysicalChecks, DropVariants, TorchChecks, DarkWorld
 from .RegionalObjectSouls import (AREA_NAMES as OBJECT_SOUL_AREAS, active_souls as active_object_souls,
     soul_for_location as object_soul_for_location, soul_for_area as object_soul_for_area, area_from_region as object_soul_area_from_region)
 from .GrassSoulCatalog import (GRASS_AREAS, GRASS_RECEIPTS, GRASS_BY_AP_ID,
@@ -64,7 +64,7 @@ from .SpeechLocations import SPEECH_LOCATIONS, SPEECH_LOCATION_NAME_TO_ID
 from . import NpcSpeech, SceneTransitions, EntranceRandomizer, EntranceSpoiler
 from . import InteractionLocations, InteractionLogic
 from . import GossipRead
-from . import DestructibleChecks
+from . import DestructibleChecks, Expedition, Medallions
 from . import DivingRupeeChecks
 from .CheckDescriptions import CHECK_NAME_ALIASES, canonical_location_name, normalize_location_options
 from .NativeLogic import (
@@ -253,6 +253,9 @@ for _prefix, _base in (("Pot Soul", 9503000), ("Normal Boulder Soul", 9503100),
 EXTREME_ITEMS.update(SILVER_GROUP_ITEMS)
 EXTREME_ITEMS.update(InteractionLocations.EFFECT_ITEMS)
 EXTREME_ITEMS.update(InteractionLocations.AGE_SWITCH_ITEMS)
+DarkWorld.register_inventory(dict(item_table) | EXTREME_ITEMS)
+EXTREME_ITEMS.update(DarkWorld.DarkQuest.ITEMS)
+EXTREME_ITEMS.update(DarkWorld.INVENTORY)
 
 # AP currently exposes the vanilla dungeon layouts.  These sixteen groups are
 # exactly the native groups active in that topology.
@@ -695,6 +698,7 @@ class SohExtremeLogicState(LogicMixin):
         # do not call SohExtremeWorld.collect(), so a changed remote unlock must
         # invalidate our cached age-specific region graphs on demand.
         self._soh_extreme_slotlock_signature = {player: None for player in players}
+        self._soh_dark_progress = {}
         # The world roster is fixed for this state. Only the presence of a
         # SlotLock world is fixed, never its target slots or unlock items.
         self._soh_extreme_has_slotlock = any(w.game == "SlotLock" for w in parent.worlds.values())
@@ -725,6 +729,8 @@ class SohExtremeLogicState(LogicMixin):
         new_state._soh_extreme_virtual_swim = self._soh_extreme_virtual_swim.copy()
         new_state._soh_extreme_virtual_grab = self._soh_extreme_virtual_grab.copy()
         new_state._soh_extreme_slotlock_signature = self._soh_extreme_slotlock_signature.copy()
+        # Only immutable local event tuples cross fill branches, never views.
+        new_state._soh_dark_progress = self._soh_dark_progress.copy()
         # CollectionState.copy() chains every registered LogicMixin copy hook as
         #     ret = function(self, ret)
         # so every hook MUST return the copied state.
@@ -789,6 +795,14 @@ class SohExtremeLogicState(LogicMixin):
                     blocked = self._soh_extreme_adult_blocked_regions[player]
 
                 queue = deque(blocked)
+                roots = getattr(self, "_medal_entrypoints", {}).get(player)
+                if roots and (dc_world.options.starting_age == ("child" if age == Ages.CHILD else "adult")
+                              or self.has("Time Travel", player)):
+                    for root in roots:
+                        if root not in reachable:
+                            reachable.add(root)
+                            blocked.update(root.exits)
+                            queue.extend(root.exits)
                 if start not in reachable:
                     reachable.add(start)
                     blocked.update(start.exits)
@@ -900,9 +914,14 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
     item_name_to_id = dict(item_table) | EXTREME_ITEMS
     location_name_to_id = (dict(location_table) | FORK_LOCATION_NAME_TO_ID |
                            SPEECH_LOCATION_NAME_TO_ID | NpcSpeech.NAME_TO_ID | SceneTransitions.NAME_TO_ID | NPC_SPEECH_FALLBACK_NAME_TO_ID |
-                           ENEMY_DROP_LOCATION_NAME_TO_ID | InteractionLocations.NAME_TO_ID | AgeChests.NAME_TO_ID | AgeInteractions.NAME_TO_ID | GossipRead.NAME_TO_ID | DestructibleChecks.NAME_TO_ID | DivingRupeeChecks.NAME_TO_ID)
+                           ENEMY_DROP_LOCATION_NAME_TO_ID | PhysicalChecks.NAME_TO_ID | DropVariants.NAME_TO_ID | TorchChecks.NAME_TO_ID | InteractionLocations.NAME_TO_ID | AgeChests.NAME_TO_ID | AgeInteractions.NAME_TO_ID | GossipRead.NAME_TO_ID | DestructibleChecks.NAME_TO_ID | DivingRupeeChecks.NAME_TO_ID)
+    dark_world_locations = DarkWorld.registry(location_name_to_id)
+    location_name_to_id.update(dark_world_locations)
+    location_name_to_id.update(Expedition.registry())
+    location_name_to_id.update(Medallions.registry(location_name_to_id))
     item_name_groups = {k: set(v) for k, v in _create_groups(item_data_table).items() if k != "Everything"} | {
         "Extreme Abilities": {"Roll", "Grab / Power Bracelet", "Climb", "Crawl", "Adult Link Crawl", "Speak", "Open Chest", "Shovel", "Flow of Time", "Child Can Use Adult Items", "Adult Can Use Child Items", "Progressive Cross-Age Equipment"},
+        "Dark World Souls": {DarkWorld.PREFIX + name for name in DarkWorld.SOULS},
         "Extreme Souls": {name for name in EXTREME_ITEMS if name.endswith("Soul") or " Soul - " in name},
         "Song Notes": {name for name in EXTREME_ITEMS if name.startswith("Song Note ")} | set(PROGRESSIVE_SONG_ITEMS),
         "Silver Rupees": set(SILVER_GROUP_ITEMS),
@@ -913,8 +932,11 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         "Silver Rupee Checks": {loc.name for loc in FORK_LOCATIONS if loc.family == "silver"},
         "Scene Transitions": set(SceneTransitions.NAME_TO_ID),
         "NPC Speech Sanity": set(SPEECH_LOCATION_NAME_TO_ID) | set(NpcSpeech.NAME_TO_ID),
-        "Enemy Drops": set(ENEMY_DROP_LOCATION_NAME_TO_ID),
+        "Enemy Drops": set(ENEMY_DROP_LOCATION_NAME_TO_ID) | set(DropVariants.NAME_TO_ID),
+        "Light Torches": set(TorchChecks.NAME_TO_ID),
+        "Dark World": set(dark_world_locations),
         "Age Dependent Interactions": set(AgeInteractions.NAME_TO_ID),
+        "Enemy Stuns": {name for name, _ in PhysicalChecks.STUNS.values()},
         "Age Dependent Chests": set(AgeChests.NAME_TO_ID),
         "Breakable Signs": {loc.name for loc in BREAKABLE_SIGNS},
         "Gossip Stone Read Checks": set(GossipRead.NAME_TO_ID),
@@ -927,6 +949,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
     def __init__(self, multiworld, player):
         super().__init__(multiworld, player)
+        self._static_rules = {}
+        self._registered_nodes = {}
         self.item_pool = []
         self.preplaced_items = []
         self.included_locations = {}
@@ -960,6 +984,50 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # Older user options, scripts, and UT snapshots may use the original
         # physical labels. Keep one canonical location object and protocol ID.
         return super().get_location(canonical_location_name(location_name))
+
+    def _resolve_static(self, rule):
+        """Reuse identical, unconditional rule nodes within this player's graph.
+
+        Resolve options, dynamic fields and custom rules through AP as usual.
+        The compound key includes child order and identity, including the
+        region/age-specific nodes AP resolved. Retain those nodes until the
+        cache is released so an identity cannot be reused.
+        """
+        kind = type(rule)
+        if rule.options:
+            return rule.resolve(self)
+        cache = self._static_rules
+        if kind is Has and type(rule.item_name) is str and type(rule.count) is int:
+            key = (kind, rule.item_name, rule.count)
+        elif kind is True_ or kind is False_:
+            key = kind
+        elif kind in (And, Or) and hasattr(kind, "from_resolved"):
+            nodes = tuple(self._resolve_static(c) for c in rule.children)
+            key = (kind, *map(id, nodes))
+            if key not in cache:
+                cache[key] = (kind.from_resolved(self, list(nodes)), nodes)
+            return cache[key][0]
+        else:
+            return rule.resolve(self)
+        if key not in cache:
+            cache[key] = rule.resolve(self)
+        return cache[key]
+
+    def set_rule(self, spot, rule):
+        if isinstance(rule, Rule):
+            rule = self._resolve_static(rule)
+            self.register_rule_dependencies(rule)
+            if isinstance(spot, Entrance):
+                self._register_rule_indirects(rule, spot)
+        super().set_rule(spot, rule)
+
+    def register_rule_dependencies(self, rule):
+        # The parent merges sets. Repeating that walk for the identical
+        # resolved object adds nothing. Entrance indirects remain per-spot.
+        if id(rule) not in self._registered_nodes:
+            super().register_rule_dependencies(rule)
+            self._registered_nodes[id(rule)] = rule
+
 
     def set_completion_rule(self, goal: Rule = None) -> None:
         if not self.options.true_no_logic:
@@ -998,6 +1066,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             return goal
 
         if prefill_state is None:
+            if self.options.early_light_medal.value and Items.LIGHT_MEDALLION in item_pool:
+                self._reserve_early_reward(item_pool, locations)
             for item in item_pool:
                 if item in self.pre_fill_pool:
                     self.pre_fill_pool.remove(item)
@@ -1062,6 +1132,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
         slot_data = passthrough[self.game]
         self.passthrough = dict(slot_data)
+        if "extreme_active_locations" in self.passthrough:
+            self.passthrough["extreme_active_locations"] = frozenset(slot_data["extreme_active_locations"])
         option_snapshot = slot_data.get("extreme_all_options", slot_data)
 
         restored = 0
@@ -1135,7 +1207,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # A generated map may have physical grotto actors with no accessible
         # incoming route. Reconstruct only network locations that the server
         # actually enabled; do not respawn retired checks in UT.
-        if not AgeInteractions.include_source(self, loc.address):
+        if self.options.shuffle_enemy_drops.value <= 1 and not AgeInteractions.include_source(self, loc.address):
             return False
         if loc.address == 9800484 and EntranceRandomizer.enabled(self) and self.options.triforce_hunt.value:
             # Exact room routing cannot grant entry through the absent final boss key.
@@ -1164,11 +1236,17 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             return bool(o.shuffle_bushes.value)
         if loc.family == "icicle": return bool(o.shuffle_icicles.value)
         if loc.family == "red_ice": return bool(o.shuffle_red_ice.value)
-        if loc.family == "break_sign": return bool(o.breakable_sign_checks.value)
+        if loc.family == "break_sign":
+            if loc.rc in RESTRICTED_BREAK_SIGN_RCS:
+                # Kakariko can have just an Adult reward. Restore its source
+                # before age splitting only for seeds that placed a check.
+                return (self.using_ut and "extreme_active_locations" in self.passthrough
+                        and AgeInteractions.include_source(self, loc.address))
+            return bool(o.breakable_sign_checks.value)
         if loc.family == "sign": return o.shuffle_signs.value in (3, 4) or (o.shuffle_signs.value == 1 and loc.dungeon) or (o.shuffle_signs.value == 2 and not loc.dungeon)
         if loc.family == "beggar": return bool(o.shuffle_beggar.value)
         if loc.family == "chest_minigame": return bool(o.shuffle_chest_minigame.value)
-        if loc.family == "wonder": return o.shuffle_wonder_items.value == 3 or (o.shuffle_wonder_items.value == 1 and loc.dungeon) or (o.shuffle_wonder_items.value == 2 and not loc.dungeon)
+        if loc.family == "wonder": return o.shuffle_wonder_items.value in (3, 4) or (o.shuffle_wonder_items.value == 1 and loc.dungeon) or (o.shuffle_wonder_items.value == 2 and not loc.dungeon)
         # Start With silver rupees satisfies the puzzle state instead of exposing the individual rupees as AP checks.
         if loc.family == "silver": return o.shuffle_silver.value in (1, 2)
         if loc.family == "butterfly_fairy": return bool(o.shuffle_butterfly_fairies.value)
@@ -1375,6 +1453,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # enemy actor placement extracted from oot.o2r.  These are NOT
         # progression-excluded: normal AP fill is allowed to place progression
         # here, and set_rules() installs Soul + combat/access requirements.
+        self._enemy_checks, self._split_drops, self._drop_labels = [], [], {}
+        TorchChecks.create(self, actual_regions)
         if self.options.shuffle_enemy_drops.value:
             enemy_added = 0
             enemy_fallback = 0
@@ -1390,10 +1470,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                         f"region {enemy_drop.region_token!r}. Generation stopped rather "
                         "than treating an unknown location as reachable from Menu."
                     )
-                region.locations.append(
-                    SohExtremeLocation(self.player, enemy_drop.name, enemy_drop.address, region)
-                )
-                enemy_added += 1
+                DropVariants.create(self, enemy_drop, region)
+            enemy_added = len(self._enemy_checks)
 
             logger.info(
                 "SOH-EXTREME added %d exact per-placement enemy defeat checks "
@@ -1533,6 +1611,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 + ", ".join(missing_exact_anchors)
             )
 
+        PhysicalChecks.create_locations(self, actual_regions)
         AgeChests.create_interactions(self)
 
     def _generate_stock_foundation(self) -> None:
@@ -1658,7 +1737,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         create_item_pool(self)
         if self.options.triforce_hunt:
             create_triforce_pieces(self)
-        create_filler_item_pool(self)
+        if not self._tracker_replay_only():
+            create_filler_item_pool(self)
         self.set_completion_rule()
 
     def generate_early(self) -> None:
@@ -1731,6 +1811,65 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             result.append(Locations(loc.name))
         return result
 
+    def _request_early_light_medal(self):
+        # Unrestricted rewards use AP's shared early pool, including remote
+        # checks. Do not duplicate an existing pocket reward or plando.
+        mw = self.multiworld
+        name = str(Items.LIGHT_MEDALLION)
+        if any(item.name == name for item in mw.precollected_items[self.player]):
+            raise OptionError("early_light_medal requires a check. Remove Light Medallion from starting inventory.")
+        if self.options.shuffle_dungeon_rewards == "anywhere":
+            if (any(i.player == self.player and i.name == name and i.location is None for i in mw.itempool)
+                    and not mw.local_early_items[self.player].get(name)):
+                mw.early_items[self.player][name] = 1
+
+    def _reserve_early_reward(self, item_pool, locations):
+        # Restricted rewards never enter AP's ordinary fill. Use the same
+        # candidate list and item rules as their normal dungeon prefill.
+        reward = Items.LIGHT_MEDALLION
+        if reward not in item_pool:
+            return
+        pocket = (self.get_location(str(Locations.LINKS_POCKET))
+                  if self.options.start_with_links_pocket != "nothing" else None)
+        if pocket and pocket.item and pocket.item.name == str(reward) and pocket.item.player == self.player:
+            item_pool.remove(reward)
+            self.pre_fill_pool.remove(reward)
+            return
+        item = self.create_item(str(reward))
+        state = CollectionState(self.multiworld)
+        state.sweep_for_advancements(locations=(loc for loc in self.multiworld.get_filled_locations()
+                                               if loc.address is None))
+        for loc in self.get_empty_locations_from_list_shuffled(locations):
+            if loc.address is not None and loc.can_fill(state, item, True):
+                loc.place_locked_item(item)
+                self.preplaced_items.append(item)
+                item_pool.remove(reward)
+                self.pre_fill_pool.remove(reward)
+                return
+        # The ordinary prefill may still have a legal sphere 1 placement.
+        # The final sphere check below enforces the bound in either case.
+
+    @staticmethod
+    def _verify_early_light_medals(multiworld, players):
+        """Check actual sendable spheres after plando, fill and balancing."""
+        from itertools import islice
+        pending = set(players)
+        if not pending:
+            return
+        for index, sphere in enumerate(islice(multiworld.get_sendable_spheres(), 2)):
+            if not sphere:
+                break  # AP follows an empty sphere with the unreachable remainder.
+            for loc in sphere:
+                if loc.item.player in pending and loc.item.name == str(Items.LIGHT_MEDALLION):
+                    pending.remove(loc.item.player)
+                    logger.info("SOH-EXTREME verified Early Light Medal for player %d in sphere %d",
+                                loc.item.player, index)
+            if not pending:
+                return
+        names = ", ".join(multiworld.player_name[p] for p in sorted(pending))
+        raise OptionError(f"early_light_medal requires a Light Medallion check in sphere 0 or 1 for {names}. "
+                          "Use shuffle_dungeon_rewards: anywhere and check plando, item links and locality rules.")
+
     def pre_fill(self) -> None:
         AgeChests.route_vanilla_chests(self)
         if hasattr(self, "_extreme_room_compiler"):
@@ -1744,6 +1883,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             return
 
         # The official own-dungeon helper already guards unknown location names.
+        if self.options.early_light_medal.value:
+            self._request_early_light_medal()
         pre_fill_own_dungeon_items(self)
         pre_fill_dungeon_rewards(self)
         pre_fill_songs(self)
@@ -1819,9 +1960,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # Age-specific scene/door checks are constructed before entrance shuffle.
         # Retire only variants that are physically unreachable for their age
         # with every item, before Archipelago assigns an item to that check.
+        InteractionLogic.trim_absent_switch_ages(self)
         SceneTransitions.retire_unreachable_age_checks(self)
         AgeChests.retire_unreachable(self)
-        InteractionLogic.trim_absent_switch_ages(self)
 
         # With Goal Reachable + Full, optional unreachable checks likewise must
         # be removed before placement. Keep goal and reachable checks intact.
@@ -1832,8 +1973,14 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # every accessible switch, grotto enemy and conversation in the pool.
         from .FrontierFill import retire_unreachable_physical_actor_checks
         retire_unreachable_physical_actor_checks(self)
+        DarkWorld.create(self)
+        Expedition.add(self)
+        Medallions.create(self)
 
     def create_item(self, name: str, create_as_event: bool = False, classification: ItemClassification = None):
+        if name in DarkWorld.CHARTS:
+            return SohExtremeItem(name, ItemClassification.useful,
+                                  None if create_as_event else EXTREME_ITEMS[name], self.player)
         if name in EXTREME_ITEMS:
             # Every SOH-EXTREME ability, Soul, Shovel/Flow item and individual Song
             # Note is real progression.  Keep the AP advancement bit set so remote
@@ -1886,7 +2033,12 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         return int(self.passthrough.get("regional_soul_catalog_revision", 0)) if self.using_ut else 1
 
     def _object_souls(self, kind, mode):
-        return active_object_souls(kind, mode, revision=self._regional_soul_revision())
+        areas = ()
+        if (kind == "Pot Soul" and mode in (2, 3) and self.options.add_dark_world.value
+                and self.options.dark_world_master_quest.value):
+            areas = DarkWorld.DarkQuest.MQ_POT_AREAS
+        return active_object_souls(kind, mode, revision=self._regional_soul_revision(),
+                                   extra_pot_areas=areas)
 
     def _grass_souls(self, mode):
         return active_soul_items(mode, self.options.shuffle_section_count.value,
@@ -1908,6 +2060,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
     @classmethod
     @lru_cache(maxsize=4096)
     def _song_for_note(cls, note_name: str):
+        if note_name.startswith(DarkWorld.PREFIX):
+            song, notes = cls._song_for_note(note_name[len(DarkWorld.PREFIX):])
+            return (DarkWorld.PREFIX + song, notes) if song else (None, None)
         for song_name, notes in cls.SONG_NOTE_GROUPS.items():
             if note_name in notes or note_name == f"Progressive {song_name}":
                 return song_name, notes
@@ -1927,7 +2082,10 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             return False
 
         virtual = state._soh_extreme_virtual_songs.setdefault(self.player, set())
-        collected = sum(state.has(note, self.player) for note in notes) + state.count(f"Progressive {song_name}", self.player)
+        if song_name.startswith(DarkWorld.PREFIX):
+            collected = state.count(DarkWorld.PREFIX + "Progressive " + song_name[len(DarkWorld.PREFIX):], self.player)
+        else:
+            collected = sum(state.has(note, self.player) for note in notes) + state.count(f"Progressive {song_name}", self.player)
         complete = collected >= len(notes)
 
         if complete and song_name not in virtual:
@@ -1954,6 +2112,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
     def _combined_soul_aliases(self, item_name: str):
         """Global Souls grant virtual regional event receipts only in combined mode."""
+        if item_name.startswith(DarkWorld.PREFIX):
+            return tuple(DarkWorld.PREFIX + alias for alias in
+                         self._combined_soul_aliases(item_name[len(DarkWorld.PREFIX):]))
         if not item_name.endswith(" Soul"):
             return ()
         o = self.options
@@ -1972,6 +2133,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         return ()
 
     def collect(self, state, item: Item) -> bool:
+        if self.options.add_dark_world.value or self.options.enable_medallion_except_light_has_effects.value:
+            state._dark_revision = getattr(state, '_dark_revision', 0) + 1
         # Stock SoH already expands Shuffle Swim to THREE Progressive Scale items:
         #   #1 = Bronze/basic surface swim, #2 = Silver, #3 = Golden.
         # SOH-EXTREME additionally exposes a virtual ``Swim`` event for custom
@@ -2017,6 +2180,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         return changed
 
     def remove(self, state, item: Item) -> bool:
+        if self.options.add_dark_world.value or self.options.enable_medallion_except_light_has_effects.value:
+            state._soh_dark_progress.pop(self.player, None)
+            state._dark_revision = getattr(state, '_dark_revision', 0) + 1
         if self.options.shuffle_swim.value and item.name == "Progressive Scale":
             # Keep the virtual Swim event synchronized with the real progressive
             # count. The event exists while at least one physical scale exists.
@@ -2084,36 +2250,26 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         Dungeon keys, equipment, rewards, overworld door keys, Skeleton Key, etc.
         are never precollected or deleted by this function.
         """
-        removed = 0
-
-        def remove_item(item) -> None:
-            nonlocal removed
-            if item in self.multiworld.itempool:
-                self.multiworld.itempool.remove(item)
-            if item in self.item_pool:
-                self.item_pool.remove(item)
-            removed += 1
-
-        # Remove every selected whole-song copy, including plentiful copies
-        # and songs already completed by starting inventory. Final pool sizing
-        # restores filler if fewer notes than removed songs still need placing.
-        if replace_songs:
-            selected = selected_song_names(self.options)
-            for item in list(reversed(self.multiworld.itempool)):
-                if item.player == self.player and item.name in selected:
-                    remove_item(item)
-
-        # IMPORTANT: scan multiworld.itempool, not just self.item_pool.
-        # SoH's create_filler_item_pool() puts its filler and traps directly here.
-        for item in list(reversed(self.multiworld.itempool)):
-            if removed >= count:
+        # Select actual instances in reverse pool order, then compact each
+        # list once. Item equality alone also matches other copies of the
+        # same name, which may have a different classification.
+        pool = self.multiworld.itempool
+        selected = selected_song_names(self.options) if replace_songs else set()
+        discard = {id(i) for i in pool if i.player == self.player and i.name in selected}
+        for item in reversed(pool):
+            if len(discard) >= count:
                 break
-            if item.player != self.player:
-                continue
-            if item.classification & ItemClassification.progression:
-                continue
-            remove_item(item)
+            if item.player == self.player and not item.advancement:
+                discard.add(id(item))
+        removed = len(discard)
+        pool[:] = [i for i in pool if id(i) not in discard]
+        self.item_pool[:] = [i for i in self.item_pool if id(i) not in discard]
 
+        # The all-items graph must see both age variants before it can prove
+        # which dungeons are accessible. Settle any provisional excess in pre_fill.
+        if removed < count and self.options.switch_flag_item.value == 2:
+            self._pending_switch_slots = count - removed
+            return
         if removed < count:
             raise Exception(
                 f"SOH-EXTREME needs {count} pool slots but only found {removed} replaceable slots. "
@@ -2125,6 +2281,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
     # They mirror the fork's central MegaSoulAllowsLocation()/interaction gates.
     def set_rules(self) -> None:
         generate_prices(self)
+        DarkWorld.DarkQuest.generate_scrub_prices(self)
         if hasattr(self, "_extreme_room_compiler"):
             from .SilverRoomLogic import install_silver_routes
             install_silver_routes(self)
@@ -2170,7 +2327,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             only the new SOH-EXTREME rule, register its dependencies, then use AP's
             callable-compatible ``add_rule`` to preserve the inherited rule.
             """
-            resolved = rule.resolve(self) if isinstance(rule, Rule) else rule
+            resolved = self._resolve_static(rule) if isinstance(rule, Rule) else rule
             if isinstance(resolved, Rule.Resolved):
                 self.register_rule_dependencies(resolved)
                 if register_indirects:
@@ -2215,22 +2372,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         InteractionLogic.set_rules(self, add_resolved_rule)
 
         # Use one catalogue-driven rule implementation for generation and UT.
-        from .EnemyDropRules import encounter_key, enemy_drop_rule
-        if o.shuffle_enemy_drops.value:
-            encounters = {}
-            for enemy_drop in ENEMY_DROP_LOCATIONS:
-                if not self._enemy_location_enabled(enemy_drop):
-                    continue
-                try:
-                    enemy_location = self.get_location(enemy_drop.name)
-                except KeyError as error:
-                    raise OptionError(f"Missing active enemy location: {enemy_drop.name}") from error
-                # Identical spawns in one room can share their immutable rule.
-                # Register dependencies separately for each physical location.
-                key = encounter_key(enemy_drop)
-                if key not in encounters:
-                    encounters[key] = enemy_drop_rule(self, enemy_drop).resolve(self)
-                add_resolved_rule(enemy_location, encounters[key], register_indirects=True)
+        DropVariants.install(self, add_resolved_rule)
+        TorchChecks.install(self, add_resolved_rule)
 
         def speech_item_for(location_name: str) -> str:
             upper = location_name.upper()
@@ -2811,7 +2954,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
         # Exact external ways into the main Lost Woods:
         #   A) Kokiri Forest climb (installed above)
-        #   B) Goron City bomb/bombchu route + Rock/Boulder Soul
+        #   B) Goron City via the boulder barrier and the free tunnel
         #   C) Zora's River underwater shortcut + Silver Scale or usable Iron Boots
         #
         # Shuffle Swim keeps all three physical Progressive Scale counts. The
@@ -2830,13 +2973,18 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             source_upper = source_region.name.upper()
             for entrance in source_region.exits:
                 target = getattr(entrance, "connected_region", None)
-                if target is None or target.name != lw_name:
+                if target is None:
                     continue
-
-                if "GORON" in source_upper or "GC WOODS WARP" in source_upper:
-                    self.set_rule(entrance, gc_route)
+                # The scene boundary is on the Woods side of the boulders.
+                # Keep both stock tunnel directions free and preserve the
+                # warp-open event when crossing the barrier inside the city.
+                if (source_region.name, target.name) in (
+                    (str(Regions.GORON_CITY), str(Regions.GC_WOODS_WARP)),
+                    (str(Regions.GC_WOODS_WARP), str(Regions.GORON_CITY)),
+                ):
+                    add_resolved_rule(entrance, gc_route, register_indirects=True)
                     gc_lw_edges.append(entrance)
-                elif "ZORA" in source_upper or "ZR FROM SHORTCUT" in source_upper:
+                elif target.name == lw_name and ("ZORA" in source_upper or "ZR FROM SHORTCUT" in source_upper):
                     self.set_rule(entrance, scale_route)
                     zr_lw_edges.append(entrance)
 
@@ -2854,7 +3002,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         #
         #   1) DMT rockfall -> summit -> DMC upper entry: requires Climb when
         #      Climb is shuffled.  Stock keeps the shield/adult safety checks.
-        #   2) Lost Woods <-> Goron City shortcut: requires bombs/bombchus and
+        #   2) Goron City tunnel barrier: requires bombs/bombchus and
         #      Rock/Boulder Soul when that soul is shuffled.
         #   3) Darunia chamber -> DMC pots entry: adult route requires Grab and,
         #      because opening the adult Darunia route depends on the Goron NPC,
@@ -2870,17 +3018,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 target = getattr(entrance, "connected_region", None)
                 if target is not None and target.name == dmt_summit_name:
                     add_resolved_rule(entrance, climb_rule(), register_indirects=True)
-
-        # Fix the reverse Lost Woods -> GC shortcut as well.  The forward edge
-        # is already guarded by gc_route above, but stock LOST_WOODS ->
-        # GC_WOODS_WARP is otherwise unconditional.
-        lw_region = actual_regions.get(str(Regions.LOST_WOODS))
-        gc_warp_name = str(Regions.GC_WOODS_WARP)
-        if lw_region is not None:
-            for entrance in lw_region.exits:
-                target = getattr(entrance, "connected_region", None)
-                if target is not None and target.name == gc_warp_name:
-                    add_resolved_rule(entrance, gc_route, register_indirects=True)
 
         darunia_region = actual_regions.get(str(Regions.GC_DARUNIAS_CHAMBER))
         dmc_pots_entry_name = str(Regions.DMC_LOWER_LOCAL)
@@ -4640,14 +4777,9 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 except Exception:
                     pass
 
-        # Darunia's Chamber must inherit the *door-opening* condition.  Stock AP
-        # can contract Goron City/Darunia into one broad region, which exposed the
-        # pots with only Pot Soul + a break method.  Native EXTREME allows:
-        #   Child: usable Zelda's Lullaby (therefore Ocarina + required buttons,
-        #          and with note shuffle all six Lullaby notes via the virtual song)
-        #   Adult: stop the rolling Goron first.
-        # The stock/native parent route still supplies any additional conditions;
-        # this rule restores the missing door event itself.
+        # AP can contract the chamber into Goron City. Keep its checks on
+        # the same child door rule as the entrance, even after contraction.
+        from ._vendor_oot_soh.location_access.overworld.goron_city import child_chamber_access
         for location in self.get_locations():
             parent = location.parent_region.name.upper() if location.parent_region else ""
             if parent != "GC DARUNIAS CHAMBER" and not location.name.startswith("GC Darunia "):
@@ -4656,7 +4788,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             if bundle is None:
                 continue
 
-            child_route = is_child(bundle) & can_use(Items.ZELDAS_LULLABY, bundle)
+            child_route = child_chamber_access(bundle)
             adult_stopper = (
                 has_explosives(bundle)
                 | can_use(Items.FAIRY_BOW, bundle)
@@ -4720,24 +4852,6 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             ):
                 try:
                     require(self.get_location(location_name), "Climb")
-                except Exception:
-                    pass
-
-        # Royal Family's Tomb enemy placements inherit the tomb-opening event.
-        # The entrance is not merely "Graveyard reachable": Zelda's Lullaby must
-        # actually be playable.  can_use() includes Ocarina/button requirements,
-        # and SOH-EXTREME's note shuffle only creates the virtual Lullaby after all
-        # six Zelda notes have been collected.
-        royal_tomb_region = getattr(Regions, "GRAVEYARD", None)
-        if royal_tomb_region is None:
-            royal_tomb_region = getattr(Regions, "THE_GRAVEYARD", None)
-        if royal_tomb_region is not None:
-            royal_tomb_open = can_use(Items.ZELDAS_LULLABY, (royal_tomb_region, self))
-            for enemy_drop in ENEMY_DROP_LOCATIONS:
-                if enemy_drop.scene_id != 0x41:
-                    continue
-                try:
-                    require_native_existing(self.get_location(enemy_drop.name), royal_tomb_open)
                 except Exception:
                     pass
 
@@ -4943,19 +5057,41 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         # Preserve that same predicate when connections or checks are copied.
         SceneTransitions.install_rules(self)
         EntranceRandomizer.finalize_room_graph(self)
+        InteractionLogic.gate_castle_barrier(self, add_resolved_rule)
         InteractionLogic.gate_dungeon_rooms(self, add_resolved_rule)
         InteractionLogic.gate_rewards(self, add_resolved_rule)
         GossipRead.install_rules(self)
         DestructibleChecks.install_rules(self)
         DivingRupeeChecks.install_rules(self)
+        PhysicalChecks.install_rules(self, add_resolved_rule)
         AgeChests.install_rules(self)
+        self._static_rules.clear()
+        self._registered_nodes.clear()
         AgeChests.finalize_ut_manifest(self)
+        if self.using_ut:
+            DarkWorld.create(self)
+            Expedition.add(self)
+            Medallions.create(self)
+            if self.options.add_dark_world.value:
+                # Verify the final layout, including checks created after mirroring.
+                expected = {i for i in self.passthrough['extreme_active_locations'] if i >= DarkWorld.OFFSET}
+                actual = {l.address for l in self.get_locations() if l.address is not None and l.address >= DarkWorld.OFFSET}
+                if actual != expected:
+                    from Options import OptionError
+                    raise OptionError('Dark World manifest does not match the physical source list')
 
     def connect_entrances(self):
         EntranceRandomizer.connect(self)
 
+    def _tracker_replay_only(self):
+        return self.using_ut and self.passthrough.get("_soh_tracker_replay_only", False)
+
     def create_items(self) -> None:
         self._create_stock_item_pool()
+        # The in-game workers replay ReceivedItems. Keep starting events,
+        # prefill metadata and goal setup, but never roll a second seed pool.
+        if self._tracker_replay_only():
+            return
 
         # Official oot_soh has already sized the *actual global player pool* to
         # the available fill capacity.  Much of oot_soh's filler is appended
@@ -4994,7 +5130,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         ]
         extras.extend(name for enabled, name in toggles if enabled.value)
         extras.extend(self._object_souls("NPC Soul", o.shuffle_npc_soul.value))
-        extras.extend(active_object_souls("Pot Soul", o.shuffle_pot_soul.value))
+        extras.extend(self._object_souls("Pot Soul", o.shuffle_pot_soul.value))
         extras.extend(active_object_souls("Rock Soul", o.shuffle_rock_soul.value))
         for boulder_kind in ("Normal Boulder Soul", "Red Boulder Soul", "Silver Boulder Soul", "Golden Boulder Soul"):
             extras.extend(self._object_souls(boulder_kind, o.shuffle_boulder_soul.value))
@@ -5100,6 +5236,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
                 extras.extend([silver_name] * silver_pool_copies)
         elif o.shuffle_silver.value == 2:
             extras.extend(VANILLA_SILVER_GROUP_TOTALS)
+        # DarkWorld.create adds layout-specific Silver Rupee items to its
+        # own pool once the second set of locations has been created.
 
         # Shuffle Grab is not a separate network item. Native SOH-EXTREME adds
         # one extra physical Strength Upgrade and consumes its first copy as the
@@ -5176,6 +5314,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         selected_songs = selected_song_names(o)
         if extras or selected_songs:
             self._remove_replaceable_items(len(extras), replace_songs=bool(selected_songs))
+            target_player_pool_size += getattr(self, "_pending_switch_slots", 0)
         if extras:
             new_items = [self.create_item(name) for name in extras]
             self.item_pool.extend(new_items)
@@ -5313,6 +5452,11 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             )
 
 
+    @classmethod
+    def stage_fill_hook(cls, multiworld, progitempool, usefulitempool, filleritempool, fill_locations):
+        from .FrontierFill import mixed_progression
+        mixed_progression(multiworld, progitempool, fill_locations)
+
     def fill_hook(self, progitempool, usefulitempool, filleritempool, fill_locations) -> None:
         """Reserve a guaranteed progression backbone before AP's normal fill."""
         super().fill_hook(progitempool, usefulitempool, filleritempool, fill_locations)
@@ -5344,15 +5488,19 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
 
     @classmethod
     def stage_pre_output(cls, multiworld) -> None:
-        # Archipelago owns final multiworld fill and accessibility validation.
-        # FrontierFill provides validate_filled_world (called in post_fill),
-        # not validate_final_multiworld. Do not import a nonexistent function
-        # after the seed has successfully completed placement and validation.
+        from . import FastPlaythrough
+        cls._verify_early_light_medals(multiworld, (
+            p for p in multiworld.player_ids if multiworld.worlds[p].game == cls.game
+            and multiworld.worlds[p].options.early_light_medal.value
+        ))
+        FastPlaythrough.install(multiworld)
         from .HintAreas import prepare_hint_areas
         for player in multiworld.player_ids:
             world = multiworld.worlds[player]
             if world.game == cls.game:
                 prepare_hint_areas(world)
+        from .SeedValidation import validate_final_seed
+        validate_final_seed(multiworld, cls.game)
 
     def write_spoiler(self, spoiler_handle) -> None:
         """Append the exact route table actually sent to the SOH client.
@@ -5378,6 +5526,11 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         )
 
     def fill_slot_data(self):
+        # Publish the exact snapshot that passed the post-balancing replay.
+        # In particular, do not roll another bootstrap seed or hint selection.
+        verified = getattr(self, "_verified_slot_data", None)
+        if verified is not None:
+            return verified
         # Publish every resolved option directly.  Dynamic seed state that is not
         # an Option is added below.  This makes SOH-EXTREME slot data independent
         # from SohWorld.fill_slot_data() and gives Universal Tracker a complete
@@ -5509,15 +5662,15 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         cv("ShuffleSigns", min(3, o.shuffle_signs.value))
         cv("ShuffleBeggar", o.shuffle_beggar.value)
         cv("ShuffleChestMinigame", o.shuffle_chest_minigame.value)
-        cv("ShuffleWonderItems", o.shuffle_wonder_items.value)
+        cv("ShuffleWonderItems", min(3, o.shuffle_wonder_items.value))
         cv("ShuffleSilver", o.shuffle_silver.value)
         cv("ShuffleButterflyFairies", o.shuffle_butterfly_fairies.value)
         # Enemy-drop randomization is a first-class AP option. It randomizes the
         # native ordinary-enemy drop table; Enemy Soul separately controls whether
         # ordinary enemies are allowed to die.
-        cv("ShuffleEnemyDrops", o.shuffle_enemy_drops.value)
+        cv("ShuffleEnemyDrops", int(bool(o.shuffle_enemy_drops.value)))
         cv("ShuffleBeanSouls", o.shuffle_bean_souls.value)
-        cv("ShuffleFreestanding", data["shuffle_freestanding_items"])
+        cv("ShuffleFreestanding", min(3, data["shuffle_freestanding_items"]))
         # AP permits buying a first shield/tunic; native refill-only mode would
         # make the Buy Deku Shield event promise an unobtainable shield.
         cv("ShopShieldsTunicsGate", 0)
@@ -5540,8 +5693,8 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         cv("ScrubsPricesAffordable", data["scrub_affordable_prices"])
         cv("ShuffleBeehives", data["shuffle_beehives"])
         cv("ShuffleCows", data["shuffle_cows"])
-        cv("ShufflePots", data["shuffle_pots"])
-        cv("ShuffleCrates", data["shuffle_crates"])
+        cv("ShufflePots", min(3, data["shuffle_pots"]))
+        cv("ShuffleCrates", min(3, data["shuffle_crates"]))
         cv("ShuffleTrees", data["shuffle_trees"])
         cv("ShuffleMerchants", data["shuffle_merchants"])
         cv("MerchantPrices", 5 if data["merchant_affordable_prices"] else 4)
@@ -5686,7 +5839,15 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "ShuffleClimb": o.shuffle_climb.value, "ShuffleCrawl": o.shuffle_crawl.value,
             "ShuffleAdultLinkAbilityToCrawl": o.shuffle_adult_link_ability_to_crawl.value,
             "ShuffleSpeak": o.shuffle_speak.value, "ShuffleOpenChest": o.shuffle_open_chest.value,
-            "ShuffleEnemyDrops": o.shuffle_enemy_drops.value,
+            "ShuffleEnemyDrops": int(bool(o.shuffle_enemy_drops.value)),
+            "EnemyDropMode": o.shuffle_enemy_drops.value,
+            "EnemyDropRevision": 1,
+            "LightTorchesChecks": int(o.light_torches_checks.value),
+            "DarkMedallionRevision": Medallions.dark_revision(self),
+            "MedallionEffects": int(o.enable_medallion_except_light_has_effects.value),
+            "AddDarkWorld": int(o.add_dark_world.value),
+            "DarkWorldInvertXAxis": int(bool(o.add_dark_world.value and o.dark_world_invert_x_axis.value)),
+            "DarkWorldMasterQuest": int(bool(o.add_dark_world.value and o.dark_world_master_quest.value)),
             "ShuffleEnemySoul": o.shuffle_enemy_soul.value, "EnemySoulBehavior": o.enemy_soul_behavior.value, "ShuffleNpcSoul": o.shuffle_npc_soul.value,
             "ShuffleAnimalSoul": o.shuffle_animal_soul.value, "ShufflePotSoul": o.shuffle_pot_soul.value,
             "ShuffleCrateSoul": o.shuffle_crate_soul.value, "ShuffleGrassSoul": o.shuffle_grass_soul.value,
@@ -5698,14 +5859,26 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "ShuffleSkulltulaSoul": o.shuffle_skulltula_soul.value,
             "ShuffleBusinessScrubSoul": o.shuffle_business_scrub_soul.value,
             "ShuffleShovel": o.shuffle_shovel.value, "NpcSpeechSanity": int(bool(o.npc_speech_sanity.value)),
+            "IndividualButterflies": int(bool(o.shuffle_butterfly_fairies.value)),
+            "SplitShopCount": int(o.shuffle_shops_item_amount.value) if o.shuffle_shops.value else 0,
+            "MapFastWarp": o.map_fast_warp.value,
+            "NighttimeItemsInShop": o.nighttime_items_in_shop.value,
+            "AgeDependentShops": o.age_dependent_shops.value,
+            "StunEnemyCheck": o.stun_enemy_check.value,
+            "RequiredTrialMask": sum(1 << i for i, t in enumerate(GanonsTrials) if str(t) in self.ganons_trials),
             "AgeDependentFountainFairies": int(o.shuffle_fountain_fairies.value == 2),
             "AgeDependentGossipRead": int(o.gossip_stone_read_checks.value == 2),
             "BreakableSignChecks": int(bool(o.breakable_sign_checks.value)),
             "AgeDependentBreakableSigns": int(o.breakable_sign_checks.value == 2),
             "AgeDependentSwitchFlags": int(o.switch_flag_item.value == 2),
             "AgeDependentSwitchChecks": int(o.switch_sends_check.value == 2),
+            **getattr(self, "_dark_switch_masks", {}),
             "ChildSwitchScenes": getattr(self, "_switch_scene_masks", {}).get("Child", 0),
             "AdultSwitchScenes": getattr(self, "_switch_scene_masks", {}).get("Adult", 0),
+            "AgeDependentFreestandingRupees": int(o.shuffle_freestanding_items.current_key == "age_dependent"),
+            "AgeDependentWonderItems": int(o.shuffle_wonder_items.current_key == "age_dependent"),
+            "AgeDependentPots": int(o.shuffle_pots.current_key == "age_dependent"),
+            "AgeDependentCrates": int(o.shuffle_crates.current_key == "age_dependent"),
             "AgeDependentGrass": int(o.shuffle_grass.current_key == "age_dependent"),
             "AgeDependentSigns": int(o.shuffle_signs.current_key == "age_dependent"),
             "AgeDependentRocks": int(o.shuffle_rocks.current_key == "age_dependent"),
@@ -5738,6 +5911,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
         cv("NpcSoulFreeAreas", free_npc_areas)
         cv("RegionalSoulCatalogRevision", self._regional_soul_revision())
         cvars.update(EntranceRandomizer.native_settings(self))
+        cvars.update(DarkWorld.inventory_settings(self))
         if EntranceRandomizer.enabled(self):
             data["entrance_randomizer"] = EntranceRandomizer.slot_data(self)
 
@@ -5749,6 +5923,12 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             if isinstance(loc_id, int):
                 shop_prices_by_id[str(loc_id)] = int(price)
 
+        PhysicalChecks.export_prices(self, shop_prices_by_id)
+        if o.add_dark_world.value:
+            active_set = set(active_locations)
+            shop_prices_by_id.update({str(int(key) + DarkWorld.OFFSET): price
+                                      for key, price in shop_prices_by_id.items()
+                                      if int(key) + DarkWorld.OFFSET in active_set})
         # Publish every resolved YAML option as diagnostic/future-proof slot data.
         # The C++ client currently consumes extreme_soh_cvars for native settings,
         # but keeping the complete resolved option set in the slot guarantees no
@@ -5785,6 +5965,7 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "shuffle_signs": o.shuffle_signs.value,
             "shuffle_beggar": o.shuffle_beggar.value,
             "shuffle_chest_minigame": o.shuffle_chest_minigame.value,
+            "dark_world_invert_x_axis": o.dark_world_invert_x_axis.value,
             "shuffle_wonder_items": o.shuffle_wonder_items.value,
             "shuffle_silver": o.shuffle_silver.value,
             "shuffle_butterfly_fairies": o.shuffle_butterfly_fairies.value,
@@ -5820,10 +6001,16 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "switch_sends_check": o.switch_sends_check.value,
             "breakable_sign_checks": o.breakable_sign_checks.value,
             "gossip_stone_read_checks": o.gossip_stone_read_checks.value,
+            "death_checks": o.death_checks.value,
+            "enter_water_sanity": o.enter_water_sanity.value,
+            "dive_checks": o.dive_checks.value,
+            "dungeon_recitals": o.dungeon_recitals.value,
+            "overworld_recitals": o.overworld_recitals.value,
             "bombable_wall_checks": o.bombable_wall_checks.value,
             "web_destruction_checks": o.web_destruction_checks.value,
             "switch_flag_item": o.switch_flag_item.value,
             "npc_speech_identity_version": NpcSpeech.identity_version(self),
+            "mq_interaction_revision": self.passthrough.get("mq_interaction_revision", 0) if self.using_ut else 1,
             "npc_speech_catalog_revision": NpcSpeech.catalog_revision(self),
             "regional_soul_catalog_revision": self._regional_soul_revision(),
             "song_note_shuffle": o.song_note_shuffle.value,
@@ -5845,6 +6032,10 @@ class SohExtremeWorld(CachedRuleBuilderWorld):
             "extreme_health_drain_traps": o.extreme_health_drain_traps.value,
             "extreme_trap_filler_replacement": o.extreme_trap_filler_replacement.value,
         })
+        # Output preferences need no client support. Keep existing trackers
+        # compatible with new seeds, even when they reject unknown options.
+        data.pop("fast_playthrough", None)
+        all_resolved_options.pop("fast_playthrough", None)
         return data
 
 # Register lazily: UT and Kivy are imported only when this component launches.

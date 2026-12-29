@@ -446,6 +446,11 @@ class NativeRoomCompiler:
             switch = self._scene_switch(a[0])
             if switch is not None:
                 return switch
+            # The water controller receives the selected level before
+            # room actors spawn. Requiring the pillar at middle water or
+            # the high-water approach to the low emblem is circular here.
+            if o.song_check_locations.value and a[0] in ('LOGIC_WATER_LOW', 'LOGIC_WATER_MIDDLE'):
+                return self._water_effect(a[0])
             if a[0] == 'LOGIC_BOTW_LOWERED_WATER' and o.song_check_locations.value:
                 return Has('Song Effect: Bottom of the Well Room 0')
             if a[0]=='LOGIC_SPIRIT_SUN_BLOCK_TORCH':return False # declared but never set in the supplied native source
@@ -616,27 +621,29 @@ class NativeRoomCompiler:
         from .SwitchDoors import effect_name
         return And(*(H.SwitchHas(effect_name(key)) for key in keys))
 
+    @staticmethod
+    def _water_effect(token):
+        from .InteractionLocations import CHECKS, SONG_EFFECT_ITEMS
+        water_room = {'LOGIC_WATER_LOW': 17, 'LOGIC_WATER_MIDDLE': 1,
+                      'LOGIC_WATER_HIGH': 0}.get(token)
+        if water_room is not None:
+            names = {check.effect_item for check in CHECKS
+                     if check.category == 'song' and check.actor['scene_id'] == 5
+                     and check.actor['room'] == water_room}
+            if len(names) != 1 or next(iter(names)) not in SONG_EFFECT_ITEMS:
+                raise OptionError(f'Missing unique water control effect for room {water_room}')
+            return Has(next(iter(names)))
+        return None
+
     def _effect_gated_event(self, token, expression, rr):
         """Keep the exported event and its consumers on the same item rule."""
         w = self.world
-        from .InteractionLocations import CHECKS, SONG_EFFECT_ITEMS
         if w.options.song_check_locations.value:
             if token == 'LOGIC_BOTW_LOWERED_WATER':
                 return Has('Song Effect: Bottom of the Well Room 0')
-            water_room = {'LOGIC_WATER_LOW': 17, 'LOGIC_WATER_MIDDLE': 1,
-                          'LOGIC_WATER_HIGH': 0}.get(token)
-            if water_room is not None:
-                names = {check.effect_item for check in CHECKS
-                         if check.category == 'song' and check.actor['scene_id'] == 5
-                         and check.actor['room'] == water_room}
-                if len(names) != 1 or next(iter(names)) not in SONG_EFFECT_ITEMS:
-                    raise OptionError(f'Missing unique water control effect for room {water_room}')
-                song = next(iter(names))
-                # Reaching an owned emblem changes the water without a song.
-                # Keep the low/mid approach requirement for the pillar.
-                if token == 'LOGIC_WATER_MIDDLE':
-                    return Has(song) & self.expr('WaterLevel(WL_LOW_OR_MID)', rr)
-                return Has(song)
+            water = self._water_effect(token)
+            if water is not None:
+                return water
 
         if token == 'LOGIC_DEKU_TREE_B1_BROKE_WEB' and rr == 'RR_DEKU_TREE_BASEMENT_LOWER':
             # Only the lower stick carry and bow trick need this flame.
@@ -657,6 +664,10 @@ class NativeRoomCompiler:
         timed routes where the initial pulse can expire before crossing.
         """
         rule = self.expr(edge['condition'], source)
+        # Room 18: the blue plate releases when Link steps off. An Armos
+        # must hold it while Link crosses. Leave the return direction free.
+        if source == 'RR_SPIRIT_TEMPLE_4_ARMOS' and edge['target'] == 'RR_SPIRIT_TEMPLE_CHEST_STAIRS':
+            rule &= H.has_extreme_enemy_soul(self.bundle(source), Enemies.ARMOS)
         if self.world.options.switch_flag_item.value:
             from .SwitchDoors import effect_name
             pair = (source, edge['target'])
@@ -703,6 +714,17 @@ class NativeRoomCompiler:
 
     def install(self):
         w=self.world
+        # Child Link cannot rely on the lower ledge shot over the canal lip.
+        # Use the same physical firing positions as entrance shuffle, including
+        # the block room and jet shutter on the way to the closer alcove.
+        from .EntranceRandomizer import DUNGEON_ROUTES, enabled
+        # Entrance shuffle already installs these edges on its collection proxy.
+        if not enabled(w):
+            for route in DUNGEON_ROUTES["589"]:
+                room = route["region"]
+                H.connect_regions(NativeEnemyRegions[room], w, [
+                    (Regions.WATER_TEMPLE_NEAR_BOSS_KEY_CHEST_GS, self.expr(route["condition"], room))
+                ])
         for rr,row in GRAPH.items():
             for edge in row['exits']:
                 target=edge['target']
@@ -711,7 +733,31 @@ class NativeRoomCompiler:
                 H.connect_regions(NativeEnemyRegions[rr],w,[(NativeEnemyRegions[target],rule)])
             for i,e in enumerate(row['events']):
                 item=RESOURCES.get(e['event'],event_item(e['event']))
-                H.add_events(NativeEnemyRegions[rr],w,[(f'EXTREME Native {rr} event {i}',item,self._effect_gated_event(e['event'],e['condition'],rr))])
+                rule = self._effect_gated_event(e['event'], e['condition'], rr)
+                label = f'EXTREME Native {rr} event {i}'
+                H.add_events(NativeEnemyRegions[rr], w, [(label, item, rule)])
+                # Both castles use the regular rooms with world-specific progress.
+                # Each selected trial has a second local completion event. No
+                # new server check is needed to enforce this on existing seeds.
+                if (w.options.add_dark_world.value and e['event'].endswith('_TRIAL_CLEAR')
+                        and rr.startswith('RR_GANONS_CASTLE_')):
+                    from . import DarkWorld, DarkQuest
+                    split = DarkWorld.split_inventory(w)
+                    H.add_events(NativeEnemyRegions[rr], w, [
+                        ('Dark World: ' + label, 'Dark World: ' + item,
+                         rule if split else Has(str(Items.LIGHT_MEDALLION)) & rule)
+                    ])
+                    if split:
+                        event = w.get_location('Dark World: ' + label)
+                        def dark_trial(state, age, reach=event.can_reach_as_age):
+                            if not state.has(str(Items.LIGHT_MEDALLION), w.player):
+                                return False
+                            # The initial physical feasibility sweep precedes
+                            # creation of the dark inventory and locations.
+                            if not w.using_ut and not hasattr(w, '_dark_soul_names'):
+                                return reach(state, age)
+                            return reach(DarkQuest.dark_state(w, state), age)
+                        event.can_reach_as_age = dark_trial
         installed=set()
         while len(installed)<len(self.events):
             for label,(rr,ast) in list(self.events.items()):

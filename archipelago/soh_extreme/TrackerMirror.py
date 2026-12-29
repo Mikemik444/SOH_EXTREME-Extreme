@@ -16,8 +16,8 @@ PROTOCOL = "SOHExtremeFinder1"
 # when the data layout changes and provide an explicit compatible decoder.
 VERSION = "4.0.0"
 TAG = "SOHExtremeUT"
-MAX_ENTRIES = 20000
-MAX_BYTES = 2000000
+MAX_ENTRIES = 30000
+MAX_BYTES = 3000000
 MAGIC = b"SEFT1\0"
 
 
@@ -25,6 +25,71 @@ def _integer(value: Any, low: int, high: int) -> int:
     if type(value) is not int or not low <= value <= high:
         raise ValueError("Invalid tracker protocol integer")
     return value
+
+
+# Older games can receive only a single SEFT1 message. Shorten display
+# text only when necessary. The client groups rows by physical ID and
+# uses the exact trailing age tag for filtering.
+_SHORT = (
+    ("Dark World: ", "DW "), ("Enemy Defeat: ", "Kill "), ("Enemy Stun: ", "Stun "),
+    ("Scene Transition: ", "Exit "), ("NPC Speech: ", "Talk "), ("EXTREME ", ""),
+    ("Gossip Stone Read: ", "Read "), ("Break Sign: ", "Break "), ("Light Torch: ", "Light "),
+    ("Inside Ganon's Castle", "GCst"), ("Ganons Castle", "GCst"), ("Ganon's Castle", "GCst"),
+    ("Dodongo's Cavern", "DC"), ("Dodongos Cavern", "DC"), ("Gerudo Training Ground", "GTG"),
+    ("Jabu Jabus Belly", "Jabu"), ("Jabu Jabu's Belly", "Jabu"),
+    ("Bottom of the Well", "BotW"), ("Deku Tree", "DT"), ("Ice Cavern", "IC"),
+    ("Forest Temple", "FoT"), ("Fire Temple", "FiT"), ("Water Temple", "WT"),
+    ("Shadow Temple", "ShT"), ("Spirit Temple", "SpT"), ("Temple of Time", "ToT"),
+    ("Hyrule Field", "HF"), ("Kokiri Forest", "KF"), ("Lost Woods", "LW"),
+    ("Sacred Forest Meadow", "SFM"), ("Lake Hylia", "LH"), ("Death Mountain Trail", "DMT"),
+    ("Death Mountain Crater", "DMC"), ("Kakariko Village", "Kak"), ("Lon Lon Ranch", "LLR"),
+    ("Zora's Domain", "ZD"), ("Zoras Domain", "ZD"), ("Zora's River", "ZR"),
+    ("Zoras River", "ZR"), ("Zora's Fountain", "ZF"), ("Zoras Fountain", "ZF"),
+    ("Gerudo Fortress", "GF"), ("Gerudo Valley", "GV"), ("Desert Colossus", "Colossus"),
+    ("Goron City", "GC"), ("Hyrule Castle", "HC"), ("Hyrule Market", "Market"),
+    (" Room ", " Rm "), (" Entrance ", " Entry "), (" Source ", " Src "),
+    (" - ", " "), (" -> ", " > "), ("Switch: ", "Sw "), (" Actor ", " #"),
+)
+
+def _short_name(label):
+    for old, new in _SHORT:
+        label = label.replace(old, new)
+    return label
+
+# Leave headroom for both the AP JSON envelope and the legacy game callback.
+SINGLE_LIMIT = 990000
+PART_SIZE = 448000
+
+
+def _legacy_names(rows, budget):
+    labels = [_short_name(row["name"]) for row in rows]
+    # For exceptionally large manifests retain the exact ID and age tag,
+    # abbreviating the longest labels first. Never discard a check or status.
+    excess = sum(len(name.encode("utf-8")) for name in labels) - budget
+    if excess > 0:
+        for idx in sorted(range(len(rows)), key=lambda i: -len(labels[i])):
+            name = labels[idx]
+            suffix = next((tag for tag in (" [Child]", " [Adult]", " [Any age]",
+                          " [Child only]", " [Adult only]", " [Child / Adult]")
+                           if name.endswith(tag)), "")
+            short = "#" + str(rows[idx]["id"]) + suffix
+            saved = len(name.encode("utf-8")) - len(short)
+            if saved > 0:
+                labels[idx] = short
+                excess -= saved
+            if excess <= 0:
+                break
+    return labels
+
+
+def clock_window(clock):
+    """The exact boundaries of FrozenClockWindow and TrackerClockWindow."""
+    if clock is None:
+        return None
+    return ((1 if 0x4555 <= clock < 0x5000 else 0)
+            | (2 if 0xC000 < clock < 0xE000 else 0)
+            | (4 if clock <= 0x3555 or clock > 0xD556 else 0)
+            | (8 if 0x4555 <= clock < 0xB889 else 0))
 
 
 def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
@@ -35,12 +100,18 @@ def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
                     live_time_flags: int = 0, live_ammo: int | None = None,
                     live_ammo_owned: int = 0, live_rupees: int = 0,
                     live_ammo_flags: int = 0, live_ammo_state: int = 0,
-                    ammo_refills: int = 0) -> str:
+                    ammo_refills: int = 0, allow_parts: bool = False,
+                    base_revision: int = 0) -> str:
     if not nonce or len(nonce) > 64 or not producer or len(producer) > 64:
         raise ValueError("Invalid tracker session identity")
     if len(active) > MAX_ENTRIES or len(rows) > MAX_ENTRIES or not checked <= active:
         raise ValueError("Invalid tracker location manifest")
-    out = bytearray(MAGIC)
+    if base_revision:
+        if active or checked or rows or not allow_parts or not 0 < base_revision < revision:
+            raise ValueError("Invalid tracker refresh")
+        out = bytearray(b"SEFH1\0" + struct.pack("<Q", base_revision))
+    else:
+        out = bytearray(MAGIC)
     def u32(n): out.extend(struct.pack("<I", _integer(n, 0, 0xffffffff)))
     def u64(n): out.extend(struct.pack("<Q", _integer(n, 0, 0xffffffffffffffff)))
     def text(s):
@@ -57,6 +128,7 @@ def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
         u32(len(ids))
         for i in sorted(ids):u64(_integer(i, 1, 0x7fffffffffffffff))
     u32(len(rows));seen=set()
+    rows_start = len(out)
     for row in rows:
         i=_integer(row['id'],1,0x7fffffffffffffff)
         if i in seen or i not in active or i in checked:
@@ -64,13 +136,14 @@ def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
         seen.add(i);u64(i)
         out.append(_integer(row['state'],1,4))
         text(row['name']);text(row['region'])
+    rows_end = len(out)
     # Append only for a client that requested this extension. Older clients
     # continue receiving the original wire layout, independent of release labels.
     if live_time is not None:
         out.extend(b'TIME');u32(_integer(live_time, 0, 1))
     if live_clock is not None:
         if live_time is None:raise ValueError("Clock extension needs a phase")
-        out.extend(b'CLCK');u32(_integer(live_clock, 0, 0xffff));u32(_integer(live_time_flags, 0, 1))
+        out.extend(b'CLCK');u32(_integer(live_clock, 0, 0xffff));u32(_integer(live_time_flags, 0, 3))
     # Explicitly negotiated by the managed client. Older clients keep their
     # original payload and continue to display checks without this extension.
     if live_ammo is not None:
@@ -81,7 +154,19 @@ def encode_snapshot(*, nonce: str, request: int, revision: int, slot: int,
         u32(_integer(live_rupees, 0, 65535));u32(_integer(live_ammo_flags, 0, 3))
         u64(_integer(live_ammo_state, 1, 0xffffffffffffffff))
         u32(_integer(ammo_refills, 0, 31))
-    if len(out)>MAX_BYTES:raise ValueError("Tracker snapshot too large")
+    limit = MAX_BYTES if allow_parts else SINGLE_LIMIT * 3 // 4
+    if len(out) > limit:
+        extensions = out[rows_end:]
+        del out[rows_start:]
+        labels = _legacy_names(rows, limit - rows_start - len(extensions) - 13 * len(rows))
+        for row, label in zip(rows, labels):
+            u64(row["id"])
+            out.append(row["state"])
+            text(label)
+            text("")
+        out.extend(extensions)
+    if len(out) > limit:
+        raise ValueError("Tracker snapshot too large")
     return base64.b64encode(out).decode('ascii')
 
 
@@ -126,7 +211,8 @@ def snapshot_rows(core, tracker_state, world, active: set[int], checked: set[int
             seen.add(i)
             label=getattr(world,"_er_labels",{}).get(i,str(loc.name))
             if i in aliases:label+=' ('+str(aliases[i])+')'
-            if age_state is not None and hasattr(loc,'can_reach_as_age') and not hasattr(loc, 'transition_age'):
+            if (age_state is not None and hasattr(loc,'can_reach_as_age') and
+                    not hasattr(loc, 'transition_age') and not label.endswith((' [Child]', ' [Adult]', ' [Any age]'))):
                 # Age-dependent scene checks already carry [Child]/[Adult] in
                 # their permanent identity. Don't append the same age twice.
                 # Keep transport-only use independent of AP's rule modules.

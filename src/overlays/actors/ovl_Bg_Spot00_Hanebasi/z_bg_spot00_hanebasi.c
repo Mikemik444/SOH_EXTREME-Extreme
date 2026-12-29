@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_spot00_hanebasi.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_spot00_objects/object_spot00_objects.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "soh/frame_interpolation.h"
@@ -198,10 +199,11 @@ void BgSpot00Hanebasi_DrawbridgeRiseAndFall(BgSpot00Hanebasi* this, PlayState* p
 }
 
 void BgSpot00Hanebasi_SetTorchLightInfo(BgSpot00Hanebasi* this, PlayState* play) {
-    u8 lightColor = (u8)(Rand_ZeroOne() * 127.0f) + 128; // intensity of the red and green channels
+    u8 lightColor = (u8)(Rand_ZeroOne() * 127.0f) + 128;
+    const Color_RGB8 light = DarkWorldFire_Light(lightColor, lightColor, 0);
 
     Lights_PointGlowSetInfo(&this->lightInfo, (this->dyna.actor.params == DT_CHAIN_1) ? 260.0f : -260.0f,
-                            (5000.0f * sTorchFlameScale) + 128.0f, 690, lightColor, lightColor, 0,
+                            (5000.0f * sTorchFlameScale) + 128.0f, 690, light.r, light.g, light.b,
                             sTorchFlameScale * 37500.0f);
 }
 
@@ -274,8 +276,9 @@ void BgSpot00Hanebasi_DrawTorches(Actor* thisx, PlayState* play2) {
     }
 
     angle = (s16)(Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) + 0x8000) * (M_PI / 32768.0f);
-    gDPSetPrimColor(POLY_XLU_DISP++, 128, 128, 255, 255, 0, 255);
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 128, 128, flame.core.r, flame.core.g, flame.core.b, 255);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
 
     for (i = 0; i < 2; i++) {
         FrameInterpolation_RecordOpenChild("Hanebasi Torch", i);

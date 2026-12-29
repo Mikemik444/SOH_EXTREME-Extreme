@@ -108,7 +108,20 @@ def mixed_categories(world):
     """Return the enabled categories selected to mix; 'all' enables no shuffle."""
     selected = set(world.options.mixed_entrance_pools.value)
     enabled = enabled_categories(world)
-    return enabled if 'all' in selected else selected & enabled
+    mixed = enabled if 'all' in selected else selected & enabled
+    # A normal room door has no corresponding MQ routing endpoint. The client
+    # uses its physical MQ door journal instead. An outside destination paired
+    # with that normal door could therefore lose its only Dark World approach.
+    if (mixed.intersection({'bosses', 'dungeon_doors'}) and getattr(world.options, 'add_dark_world', False)
+            and getattr(world.options, 'dark_world_master_quest', False)):
+        saved = world.passthrough.get('entrance_randomizer', {}) if world.using_ut else None
+        # Boss departures can also have different approach ages in MQ. Keep
+        # them paired with other boss rooms to avoid stranding an exterior.
+        if saved is None:
+            mixed = mixed - {'dungeon_doors', 'bosses'}
+        else:
+            mixed = mixed.intersection(saved.get('effective_mixed_categories', mixed))
+    return mixed
 
 
 def dungeon_doors_are_mixed(world):
@@ -238,6 +251,15 @@ def _reachable_stock_destinations(world, rows, baseline):
     return result
 
 
+def _fixed_full_check(loc, registered):
+    # Vanilla Skulltula tokens are locked rewards whose AP addresses are
+    # cleared in Regions.py. They remain real pickups under Full, unlike
+    # internal reachability events retired by prune_obsolete_actions().
+    if loc.address is None:
+        return loc.locked and loc.item is not None and loc.name in registered
+    return loc.item is not None or loc.progress_type == LocationProgressType.EXCLUDED
+
+
 def _entrance_objective_met(world, state, goal_only, required_checks, required_destinations):
     """The expensive mode-dependent component of an entrance safety check.
 
@@ -245,7 +267,8 @@ def _entrance_objective_met(world, state, goal_only, required_checks, required_d
     Entry/age/start/return validation belongs to the caller in both modes.
     """
     if goal_only:
-        return world.multiworld.has_beaten_game(state, world.player)
+        return (world.multiworld.has_beaten_game(state, world.player)
+                and all(loc.can_reach(state) for loc in required_checks))
     return (all(loc.can_reach(state) for loc in required_checks)
             and all(region.can_reach(state) for region in required_destinations))
 
@@ -436,6 +459,8 @@ def _source_rule(world, row):
             raise OptionError(f"Entrance source route is ambiguous or missing: {row['name']} ({len(edges)})")
         rule = edges[0].access_rule
     extras = []
+    if row['source'] == 'RR_SPIRIT_TEMPLE_4_ARMOS' and row['target'] == 'RR_SPIRIT_TEMPLE_CHEST_STAIRS':
+        extras.append(world._extreme_room_compiler.expr('HasEnemySoul(RE_ARMOS)', row['source']).resolve(world))
     # Door_Shutter type 2 encodes its flag in the lower six params bits.
     # Gate every physically cataloged switch shutter; do not special-case
     # Forest Temple or infer access merely from the destination region.
@@ -1117,6 +1142,13 @@ def connect(world):
                     if _river_path_revision(world) == 0 and 'overworld' in enabled_categories(world) else [])
     sources = rows + blue + legacy_water
     rules = {e['id']: _source_rule(world, e) for e in sources}
+    # Generation creates mirrors after entrance installation. Trackers already
+    # have them at set_rules, so move both copies to the physical departure.
+    mirrors = {}
+    if world.using_ut and world.options.add_dark_world.value:
+        from .DarkWorld import MirrorLocation, PREFIX
+        mirrors = {loc.source.address: loc for loc in world.get_locations()
+                   if isinstance(loc, MirrorLocation)}
     for row in sources:
         if rules[row['id']] is None: continue
         for location in SceneTransitions.locations_for_base(world, row['check_id']):
@@ -1124,6 +1156,11 @@ def connect(world):
             location.parent_region = world.get_region(region_name(row['source']))
             location.parent_region.locations.append(location)
             location.access_rule = rules[row['id']]
+            mirror = mirrors.get(location.address)
+            if mirror is not None and mirror.parent_region is not location.parent_region:
+                mirror.parent_region.locations.remove(mirror)
+                mirror.parent_region = location.parent_region
+                mirror.parent_region.locations.append(mirror)
     edges = {}
     # Multiple physical doorways can share an AP edge. Replace that aggregate
     # with one edge per actual source endpoint, retaining every source gate.
@@ -1204,6 +1241,8 @@ def connect(world):
                     suffix = (' [Child]' if getattr(check, 'transition_age', None) == Ages.CHILD else
                               ' [Adult]' if getattr(check, 'transition_age', None) == Ages.ADULT else '')
                     world._er_labels[check.address] = label + suffix
+                    if check.address in mirrors:
+                        world._er_labels[mirrors[check.address].address] = PREFIX + label + suffix
     def assert_installed_topology():
         """Fail closed if AP's final entrance graph differs from the exported map.
 
@@ -1317,11 +1356,17 @@ def connect(world):
     # same reachability result. Only BaseClasses' unmodified can_reach method
     # participates; custom subclasses are always checked individually.
     required_probes = [] if goal_only else _distinct_reachability_probes(required)
+    if _is_full_accessibility(world):
+        # Strict mode already probes numeric locations. Goal mode may
+        # retire optional empty slots, but never a fixed reward.
+        required_probes.extend(loc for loc in world.get_locations()
+                               if (goal_only or loc.address is None)
+                               and _fixed_full_check(loc, world.location_name_to_id))
     logging.info('SOH-EXTREME entrance validation mode: %s',
                  'Goal Reachable' if goal_only else 'All Destinations')
     if goal_only and _is_full_accessibility(world):
         logging.info('SOH-EXTREME: Goal Reachable + Full accessibility: validating '
-                     'safe starts and goal during entrance shuffle; before item '
+                     'safe starts, fixed checks and goal during entrance shuffle; before item '
                      'placement, unreachable optional checks will be retired so '
                      'AP Full applies to every remaining enabled location.')
     if slot_lock_mode:

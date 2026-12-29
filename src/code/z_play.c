@@ -191,7 +191,178 @@ void func_800BC88C(PlayState* play) {
     play->transitionCtx.transitionType = -1;
 }
 
+// Render the Dark World in the world display lists only. Never change the
+// scene's light settings, which are also used for time, weather and cutscenes.
+static Gfx* Play_DarkWorldFog(PlayState* play, Gfx* gfx) {
+    const u8* fog = play->lightCtx.fogColor;
+    s32 nearPlane = play->lightCtx.fogNear;
+    s32 luma = (fog[0] + 2 * fog[1] + fog[2]) / 4;
+
+    // Bring the haze forward in clear areas. Keep authored dense fog,
+    // underwater visibility, disabled fog and the projection far plane intact.
+    if (nearPlane >= 950 && nearPlane < 1000 && !(GET_ACTIVE_CAM(play)->unk_14C & 0x100)) {
+        nearPlane -= CLAMP_MAX((1000 - nearPlane) / 2 + 1, 8);
+    }
+    return Gfx_SetFog2(gfx, (fog[0] + luma) / 4 + 5, (fog[1] + luma) / 6 + 6,
+                       (fog[2] + luma) / 5 + 11, 0, nearPlane, 1000);
+}
+
+// Fast3D blends this color times the pixel intensity with the original
+// material. Use a rusty sky over cold stone and keep dark rooms legible.
+static Gfx* Play_DarkWorldGrade(Gfx* gfx, PlayState* play, bool sky) {
+    const u8* ambient = play->lightCtx.ambientColor;
+    s32 light = (ambient[0] + 2 * ambient[1] + ambient[2]) / 4;
+    s32 strength = 90 + CLAMP_MAX(light / 2, 78);
+
+    // Fast3D mixes the original RGB with intensity * tint. Attenuate
+    // both terms by 15% in that same pass, preserving the existing hue.
+    s32 oldAlpha = sky ? 215 : strength;
+    s32 alpha = (15 * 255 + 85 * oldAlpha + 50) / 100;
+    s32 divisor = 100 * alpha;
+    s32 r = ((sky ? 125 : 96) * 85 * oldAlpha + divisor / 2) / divisor;
+    s32 g = ((sky ? 52 : 118) * 85 * oldAlpha + divisor / 2) / divisor;
+    s32 b = ((sky ? 40 : 128) * 85 * oldAlpha + divisor / 2) / divisor;
+    gDPSetGrayscaleColor(gfx++, r, g, b, alpha);
+    gSPGrayscale(gfx++, true);
+    return gfx;
+}
+
+// Untinted world geometry uses the same blend with black (38/255).
+// Keep this in the world lists so it cannot dim the HUD or pause menu.
+void Play_DarkWorldShade(GraphicsContext* gfxCtx, bool dim) {
+    OPEN_DISPS(gfxCtx);
+    if (dim) {
+        gDPSetGrayscaleColor(POLY_OPA_DISP++, 0, 0, 0, 38);
+        gDPSetGrayscaleColor(POLY_XLU_DISP++, 0, 0, 0, 38);
+    }
+    gSPGrayscale(POLY_OPA_DISP++, dim);
+    gSPGrayscale(POLY_XLU_DISP++, dim);
+    CLOSE_DISPS(gfxCtx);
+}
+
+// A fixed seed keeps the soot still and leaves the gameplay RNG untouched.
+static u32 Play_DarkWorldHash(u32 seed) {
+    seed ^= seed >> 16;
+    seed *= 0x7FEB352DU;
+    seed ^= seed >> 15;
+    seed *= 0x846CA68BU;
+    return seed ^ (seed >> 16);
+}
+
+static void Play_DrawDarkWorldSoot(GraphicsContext* gfxCtx) {
+    // One aligned I8 texture, generated once. Fade the grit out towards
+    // the center and use the full viewport even on ultrawide displays.
+    static u64 mask[64 * 64 / 8];
+    static bool ready = false;
+    s32 left = OTRGetRectDimensionFromLeftEdge(0);
+    s32 right = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    s32 x, y;
+
+    if (right <= left) {
+        return;
+    }
+    if (!ready) {
+        for (y = 0; y < 64; y++) {
+            for (x = 0; x < 64; x++) {
+                s32 dx = 2 * x - 63;
+                s32 dy = 2 * y - 63;
+                s32 radius = (dx * dx + dy * dy) / 64;
+                s32 grain = (s32)(Play_DarkWorldHash(y * 64 + x) & 63) - 32;
+                s32 stain = (s32)(Play_DarkWorldHash((y / 3) * 23 + x / 3) & 31) - 16;
+                s32 density = 62 + radius * (radius + grain + stain) / 88;
+                ((u8*)mask)[y * 64 + x] = CLAMP_MAX(density, 255);
+            }
+        }
+        ready = true;
+    }
+    OPEN_DISPS(gfxCtx);
+    POLY_XLU_DISP = Gfx_SetupDL_57(POLY_XLU_DISP);
+    gDPSetAlphaCompare(POLY_XLU_DISP++, G_AC_NONE);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 7, 6, 14, 146);
+    gDPSetCombineLERP(POLY_XLU_DISP++, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0,
+                      0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0);
+    gDPLoadTextureBlock(POLY_XLU_DISP++, mask, G_IM_FMT_I, G_IM_SIZ_8b, 64, 64, 0, G_TX_CLAMP, G_TX_CLAMP,
+                        G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    gSPWideTextureRectangle(POLY_XLU_DISP++, left * 4, 0, right * 4, SCREEN_HEIGHT * 4, G_TX_RENDERTILE,
+                            0, 0, (64 << 10) / (right - left), (64 << 10) / SCREEN_HEIGHT);
+    CLOSE_DISPS(gfxCtx);
+}
+
+// Wrap a sparse field of cinders around the camera in world coordinates.
+// The distance fade hides the wrap, and depth testing keeps ash behind walls.
+static void Play_DrawDarkWorldAsh(PlayState* play) {
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+    Vec3f eye = play->view.eye;
+    Vtx* vertices;
+    s32 i, j, count = 0;
+    f32 time = (f32)play->gameplayFrames;
+    static const s16 corners[3][2] = { { -1, 0 }, { 1, 1 }, { 0, -2 } };
+
+    if ((GET_ACTIVE_CAM(play)->unk_14C & 0x100) || GET_ACTIVE_CAM(play)->setting == CAM_SET_PREREND_FIXED ||
+        play->envCtx.sandstormState != SANDSTORM_OFF) {
+        return;
+    }
+    vertices = Graph_Alloc(gfxCtx, 60 * 3 * sizeof(Vtx));
+    if (vertices == NULL) {
+        return;
+    }
+    for (i = 0; i < 60; i++) {
+        u32 bits = Play_DarkWorldHash(i + 89);
+        f32 speed = 0.5f + (bits >> 29) * 0.125f;
+        f32 x = (bits & 511) + time * speed * 0.375f - eye.x;
+        f32 y = ((bits >> 9) & 511) - time * speed - eye.y;
+        f32 z = ((bits >> 18) & 511) - eye.z;
+        f32 distSq;
+        s32 ember = (bits & 0x18000000) == 0;
+        u8 alpha;
+
+        x -= floorf((x + 256) / 512) * 512;
+        y -= floorf((y + 256) / 512) * 512;
+        z -= floorf((z + 256) / 512) * 512;
+        distSq = x * x + y * y + z * z;
+        if (distSq < 4096 || distSq >= 65536) {
+            continue;
+        }
+        alpha = (u8)(CLAMP_MAX((distSq - 4096) / 6000.0f, 1.0f) * CLAMP_MAX((65536 - distSq) / 32000.0f, 1.0f) * 126);
+        for (j = 0; j < 3; j++) {
+            Vtx* v = &vertices[count++];
+            s32 axis;
+            f32 pos[3] = { eye.x + x, eye.y + y, eye.z + z };
+
+            memset(v, 0, sizeof(*v));
+            for (axis = 0; axis < 3; axis++) {
+                v->v.ob[axis] = (s16)(pos[axis] + corners[j][0] * play->billboardMtxF.mf[0][axis] +
+                                      corners[j][1] * play->billboardMtxF.mf[1][axis]);
+            }
+            v->v.cn[0] = ember ? 255 : 147;
+            v->v.cn[1] = ember ? 112 : 139;
+            v->v.cn[2] = ember ? 44 : 132;
+            v->v.cn[3] = alpha;
+        }
+    }
+
+    OPEN_DISPS(gfxCtx);
+    Gfx_SetupDL_25Xlu(gfxCtx);
+    gSPMatrix(POLY_XLU_DISP++, &gMtxClear, G_MTX_MODELVIEW | G_MTX_LOAD);
+    gSPClearGeometryMode(POLY_XLU_DISP++, G_CULL_BOTH | G_FOG | G_LIGHTING);
+    gSPTexture(POLY_XLU_DISP++, 0, 0, 0, G_TX_RENDERTILE, G_OFF);
+    gDPSetCycleType(POLY_XLU_DISP++, G_CYC_1CYCLE);
+    gDPSetCombineMode(POLY_XLU_DISP++, G_CC_SHADE, G_CC_SHADE);
+    gDPSetRenderMode(POLY_XLU_DISP++, G_RM_ZB_XLU_SURF, G_RM_ZB_XLU_SURF2);
+    for (i = 0; i < count; i += 15) {
+        s32 batch = CLAMP_MAX(count - i, 15);
+        gSPVertex(POLY_XLU_DISP++, (uintptr_t)(vertices + i), batch, 0);
+        for (j = 0; j < batch; j += 3) {
+            gSP1Triangle(POLY_XLU_DISP++, j, j + 1, j + 2, 0);
+        }
+    }
+    CLOSE_DISPS(gfxCtx);
+}
+
 Gfx* Play_SetFog(PlayState* play, Gfx* gfx) {
+    if (Archipelago_InDarkWorld()) {
+        return Play_DarkWorldFog(play, gfx);
+    }
     return Gfx_SetFog2(gfx, play->lightCtx.fogColor[0], play->lightCtx.fogColor[1], play->lightCtx.fogColor[2], 0,
                        play->lightCtx.fogNear, 1000);
 }
@@ -1330,6 +1501,7 @@ void Play_DrawOverlayElements(PlayState* play) {
 
 void Play_Draw(PlayState* play) {
     GraphicsContext* gfxCtx = play->state.gfxCtx;
+    const bool darkWorld = Archipelago_InDarkWorld();
     Lights* sp228;
     Vec3f sp21C;
 
@@ -1480,6 +1652,10 @@ void Play_Draw(PlayState* play) {
             goto Play_Draw_DrawOverlayElements;
         }
 
+        if (darkWorld) {
+            POLY_OPA_DISP = Play_DarkWorldGrade(POLY_OPA_DISP, play, play->skyboxId == SKYBOX_NORMAL_SKY);
+        }
+
         if ((HREG(80) != 10) || (HREG(83) != 0)) {
             if (play->skyboxId && (play->skyboxId != SKYBOX_UNSET_1D) && !play->envCtx.skyboxDisabled) {
                 if ((play->skyboxId == SKYBOX_NORMAL_SKY) || (play->skyboxId == SKYBOX_CUTSCENE_MAP)) {
@@ -1501,6 +1677,11 @@ void Play_Draw(PlayState* play) {
 
         if ((HREG(80) != 10) || (HREG(90) & 1)) {
             Environment_DrawSkyboxFilters(play);
+        }
+
+        if (darkWorld) {
+            POLY_OPA_DISP = Play_DarkWorldGrade(POLY_OPA_DISP, play, false);
+            POLY_XLU_DISP = Play_DarkWorldGrade(POLY_XLU_DISP, play, false);
         }
 
         if ((HREG(80) != 10) || (HREG(90) & 4)) {
@@ -1539,6 +1720,10 @@ void Play_Draw(PlayState* play) {
             }
         }
 
+        if (darkWorld) {
+            Play_DarkWorldShade(gfxCtx, true);
+        }
+
         if (play->envCtx.unk_EE[1] != 0) {
             Environment_DrawRain(play, &play->view, gfxCtx);
         }
@@ -1551,8 +1736,14 @@ void Play_Draw(PlayState* play) {
             Actor_DrawAll(play, &play->actorCtx);
         }
 
+        if (darkWorld) {
+            // Actors may have temporarily used the tint for a cosmetic effect.
+            Play_DarkWorldShade(gfxCtx, true);
+            Play_DrawDarkWorldAsh(play);
+        }
+
         if ((HREG(80) != 10) || (HREG(86) != 0)) {
-            if (!play->envCtx.sunMoonDisabled) {
+            if (!darkWorld && !play->envCtx.sunMoonDisabled) {
                 sp21C.x = play->view.eye.x + play->envCtx.sunPos.x;
                 sp21C.y = play->view.eye.y + play->envCtx.sunPos.y;
                 sp21C.z = play->view.eye.z + play->envCtx.sunPos.z;
@@ -1631,6 +1822,11 @@ void Play_Draw(PlayState* play) {
         // Draw Enhancements that need to be placed in the world. This happens before the PostWorldDraw
         // so that they aren't drawn when the pause menu is up (e.g. collision viewer, actor name tags)
         GameInteractor_ExecuteOnPlayDrawEnd();
+
+        if (darkWorld) {
+            Play_DrawDarkWorldSoot(gfxCtx);
+            Play_DarkWorldShade(gfxCtx, false);
+        }
 
     Play_Draw_DrawOverlayElements:
         if ((HREG(80) != 10) || (HREG(89) != 0)) {
@@ -1846,6 +2042,7 @@ void Play_SpawnScene(PlayState* play, s32 sceneId, s32 spawn) {
         CVarClear(CVAR_GENERAL("BetterDebugWarpScreenMQModeScene"));
     }
 
+    Archipelago_EnterWorldScene(sceneId);
     OTRPlay_SpawnScene(play, sceneId, spawn);
 }
 

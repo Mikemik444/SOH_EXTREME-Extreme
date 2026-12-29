@@ -4,6 +4,7 @@
  * Description: Tentacle from inside Lord Jabu-Jabu
  */
 
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_ba.h"
 #include "objects/object_bxa/object_bxa.h"
 #include "soh/frame_interpolation.h"
@@ -112,7 +113,8 @@ void EnBa_Init(Actor* thisx, PlayState* play) {
     this->epoch++;
 
     if (this->actor.params < EN_BA_DEAD_BLOB) {
-        if (Flags_GetSwitch(play, this->upperParams)) {
+        if (Flags_GetSwitch(play, this->upperParams) &&
+            !MegaSoul_RepeatEncounterPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
             Actor_Kill(&this->actor);
             return;
         }

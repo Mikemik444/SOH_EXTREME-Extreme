@@ -25,17 +25,8 @@ extern "C" {
 extern PlayState* gPlayState;
 }
 
-// Keep the actor-aware rock soul query visible even if an older header is selected.
-extern "C" bool MegaSoul_CanUseRockAtActor(const Actor* actor);
-
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 uint8_t Rock_RandomizerHoldsItem(CheckIdentity rockIdentity, PlayState* play, bool isBoulder);
-
-static bool RockSoulMissing(bool boulder, bool silver = false, const Actor* actor = nullptr) {
-    if (!IS_RANDO) return false;
-    if (silver) return !MegaSoul_CanUseSilverBoulder();
-    return boulder ? !MegaSoul_CanUseBoulder() : !MegaSoul_CanUseRockAtActor(actor);
-}
 
 static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity rockIdentity) {
     GraphicsContext* __gfxCtx = play->state.gfxCtx;
@@ -86,8 +77,7 @@ static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity 
 }
 
 extern "C" void EnIshi_RandomizerDraw(Actor* thisx, PlayState* play) {
-    // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing((thisx->params & 1) != 0, (thisx->params & 1) != 0, thisx)) return;
+    if (MegaSoul_ShouldHideActor(thisx)) return;
 
     auto rockActor = ((EnIshi*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -112,8 +102,7 @@ extern "C" void EnIshi_RandomizerDraw(Actor* thisx, PlayState* play) {
 }
 
 extern "C" void ObjBombiwa_RandomizerDraw(Actor* thisx, PlayState* play) {
-    // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing(true)) return;
+    if (MegaSoul_ShouldHideActor(thisx)) return;
 
     auto rockActor = ((ObjBombiwa*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -132,8 +121,7 @@ extern "C" void ObjBombiwa_RandomizerDraw(Actor* thisx, PlayState* play) {
 }
 
 extern "C" void ObjHamishi_RandomizerDraw(Actor* thisx, PlayState* play) {
-    // Keep actor/collision live; the missing soul suppresses models and sparkles.
-    if (RockSoulMissing(true)) return;
+    if (MegaSoul_ShouldHideActor(thisx)) return;
 
     auto rockActor = ((ObjHamishi*)thisx);
     const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
@@ -347,7 +335,7 @@ void RegisterShuffleRock() {
                 // obstacle, but only until the physical reward is collected.
                 // An old removal switch must not bypass the missing soul.
                 // Keep the boulder until it can be broken and its reward earned.
-                if (!RockSoulMissing(true)) {
+                if (MegaSoul_CanInteractWithActor(rockActor)) {
                     Rock_RandomizerSpawnCollectible(rockActor, rockIdentity, gPlayState);
                 }
                 *should = false;

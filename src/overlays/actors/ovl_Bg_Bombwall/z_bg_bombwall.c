@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_bombwall.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
 
 #define FLAGS ACTOR_FLAG_IGNORE_POINTLIGHTS
@@ -215,6 +216,7 @@ void func_8086ED70(BgBombwall* this, PlayState* play) {
         this->collider.base.acFlags &= ~AC_HIT;
         func_8086EDFC(this, play);
         Flags_SetSwitch(play, this->dyna.actor.params & 0x3F);
+        Archipelago_OnDestructibleDestroyed(&this->dyna.actor);
     } else if (this->dyna.actor.xzDistToPlayer < 600.0f) {
         CollisionCheck_SetAC(play, &play->colChkCtx, &this->collider.base);
     }

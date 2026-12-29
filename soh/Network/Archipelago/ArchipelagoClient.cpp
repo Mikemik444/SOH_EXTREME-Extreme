@@ -1,8 +1,12 @@
 #include "ArchipelagoClient.h"
+#include "UnderwaterPickup.h"
 #include "NpcSpeechIdentity.h"
 #include "DestructibleChecks.h"
 #include "SceneTransitionChecks.h"
+#include "DarkPhysical.h"
+#include "soh/Enhancements/randomizer/ApItemArt.h"
 #include "TrackerWorkerConfig.h"
+#include "TrackerFragments.h"
 #include "AmmoPolicy.h"
 #include "AmmoSourcePolicy.h"
 #include "soh/Enhancements/GameplayDeliverySafety.h"
@@ -30,6 +34,7 @@ static bool ParseFlatStringIntObject(const std::string& raw, std::unordered_map<
 #include "soh/cvar_prefixes.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/randomizer/item.h"
+#include "soh/Enhancements/randomizer/trial.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
 #include "soh/Enhancements/randomizer/randomizer_check_tracker.h"
@@ -63,7 +68,13 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry);
 extern "C" u8 Randomizer_GetSettingValue(RandomizerSettingKey randoSettingKey);
 extern "C" void Save_SaveFile(void);
 
+#include "MedallionRules.h"
+#include "MedallionPowers.h"
+namespace Medal { static void Enter(int); static void Load(const std::string&); }
 #include "EntranceRuntime.inc"
+#include "MapFastWarp.inc"
+#include "DarkWorld.inc"
+#include "MedallionPowers.inc"
 
 namespace {
 std::string NormalizeApLocationName(const std::string& value) {
@@ -91,6 +102,7 @@ struct ApInteraction {
 };
 static constexpr ApInteraction kApInteractionCatalog[] = {
 #include "InteractionCatalog.inc"
+#include "DarkSwitchMap.inc"
 };
 static const std::pair<int64_t, const char*> kApInteractionNames[] = {
 #include "InteractionItemNames.inc"
@@ -104,6 +116,10 @@ constexpr int64_t kChildSwitchOffset = 10'000LL;
 constexpr int64_t kAdultSwitchOffset = 20'000LL;
 
 static int64_t BaseSwitchEffect(int64_t id) {
+    if (id >= kDarkSwitches && id < kDarkSwitches+21000)
+        return kDarkSwitches + (id-kDarkSwitches)%10000;
+    if (id >= kMirrorFlags+9505000 && id < kMirrorFlags+9525200)
+        return kMirrorFlags + BaseSwitchEffect(id-kMirrorFlags);
     for (const auto offset : { kChildSwitchOffset, kAdultSwitchOffset }) {
         if (id >= 9505000 + offset && id < 9505200 + offset) return id - offset;
     }
@@ -111,6 +127,8 @@ static int64_t BaseSwitchEffect(int64_t id) {
 }
 
 static bool IsInteractionEffect(int64_t itemId) {
+    if (IsDarkKey(itemId) || DarkInventoryItem(itemId)) return true;
+    if (itemId >= kMirrorFlags+9505000 && itemId < kMirrorFlags+9525200) itemId -= kMirrorFlags;
     itemId = BaseSwitchEffect(itemId);
     for (const auto& row : kApInteractionCatalog)
         if (row.effectId == itemId && itemId != 0) return true;
@@ -138,6 +156,16 @@ static const ApInteraction* FindApInteraction(const Actor* actor) {
     const int scene = gPlayState->sceneNum;
     const int room = actor->room >= 0 ? actor->room : gPlayState->roomCtx.curRoom.num;
     for (const auto& row : kApInteractionCatalog) {
+        if (row.scene != scene || row.room != room || row.actorId != actor->id) continue;
+        if (row.effectId >= kDarkSwitches) {
+            if (!Archipelago_DarkMQ(scene) || ((actor->params >> 8) & 63) != row.flag ||
+                (actor->params & 0x7F) != (row.params & 0x7F)) continue;
+            // These two crystals share a room, subtype and flag.
+            if (scene == 6 && room == 4 && row.flag == 62 &&
+                (actor->home.pos.y > 200.0f) != (row.checkId == 330006009LL)) continue;
+            return &row;
+        }
+        if (Archipelago_DarkMQ(scene)) continue;
         if (row.scene != scene || row.room != room || row.actorId != actor->id ||
             (static_cast<uint16_t>(row.params) & ~0x80) !=
             (static_cast<uint16_t>(actor->params) & ~0x80)) continue;
@@ -155,9 +183,15 @@ static bool InteractionOptionOn(const char* name) {
 }
 
 static int64_t CurrentEffect(const ApInteraction& row) {
-    if (row.songType >= 0 || !row.effectId || !InteractionOptionOn("AgeDependentSwitchFlags"))
-        return row.effectId;
-    return row.effectId + (LINK_IS_CHILD ? kChildSwitchOffset : kAdultSwitchOffset);
+    if (!row.effectId) return 0;
+    if (row.songType >= 0)
+        return row.effectId + (SeparateWorldInventory() && Archipelago_InDarkWorld() ? kMirrorFlags : 0);
+    // Legacy seeds have no separate castle switch items.
+    const bool mirrored = Archipelago_InDarkWorld() && row.effectId < kDarkSwitches &&
+                          (row.scene != SCENE_INSIDE_GANONS_CASTLE || InteractionOptionOn("DarkCastleProgress"));
+    const auto id = row.effectId + (mirrored ? kMirrorFlags : 0);
+    if (!InteractionOptionOn("AgeDependentSwitchFlags")) return id;
+    return id + (LINK_IS_CHILD ? kChildSwitchOffset : kAdultSwitchOffset);
 }
 
 static int64_t CurrentInteractionCheck(int64_t id, const char* ageSetting) {
@@ -166,6 +200,7 @@ static int64_t CurrentInteractionCheck(int64_t id, const char* ageSetting) {
 
 static bool OwnsInteraction(const ApInteraction& row) {
     return gPlayState && row.scene == gPlayState->sceneNum &&
+           ((row.effectId >= kDarkSwitches) == Archipelago_DarkMQ(row.scene)) &&
            gOwnedInteractionEffects.contains(CurrentEffect(row)) &&
            (!row.fountainSlot || row.fountainSlot == CurrentFairyFountainSlot()) &&
            InteractionOptionOn(row.songType < 0 ? "SwitchFlagItem" : "SongCheckLocations");
@@ -176,6 +211,11 @@ static bool IsWaterEmblem(const ApInteraction& row) {
 }
 
 static void ApplyApInteractionEffect(const ApInteraction& row) {
+    if ((row.effectId >= kDarkSwitches) != Archipelago_DarkMQ(row.scene)) return;
+    // Water Temple B1. Flag 24 also picks which push block spawns and
+    // raises the pool over both bombable walls. The item only unlocks the
+    // plate. Let physical pressure set it, even on a live item receipt.
+    if (row.checkId == 9760037) return;
     // Flag 63 on an ocarina tag means "no switch". It is never a door flag.
     if (row.flag >= 0 && (row.songType < 0 || row.flag < 63) && !Flags_GetSwitch(gPlayState, row.flag))
         Flags_SetSwitch(gPlayState, row.flag);
@@ -213,6 +253,15 @@ static void ApplySceneInteractions() {
 // Only completed receipts may change the live scene. Duplicate replay must
 // not reset a player's subsequent manual toggle or pressure-plate release.
 static void CommitApInteractionEffect(int64_t itemId) {
+    if (DarkInventoryItem(itemId)) {
+        GrantWorldReceipt(itemId - kDarkInventory, true);
+        return;
+    }
+    if (IsDarkKey(itemId)) {
+        // Repeated small keys are distinct ReceivedItems, not idempotent switches.
+        GiveWorldKey(true, static_cast<int>((itemId-kDarkKeys)%100), itemId >= kDarkKeys+100);
+        return;
+    }
     if (!IsInteractionEffect(itemId) || !gOwnedInteractionEffects.insert(itemId).second) return;
     if (!ArchipelagoClient::GetInstance().IsGameplaySessionActive()) return;
     for (const auto& row : kApInteractionCatalog) {
@@ -233,10 +282,44 @@ std::deque<int64_t> gDeferredLocationReports;
 struct AgeInteractionIndex {
     std::array<int64_t, RC_MAX> bases{};
     std::array<RandomizerCheck, RAND_INF_MAX> flags{};
+    bool nightStock = false;
+    bool ageStock = false;
+    static constexpr int64_t NightOffset = 12'000'000;
+    static bool IsShelf(int64_t id) { return id >= 624 && id <= 687; }
+    static bool NightShop(int64_t id) { return IsShelf(id) && (id <= 631 || id >= 672); }
+    static int64_t ShelfBase(int64_t id) {
+        if (id >= kInteractionAdultOffset) id -= kInteractionAdultOffset;
+        if (id >= NightOffset) id -= NightOffset;
+        return IsShelf(id) ? id : 0;
+    }
+    void ConfigureShops(int count, bool age, bool night, const auto& mapping) {
+        nightStock = night;
+        ageStock = age;
+        if ((!night && !age) || count <= 0) return;
+        for (const auto& [rc, id] : mapping) {
+            if (!IsShelf(id) || (!age && !NightShop(id)) || (id - 624) % 8 < 8 - count) continue;
+            if (rc <= RC_UNKNOWN_CHECK || rc >= RC_MAX) continue;
+            const auto* loc = Rando::StaticData::GetLocation(static_cast<RandomizerCheck>(rc));
+            if (!loc || loc->GetRCType() != RCTYPE_SHOP) continue;
+            const auto check = loc->GetCollectionCheck();
+            if (check.type != SPOILER_CHK_RANDOMIZER_INF || check.flag >= RAND_INF_MAX) continue;
+            bases[rc] = id;
+            flags[check.flag] = static_cast<RandomizerCheck>(rc);
+        }
+    }
     bool speech = false;
 
     int64_t Location(int32_t rc, bool child) const {
         if (rc <= RC_UNKNOWN_CHECK || rc >= RC_MAX || !bases[rc]) return 0;
+        if (IsShelf(bases[rc])) {
+            const bool night = nightStock && NightShop(bases[rc]) && gSaveContext.nightFlag;
+            return bases[rc] + (night ? NightOffset : 0) + (ageStock && !child ? kInteractionAdultOffset : 0);
+        }
+        // Dark MQ containers use the quest catalog's own adult ID range.
+        // Never fall back to Child when the Adult route was pruned.
+        if (bases[rc] >= 310000000 && bases[rc] < 319000000) {
+            return bases[rc] + (child ? 0 : 10000000);
+        }
         return bases[rc] + (child ? 0 : kInteractionAdultOffset);
     }
 
@@ -244,15 +327,22 @@ struct AgeInteractionIndex {
         return speech && !child && id > 0 ? id + kInteractionAdultOffset : id;
     }
 
-    void Configure(bool grass, bool rocks, bool signs, bool npcSpeech, bool fountains, const auto& mapping) {
+    void Configure(bool grass, bool rocks, bool signs, bool npcSpeech, bool fountains,
+                   bool pots, bool crates, bool freeRupees, bool wonders, const auto& mapping) {
         bases.fill(0);
         flags.fill(RC_UNKNOWN_CHECK);
         speech = npcSpeech;
-        if (!grass && !rocks && !signs && !fountains) return;
+        if (!grass && !rocks && !signs && !fountains && !pots && !crates && !freeRupees && !wonders) return;
         for (const auto& loc : Rando::StaticData::GetLocationTable()) {
             const auto rc = loc.GetRandomizerCheck();
             const auto type = loc.GetRCType();
             if (!((fountains && type == RCTYPE_FOUNTAIN_FAIRY) ||
+                  (wonders && type == RCTYPE_WONDER_ITEM) ||
+                  (freeRupees && type == RCTYPE_FREESTANDING &&
+                   (loc.GetVanillaItem() == RG_GREEN_RUPEE || loc.GetVanillaItem() == RG_BLUE_RUPEE ||
+                    loc.GetVanillaItem() == RG_RED_RUPEE)) ||
+                  (pots && type == RCTYPE_POT) ||
+                  (crates && (type == RCTYPE_CRATE || type == RCTYPE_SMALL_CRATE || type == RCTYPE_NLCRATE)) ||
                   (grass && type == RCTYPE_GRASS) || (rocks && type == RCTYPE_ROCK) ||
                   (signs && type == RCTYPE_SIGN && rc != RC_GY_ROYAL_TOMB_GRAVE))) continue;
             const auto base = mapping.find(static_cast<int32_t>(rc));
@@ -270,7 +360,7 @@ uint64_t gNewSaveReplayTargetCount = 0;
 int gNewSaveReplayGraceFrames = 0;
 
 constexpr int AP_NEW_SAVE_REPLAY_GRACE_FRAMES = 90;
-constexpr int AP_NEW_SAVE_REPLAY_ITEMS_PER_FRAME = 8;
+constexpr int AP_RECEIVE_ITEMS_PER_FRAME = 8;
 constexpr int AP_LOCATION_REPORTS_PER_FRAME = 4;
 
 // Older APWorlds could place items on enemy slots that have since been proven
@@ -545,6 +635,10 @@ static RandomizerGet MapApItemNameToRandomizerGet(const std::string& itemName) {
 #include "ArchipelagoNameMap.inc"
     };
 
+    // Preview only. Keep the original network ID for world-specific grants.
+    if (itemName.starts_with("Dark World: ")) {
+        return MapApItemNameToRandomizerGet(itemName.substr(12));
+    }
     auto it = kItemNameMap.find(itemName);
     if (it != kItemNameMap.end()) {
         return it->second;
@@ -729,6 +823,16 @@ static const char* ApInteractionPlaceName(int scene) {
 }
 
 static std::string GetApInteractionEffectDisplayName(int64_t itemId) {
+    if (IsDarkKey(itemId)) {
+        return std::string("Dark World: ") + DarkDungeonName(static_cast<int>((itemId-kDarkKeys)%100)) +
+               (itemId >= kDarkKeys+100 ? " Boss Key" : " Small Key");
+    }
+    if (itemId >= kDarkSwitches) {
+        const int key = static_cast<int>(BaseSwitchEffect(itemId)-kDarkSwitches);
+        const char* age = itemId >= kDarkSwitches+20000 ? "Adult " : itemId >= kDarkSwitches+10000 ? "Child " : "";
+        return std::string("Dark World: ") + age + DarkDungeonName(key/64) + " MQ Switch " + std::to_string(key%64);
+    }
+    if (itemId >= kMirrorFlags) return "Dark World: " + GetApInteractionEffectDisplayName(itemId-kMirrorFlags);
     const int64_t base = BaseSwitchEffect(itemId);
     const char* age = itemId == base ? "" : itemId == base + kChildSwitchOffset ? "Child " : "Adult ";
     itemId = base;
@@ -781,6 +885,9 @@ static std::string GetApInteractionEffectDisplayName(int64_t itemId) {
 }
 
 static std::string GetApItemDisplayName(int64_t itemId) {
+    if (DarkInventoryItem(itemId)) return "Dark World: " + GetApItemDisplayName(itemId - kDarkInventory);
+    if (itemId >= 78 && itemId <= 97)
+        return std::string(DarkDungeonName(static_cast<int>((itemId - 78) % 10))) + (itemId < 88 ? " Map" : " Compass");
     // The APWorld's canonical key may be "Scene 4 Flag 08", but the player must
     // see which physical dungeon/room that permanent effect belongs to.
     if (IsInteractionEffect(itemId)) return GetApInteractionEffectDisplayName(itemId);
@@ -1203,17 +1310,37 @@ void ArchipelagoClient::RegisterCallbacks() {
     });
     AP_RegisterBouncedCallback([](AP_Bounce bounce) {
         auto& client = ArchipelagoClient::GetInstance();
-        // The callback copies only a bounded payload. Decode and UI mutation
-        // happen on the gameplay thread when the Check Finder is open.
-        if (bounce.data.size() <= 1000100 &&
-            ExtractJsonString(bounce.data, "soh_extreme_tracker") == SohExtreme::kTrackerProtocol &&
-            ExtractJsonString(bounce.data, "kind") == "snapshot") {
-            const auto payload = ExtractJsonString(bounce.data, "payload");
-            if (!payload.empty() && payload.size() <= 1000000) {
+        // Decode on the incoming AP callback, outside the shared game queue.
+        // Only the gameplay thread may validate the save and publish a result.
+        if (bounce.data.size() <= 1001000 &&
+            ExtractJsonString(bounce.data, "soh_extreme_tracker") == SohExtreme::kTrackerProtocol) {
+            const auto kind = ExtractJsonString(bounce.data, "kind");
+            if (kind == "snapshot" || kind == "snapshot_part") {
                 const auto nonce = ExtractJsonString(bounce.data, "nonce");
-                std::scoped_lock lock(client.queueMutex);
-                client.pendingFinderNonce = nonce;
-                client.pendingFinderPayload = payload;
+                auto payload = ExtractJsonString(bounce.data, "payload");
+                if (kind == "snapshot_part") {
+                    static std::mutex partsMutex;
+                    std::scoped_lock lock(partsMutex);
+                    static SohExtreme::TrackerFragments parts;
+                    payload = parts.Push(nonce, ExtractJsonString(bounce.data, "token"),
+                                         ExtractJsonString(bounce.data, "index"),
+                                         ExtractJsonString(bounce.data, "count"), payload);
+                } else if (payload.size() > 1000000) {
+                    return;
+                }
+                if (!payload.empty()) {
+                    std::unique_ptr<SohExtreme::TrackerSnapshot> decoded;
+                    std::string error;
+                    try {
+                        decoded = std::make_unique<SohExtreme::TrackerSnapshot>(SohExtreme::DecodeTrackerSnapshot(payload));
+                    } catch (const std::exception& e) {
+                        error = std::string("Invalid tracker snapshot: ") + e.what();
+                    }
+                    std::scoped_lock lock(client.queueMutex);
+                    client.pendingFinderNonce = nonce;
+                    client.pendingFinderError.swap(error);
+                    client.pendingFinderSnapshot.swap(decoded);
+                }
             }
         }
         if (bounce.data.size() <= 8 * 1024 * 1024 &&
@@ -1436,6 +1563,9 @@ void ArchipelagoClient::RefreshDeathLink() {
 
 void ArchipelagoClient::SyncFinderTags() {
     std::vector<std::string> tags{finderWorkerNative ? "SOHExtremeFinder" : "SOHExtremeUT"};
+    // Slot-wide replies also go back to the worker that produced them. On large
+    // seeds those multi-part echoes can block AP's next Bounce and LocationChecks.
+    tags.emplace_back("SOHExtremeReply" + finderMirror.Nonce());
     if (deathLinkEnabled) tags.emplace_back("DeathLink");
     if (trapLinkEnabled) tags.emplace_back("TrapLink");
     AP_UpdateTags(tags);
@@ -1462,7 +1592,8 @@ void ArchipelagoClient::ResetFinderMirror() {
     finderActiveSortedCache.clear();
     finderActiveSortedRevision = 0;
     finderRequestPacer.Reset();
-    pendingFinderPayload.clear();
+    pendingFinderSnapshot.reset();
+    pendingFinderError.clear();
     pendingFinderNonce.clear();
     finderMirrorError.clear();
     finderNextRequest = 0.0;
@@ -1495,7 +1626,8 @@ void ArchipelagoClient::RestartFinderWorker() {
     finderMirrorError.clear();
     finderNextRequest = 0.0;
     finderRequestPacer.Reset();
-    pendingFinderPayload.clear();
+    pendingFinderSnapshot.reset();
+    pendingFinderError.clear();
     pendingFinderNonce.clear();
     ammoRefillMask = 0;
     ammoRefillUntil = 0.0;
@@ -1506,6 +1638,17 @@ const std::string& ArchipelagoClient::GetFinderRuntimePath() const {
 }
 
 int32_t ArchipelagoClient::GetFinderNativeCheck(int64_t locationId) const {
+    locationId = Medal::Source(locationId);
+    if (locationId >= 310000000) {
+        if (locationId >= 320000000 && locationId < 329000000) locationId -= 10000000;
+        const auto found = apLocationToRc.find(locationId);
+        return found == apLocationToRc.end() ? -1 : found->second;
+    }
+    if (locationId >= kDarkOffset) locationId -= kDarkOffset;
+    if (const auto base = AgeInteractionIndex::ShelfBase(locationId); base && base != locationId) {
+        const auto mapped = apLocationToRc.find(base);
+        if (mapped != apLocationToRc.end()) return mapped->second;
+    }
     // The generic one-to-one scout index may contain only one age, or
     // neither when the base (Child) reward was pruned from this seed.
     if ((locationId > 0 && locationId < 1000) ||
@@ -1595,6 +1738,8 @@ void ArchipelagoClient::ServiceFinderWorker() {
         }
         finderWorkerRetryAt = now + 15.0 * finderWorkerAttempts; // Caps at 60 seconds.
         if (finderWorkerStarted) {
+            // A save switch can rotate the nonce without a new authentication.
+            SyncFinderTags();
             finderNextRequest = 0.0;
             SPDLOG_INFO("[Archipelago] {} started using {}", finderWorkerNative ? "Built-in APWorld logic" :
                         "Universal Tracker", finderWorker.RuntimePath());
@@ -1624,12 +1769,14 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
         status = "Switching check evaluators...";
         return nullptr;
     }
-    std::string payload;
+    std::unique_ptr<SohExtreme::TrackerSnapshot> candidate;
+    std::string decodeError;
     std::string payloadNonce;
     uint64_t received = 0;
     {
         std::scoped_lock lock(queueMutex);
-        payload.swap(pendingFinderPayload);
+        candidate.swap(pendingFinderSnapshot);
+        decodeError.swap(pendingFinderError);
         payloadNonce.swap(pendingFinderNonce);
         // The built-in finder follows the inventory actually granted to Link.
         // UT keeps its usual view of everything the server has delivered.
@@ -1641,6 +1788,8 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
             finderActiveSortedCache.clear();
             finderActiveSortedCache.insert(activeLocations.begin(), activeLocations.end());
             finderActiveSortedRevision = activeManifestRevision;
+            finderCheckedCache.clear();
+            finderReportedCount = 0;
         }
     }
     const std::set<int64_t>& active = finderActiveSortedCache;
@@ -1653,24 +1802,27 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
                                 (CHECK_OWNED_EQUIP(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_HYLIAN) ? 2u : 0u);
     const uint32_t liveTime = gSaveContext.nightFlag ? 1u : 0u;
     const uint32_t liveClock = gSaveContext.dayTime;
-    const uint32_t liveTimeFlags = CVarGetInteger(CVAR_ENHANCEMENT("DampeAllNight"), 0) ? 1u : 0u;
+    const uint32_t liveTimeFlags = (CVarGetInteger(CVAR_ENHANCEMENT("DampeAllNight"), 0) ? 1u : 0u) |
+                                   (CVarGetInteger(CVAR_ENHANCEMENT("DayGravePull"), 0) ? 2u : 0u);
     const uint32_t liveAmmoOwned = CaptureApAmmoOwnedMask();
     const uint32_t liveAmmo = CaptureApAmmoAvailableMask(liveAmmoOwned);
     const uint32_t liveAmmoFlags = CaptureApAmmoRulesFlags();
     const uint32_t liveRupees = static_cast<uint32_t>(std::max<int32_t>(0, gSaveContext.rupees));
     const uint32_t liveAge = gSaveContext.linkAge == LINK_AGE_CHILD ? 1u : 2u;
     const uint64_t liveAmmoState = CaptureApAmmoStateToken(ammoSourceRevision);
-    if (!payload.empty() && payloadNonce == finderMirror.Nonce()) {
-        try {
-            auto candidate = SohExtreme::DecodeTrackerSnapshot(payload);
-            if ((candidate.producer.rfind("native-", 0) == 0) == finderWorkerNative)
-                finderMirror.Accept(std::move(candidate), slot, now, finderMirrorError);
-        } catch (const std::exception& error) {
-            finderMirrorError = std::string("Invalid tracker snapshot: ") + error.what();
-        }
+    if (payloadNonce == finderMirror.Nonce()) {
+        if (candidate && (candidate->producer.rfind("native-", 0) == 0) == finderWorkerNative)
+            finderMirror.Accept(std::move(*candidate), slot, now, finderMirrorError);
+        else if (!decodeError.empty())
+            finderMirrorError = std::move(decodeError);
     }
-    std::set<int64_t> checked;
-    for (const auto id : reportedLocations) if (active.count(id)) checked.insert(id);
+    // Reported IDs grow monotonically until the session/manifest is reset.
+    if (finderReportedCount != reportedLocations.size()) {
+        finderCheckedCache.clear();
+        for (const auto id : reportedLocations) if (active.count(id)) finderCheckedCache.insert(id);
+        finderReportedCount = reportedLocations.size();
+    }
+    const auto& checked = finderCheckedCache;
     uint64_t requestState = HashApReceiptValue(liveAmmoState, received);
     requestState = HashApReceiptValue(requestState, appliedItemCount);
     requestState = HashApReceiptValue(requestState, liveAge);
@@ -1685,8 +1837,10 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
         AP_Bounce bounce{};
         std::vector<std::string> tags{ finderWorkerNative ? "SOHExtremeFinder" : "SOHExtremeUT" };
         bounce.tags = &tags;
-        bounce.data = "{\"soh_extreme_tracker\":\"SOHExtremeFinder1\",\"kind\":\"request\",\"slot\":" +
-            std::to_string(slot) + ",\"nonce\":\"" + finderMirror.Nonce() + "\",\"request\":" +
+        bounce.data = "{\"soh_extreme_tracker\":\"SOHExtremeFinder1\",\"kind\":\"request\",\"snapshot_parts\":1,\"session_reply\":1,\"slot\":" +
+            std::to_string(slot) + ",\"snapshot_base\":" + std::to_string(finderMirror.AcknowledgedRevision()) +
+            ",\"snapshot_producer\":" + nlohmann::json(finderMirror.Producer()).dump() +
+            ",\"nonce\":\"" + finderMirror.Nonce() + "\",\"request\":" +
             std::to_string(request) + ",\"live_shields\":" + std::to_string(liveShields) +
             ",\"live_time\":" + std::to_string(liveTime) + ",\"live_clock\":" + std::to_string(liveClock) +
             ",\"live_time_flags\":" + std::to_string(liveTimeFlags) +
@@ -1703,7 +1857,7 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
         finderNextRequest = now + (finderMirror.HasReply() ? 2.0 : 0.5);
     }
     const auto* result = finderMirror.Current(slot, received, active, checked, now, status, liveShields, liveTime,
-                                            liveClock, liveTimeFlags, liveAmmo, liveAmmoState);
+                                            liveClock, liveTimeFlags, liveAmmo, liveAmmoState, finderActiveSortedRevision);
     // Display may accept an older protocol or a manually adjusted UT view.
     // Gameplay refill permission requires exact live, unmodified inventory.
     ammoRefillMask = 0;
@@ -1720,7 +1874,7 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
     // Only the validated Current() result above may authorize ammo consumption.
     // Rendering keeps its own complete, same-session snapshot while it updates.
     const auto* display = finderMirror.Display(slot, received, active, checked, now, status,
-        liveShields, liveTime, liveClock, liveTimeFlags, liveAmmo, liveAmmoState);
+        liveShields, liveTime, liveClock, liveTimeFlags, liveAmmo, liveAmmoState, finderActiveSortedRevision);
     if (!finderWorkerError.empty()) {
         status = "Tracker worker unavailable: " + finderWorkerError +
             (display ? " Showing STALE/UNVERIFIED results, not confirmed current logic." : "");
@@ -1790,7 +1944,11 @@ const SohExtreme::TrackerSnapshot* ArchipelagoClient::GetFinderSnapshot(std::str
                     const auto base = SohExtreme::AgeChestLocation(rc,
                         CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0), true);
                     const auto ageBase = base ? base : gAgeInteractions.Location(native, true);
-                    if (ageBase) name += id == ageBase ? " [Child]" : " [Adult]";
+                    if (AgeInteractionIndex::IsShelf(gAgeInteractions.bases[native])) {
+                        if (gAgeInteractions.nightStock && AgeInteractionIndex::NightShop(gAgeInteractions.bases[native]))
+                            name += id % kInteractionAdultOffset >= AgeInteractionIndex::NightOffset ? " [Night]" : " [Day]";
+                        if (gAgeInteractions.ageStock) name += id >= kInteractionAdultOffset ? " [Adult]" : " [Child]";
+                    } else if (ageBase) name += id == ageBase ? " [Child]" : " [Adult]";
                 }
             }
             if (name.empty()) {
@@ -1844,6 +2002,8 @@ void ArchipelagoClient::Enable() {
     scoutedLocations.clear();
     scoutedLocationNameIndex.clear();
     reportedLocations.clear();
+    finderCheckedCache.clear();
+    finderReportedCount = 0;
     activeLocations.clear();
     authoritativeLocationNameIndex.clear();
     locationNameMapLoaded = false;
@@ -1874,7 +2034,7 @@ void ArchipelagoClient::Enable() {
     syncFrameCounter = 0;
     incomingItemOrdinal = 0;
     receivedItemSnapshot.clear();
-    gDeferredLocationReports.clear();
+    // Deferred checks belong to the loaded save and survive a transport reset.
     gNewSaveReplayTargetCount = 0;
     gNewSaveReplayGraceFrames = 0;
     awaitingMajorItemReceipt = false;
@@ -1953,7 +2113,7 @@ void ArchipelagoClient::Disable() {
     awaitingMajorApItemId = 0;
     gAwaitingMajorFrames = 0;
     newSaveReplayPending = false;
-    gDeferredLocationReports.clear();
+    // Deferred checks belong to the loaded save and survive a transport reset.
     gNewSaveReplayTargetCount = 0;
     gNewSaveReplayGraceFrames = 0;
     hints.clear();
@@ -1998,6 +2158,103 @@ const ArchipelagoClient::TrackerEffectCatalog& ArchipelagoClient::GetTrackerEffe
     return catalog;
 }
 
+extern "C" int64_t Archipelago_DarkSongEffect(int64_t id, int scene) {
+    if (!darkWorld.initialized || !SeparateWorldInventory() || NormalWorldScene(scene) ||
+        (WantsDarkMQ() && ((scene >= 0 && scene < 10) || scene == 11))) return 0;
+    return id + kMirrorFlags;
+}
+
+extern "C" unsigned Archipelago_WorldQuest(bool dark) {
+    if (!darkWorld.initialized || !SeparateWorldInventory()) return 0;
+    return darkWorld.dark == dark ? gSaveContext.inventory.questItems & kWorldQuestMask : darkWorld.other.quest;
+}
+
+extern "C" int Archipelago_WorldCharts(int scene, bool dark) {
+    if (!darkWorld.initialized || !SeparateWorldInventory() || scene < 0 || scene >= 10) return -1;
+    return (dark == darkWorld.dark ? gSaveContext.inventory.dungeonItems[scene]
+                                   : darkWorld.other.dungeonBits[scene]) & 6;
+}
+
+extern "C" const char* Archipelago_WorldSoul(int index, bool* normal, bool* dark) {
+    const auto& catalog = WorldSoulCatalog();
+    if (!darkWorld.initialized || index < 0 || size_t(index) >= catalog.size()) return nullptr;
+    static const auto names = [] {
+        std::vector<std::string> result;
+        for (auto [id, flag] : WorldSoulCatalog()) result.push_back(GetApItemDisplayName(id));
+        return result;
+    }();
+    const auto flag = catalog[index].second;
+    const bool live = Flags_GetRandomizerInf(flag);
+    const bool other = (darkWorld.other.checks[flag >> 4] & (1U << (flag & 15))) != 0;
+    *normal = darkWorld.dark ? other : live;
+    *dark = darkWorld.dark ? live : other;
+    return names[index].c_str();
+}
+
+ArchipelagoClient::WorldKeys ArchipelagoClient::GetWorldKeys(int scene, bool dark) {
+    const bool castle = scene == SCENE_INSIDE_GANONS_CASTLE && SeparateCastleProgress();
+    if ((!DualKeyScene(scene) && !castle) || !darkWorld.initialized || !darkWorld.Enabled()) return {};
+    // DarkQuest.KEYS uses the dungeon index. GTG is scene 11 in SoH.
+    static constexpr int normalMax[] = {0,0,0,5,8,6,5,5,3,0,0,9};
+    static constexpr int questMax[] = {0,0,0,6,5,2,7,6,2,0,0,3};
+    const bool active = darkWorld.dark == dark;
+    const auto& other = darkWorld.other;
+    const int current = active ? gSaveContext.inventory.dungeonKeys[scene] : other.keys[scene];
+    const int total = active ? gSaveContext.ship.stats.dungeonKeys[scene] : other.totals[scene];
+    if (castle) return {std::max(0, current), std::max({0, current, total}), 2, false, DarkDungeonName(scene)};
+    const bool boss = active ? (gSaveContext.inventory.dungeonItems[scene] & 1) != 0 : (other.dungeonBits[scene] & 1) != 0;
+    return {std::max(0, current), std::max({0, current, total}),
+            dark && WantsDarkMQ() ? questMax[scene] : normalMax[scene], boss, DarkDungeonName(scene)};
+}
+
+const std::vector<ArchipelagoClient::TrackerEffect>& ArchipelagoClient::GetDarkSwitches(bool mq) {
+    static const auto mirrored = [] {
+        std::vector<TrackerEffect> flags;
+        for (auto flag : GetTrackerEffectCatalog().switches) {
+            if (NormalWorldScene(flag.scene) || flag.scene == SCENE_INSIDE_GANONS_CASTLE) continue;
+            flag.id += kMirrorFlags;
+            flags.push_back(flag);
+        }
+        return flags;
+    }();
+    if (!mq && !SeparateCastleProgress()) return mirrored;
+    // Multiple physical actors can unlock one flag. Keep their rooms together.
+    static const auto labels = [] {
+        std::map<int64_t, std::string> names;
+        for (const auto& row : kApInteractionCatalog) {
+            if (row.effectId < kDarkSwitches) continue;
+            auto& name = names[row.effectId];
+            if (name.empty()) name = std::string(DarkDungeonName(row.scene)) + " MQ - Flag " +
+                                    std::to_string(row.flag) + " - Room ";
+            else name += ", ";
+            name += std::to_string(row.room);
+        }
+        return names;
+    }();
+    static const auto quest = [] {
+        std::vector<TrackerEffect> flags;
+        for (const auto& [id, label] : labels) {
+            const int key = static_cast<int>(id - kDarkSwitches);
+            flags.push_back({ id, label.c_str(), DarkDungeonName(key / 64), key % 64, key / 64 });
+        }
+        return flags;
+    }();
+    if (!SeparateCastleProgress()) return quest;
+    // Keep immutable catalogues separate so a reconnect to an older slot
+    // also invalidates the item tracker's filtered group cache.
+    auto withCastle = [](std::vector<TrackerEffect> flags) {
+        for (auto flag : GetTrackerEffectCatalog().switches) {
+            if (flag.scene != SCENE_INSIDE_GANONS_CASTLE) continue;
+            flag.id += kMirrorFlags;
+            flags.push_back(flag);
+        }
+        return flags;
+    };
+    static const auto normalCastle = withCastle(mirrored);
+    static const auto questCastle = withCastle(quest);
+    return mq ? questCastle : normalCastle;
+}
+
 int64_t ArchipelagoClient::TrackerSwitchId(int64_t base, bool child) {
     return base + (child ? kChildSwitchOffset : kAdultSwitchOffset);
 }
@@ -2020,6 +2277,9 @@ void ArchipelagoClient::LoadSaveMetadata(bool isArchipelagoSave, uint64_t receiv
                                                const std::string& cachedSettingsJson,
                                                const SohExtreme::SaveConnectionIdentity& identity) {
     ResetRemotePresentations();
+    mapVisits = {};
+    darkWorld = {};
+    AudioOcarina_SetDarkMelodies(0);
     gOwnedInteractionEffects.clear();
     auto sameIdentity = [](const SohExtreme::SaveConnectionIdentity& a,
                            const SohExtreme::SaveConnectionIdentity& b) {
@@ -2078,6 +2338,7 @@ void ArchipelagoClient::LoadSaveMetadata(bool isArchipelagoSave, uint64_t receiv
         // The cursor always belongs to this inventory, including a blocked or
         // offline load. Never keep another file's cursor or reset it on rebind.
         appliedItemCount = receivedItemCount;
+        reconcileSoulHistory = isArchipelagoSave && receivedItemCount != 0;
         cachedSlotSettingsJson = cachedSettingsJson;
         slotSettingsError.clear();
         rejectedSlotSettingsJson.clear();
@@ -2129,6 +2390,7 @@ void ArchipelagoClient::LoadSaveMetadata(bool isArchipelagoSave, uint64_t receiv
 
 void ArchipelagoClient::BeginItemReplay() {
     std::scoped_lock lock(queueMutex);
+    reconcileSoulHistory = true;
     incomingItemOrdinal = 0;
     receivedItemSnapshot.clear();
     pendingItems.clear();
@@ -2144,7 +2406,7 @@ void ArchipelagoClient::QueueItem(int64_t itemId, bool notify) {
     // Deduplication happens on the game thread against this save's receipt cursor.
     // Reconnect can replay while an earlier major item is still being animated.
     SPDLOG_DEBUG("[Archipelago] Queued item {} at sequence {}", itemId, sequence);
-    pendingItems.push_back({ itemId, notify, sequence });
+    pendingItems.push_back({ itemId, notify, sequence, FinderMirrorClock() });
 }
 
 void ArchipelagoClient::MarkItemApplied(uint64_t sequence) {
@@ -2220,7 +2482,7 @@ static bool IsNewCategorizedSoulReceipt(int64_t apItemId) {
            IsRegionalObjectSoul(apItemId);
 }
 
-static bool ApplyExtremePersistentApItem(int64_t apItemId) {
+static RandomizerInf ScopedSoulFlag(int64_t apItemId) {
     for (const auto& kind : {std::pair<int64_t, RandomizerInf>(AP_ITEM_POT_REGION_BASE, RAND_INF_POT_SOUL_REGION_0),
                              {AP_ITEM_NORMAL_BOULDER_REGION_BASE, RAND_INF_NORMAL_BOULDER_SOUL_REGION_0},
                              {AP_ITEM_SILVER_BOULDER_REGION_BASE, RAND_INF_SILVER_BOULDER_SOUL_REGION_0},
@@ -2229,18 +2491,71 @@ static bool ApplyExtremePersistentApItem(int64_t apItemId) {
                              {AP_ITEM_ROCK_REGION_BASE, RAND_INF_ROCK_SOUL_REGION_0},
                              {AP_ITEM_NPC_REGION_BASE, RAND_INF_NPC_SOUL_REGION_0}}) {
         if (apItemId >= kind.first && apItemId < kind.first + AP_ITEM_OBJECT_REGION_COUNT) {
-            Flags_SetRandomizerInf(static_cast<RandomizerInf>(kind.second + apItemId - kind.first));
-            return true;
+            return static_cast<RandomizerInf>(kind.second + apItemId - kind.first);
         }
     }
-    // AP names and native bits share the generated GrassSoulCatalog ordering.
-    // Legacy receipt IDs remain unchanged and grouped receipts use new ranges.
-    if (apItemId >= AP_ITEM_GRASS_REGION_BASE && apItemId < AP_ITEM_GRASS_REGION_BASE + 15) {
-        Flags_SetRandomizerInf(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_REGION_0 + apItemId - AP_ITEM_GRASS_REGION_BASE));
-        return true;
+    if (apItemId >= AP_ITEM_GRASS_REGION_BASE && apItemId < AP_ITEM_GRASS_REGION_BASE + 15)
+        return static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_REGION_0 + apItemId - AP_ITEM_GRASS_REGION_BASE);
+    if (apItemId >= AP_ITEM_GRASS_SECTION_BASE && apItemId < AP_ITEM_GRASS_SECTION_BASE + 344)
+        return static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_SECTION_0 + apItemId - AP_ITEM_GRASS_SECTION_BASE);
+    return RAND_INF_MAX;
+}
+
+bool ArchipelagoClient::IsScopedSoulPickup(int modIndex, int itemId, int getItemId) const {
+    return currentSaveIsArchipelago && awaitingMajorItemReceipt && modIndex == MOD_RANDOMIZER &&
+           modIndex == awaitingMajorModIndex && itemId == awaitingMajorItemId &&
+           getItemId == awaitingMajorGetItemId && ScopedSoulFlag(awaitingMajorApItemId) != RAND_INF_MAX;
+}
+
+// Old builds also granted the model's global bit on a live scoped pickup.
+// Repair only that collision, using the verified save's applied receipt prefix.
+// Don't infer ownership from checked locations, pending items or a partial replay.
+void ArchipelagoClient::ReconcileSoulHistory() {
+    // Only old single-inventory saves can contain the legacy global-bit bug.
+    if (SeparateWorldInventory()) return;
+    if (!reconcileSoulHistory || !IsAuthenticated() || !slotSettingsLoaded ||
+        !currentSaveIsArchipelago || saveIdentityMismatch || awaitingMajorItemReceipt) return;
+    std::unordered_set<int64_t> applied;
+    {
+        std::scoped_lock lock(queueMutex);
+        if (receivedItemSnapshot.size() < appliedItemCount) return;
+        reconcileSoulHistory = false;
+        for (size_t i = 0; i < appliedItemCount; ++i) {
+            const auto id = receivedItemSnapshot[i];
+            if (id >= AP_EXTREME_ITEM_BASE && id < AP_ITEM_NPC_REGION_BASE + AP_ITEM_OBJECT_REGION_COUNT)
+                applied.insert(id);
+        }
     }
-    if (apItemId >= AP_ITEM_GRASS_SECTION_BASE && apItemId < AP_ITEM_GRASS_SECTION_BASE + 344) {
-        Flags_SetRandomizerInf(static_cast<RandomizerInf>(RAND_INF_GRASS_SOUL_SECTION_0 + apItemId - AP_ITEM_GRASS_SECTION_BASE));
+    if (applied.empty()) return;
+    struct Family { int64_t global; RandomizerInf flag; int64_t start; int count; };
+    static constexpr Family families[] = {
+        { AP_ITEM_NPC_SOUL, RAND_INF_NPC_SOUL, AP_ITEM_NPC_REGION_BASE, 32 },
+        { AP_ITEM_POT_SOUL, RAND_INF_POT_SOUL, AP_ITEM_POT_REGION_BASE, 32 },
+        { AP_ITEM_ROCK_SOUL, RAND_INF_ROCK_SOUL, AP_ITEM_ROCK_REGION_BASE, 32 },
+        { AP_ITEM_BOULDER_SOUL, RAND_INF_BOULDER_SOUL, AP_ITEM_NORMAL_BOULDER_REGION_BASE, 32 },
+        { AP_ITEM_RED_BOULDER_SOUL, RAND_INF_RED_BOULDER_SOUL, AP_ITEM_RED_BOULDER_REGION_BASE, 32 },
+        { AP_ITEM_SILVER_BOULDER_SOUL, RAND_INF_SILVER_BOULDER_SOUL, AP_ITEM_SILVER_BOULDER_REGION_BASE, 32 },
+        { AP_ITEM_GOLDEN_BOULDER_SOUL, RAND_INF_GOLDEN_BOULDER_SOUL, AP_ITEM_GOLDEN_BOULDER_REGION_BASE, 32 },
+        { AP_ITEM_GRASS_SOUL, RAND_INF_GRASS_SOUL, AP_ITEM_GRASS_REGION_BASE, 15 },
+        { AP_ITEM_GRASS_SOUL, RAND_INF_GRASS_SOUL, AP_ITEM_GRASS_SECTION_BASE, 344 }
+    };
+    for (const auto& family : families) {
+        if (applied.contains(family.global) || !Flags_GetRandomizerInf(family.flag)) continue;
+        for (int i = 0; i < family.count; ++i) {
+            const auto id = family.start + i;
+            if (applied.contains(id) && Flags_GetRandomizerInf(ScopedSoulFlag(id))) {
+                Flags_UnsetRandomizerInf(family.flag);
+                SPDLOG_INFO("[Archipelago] Removed stray global Soul bit for {} from older receipt {}", family.global, id);
+                break;
+            }
+        }
+    }
+}
+
+static bool ApplyExtremePersistentApItem(int64_t apItemId) {
+    const auto scope = ScopedSoulFlag(apItemId);
+    if (scope != RAND_INF_MAX) {
+        Flags_SetRandomizerInf(scope);
         return true;
     }
     switch (apItemId) {
@@ -2378,16 +2693,21 @@ void ArchipelagoClient::FinalizeMajorItemReceipt(int modIndex, int itemId, int g
 
     // Native grants have completed. Verify idempotent custom progression here,
     // never when the engine has merely accepted a get-item offer.
-    if (ApplyExtremePersistentApItem(apItemId)) {
+    // The generic presentation carries no native grant. Use the queued AP ID
+    // to select the destination even if the active world changed during a retry.
+    if (getItemId == RG_AP_LOCAL_IMPORTANT && WorldReceipt(apItemId)) {
+        GrantWorldReceipt(apItemId, false);
+    } else if (IsApSongNote(apItemId)) {
+        if (!ApplyApSongNote(apItemId)) return;
+        RefreshSongNotes();
+    } else if (const auto scope = ScopedSoulFlag(apItemId); scope != RAND_INF_MAX) {
+        ApplyExtremePersistentApItem(apItemId);
+        if (!Flags_GetRandomizerInf(scope)) return;
+    } else if (ApplyExtremePersistentApItem(apItemId)) {
         const auto rg = static_cast<RandomizerGet>(getItemId);
         auto flag = Rando::StaticData::RandoGetToRandInf.find(rg);
         if (flag != Rando::StaticData::RandoGetToRandInf.end() &&
             !Flags_GetRandomizerInf(static_cast<RandomizerInf>(flag->second))) return;
-    }
-
-    if (IsApSongNote(apItemId)) {
-        if (!ApplyApSongNote(apItemId)) return;
-        RefreshSongNotes();
     }
 
     // Live song/switch effects are IMPORTANT overhead items. The effect becomes
@@ -2418,6 +2738,7 @@ void ArchipelagoClient::FinalizeMajorItemReceipt(int modIndex, int itemId, int g
 }
 
 void ArchipelagoClient::PrimeNewSaveMetadata() {
+    mapVisits = {};
     // File creation must stay as close as possible to a normal randomizer save.
     // Do not rebuild the ReceivedItems queue here: APCpp may still be publishing a
     // large replay/scout response and queueMutex contention can stall name-entry
@@ -2515,7 +2836,7 @@ void ArchipelagoClient::QueueLocationInfo(int64_t locationId, int64_t itemId, in
     pendingScouts.push_back(std::move(scout));
 }
 
-int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
+static int32_t NativeAPItem(int64_t itemId) {
     // ArchipelagoItemMap.inc is an assignment table.  It expects a local
     // variable named `randoGet`; it is shared with ProcessItem below.
     RandomizerGet randoGet = RG_NONE;
@@ -2680,6 +3001,41 @@ int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
 
     return static_cast<int32_t>(randoGet);
 }
+
+int32_t ArchipelagoClient::MapApItemToRandomizerGet(int64_t itemId) const {
+    return NativeAPItem(itemId);
+}
+
+extern "C" int Archipelago_TrackerSoulArt(int index) {
+    const auto& catalog = WorldSoulCatalog();
+    if (index < 0 || static_cast<size_t>(index) >= catalog.size()) return RG_NONE;
+    return NativeAPItem(catalog[index].first);
+}
+
+namespace SohExtreme::ItemArt {
+CustomDrawFunc PickupArt(Icon icon, int nativeItem, bool dark);
+
+static void ApplyReceiptArt(GetItemEntry& entry, int64_t id, int nativeItem, bool presentationOnly) {
+    Icon icon = ForNative(nativeItem);
+    if (!presentationOnly && icon == Icon::Count) return;
+    const bool dark = id >= kMirrorFlags;
+    if (IsDarkKey(id)) {
+        icon = id >= kDarkKeys + 100 ? Icon::BossKey : Icon::Key;
+    } else if (DarkInventoryItem(id) || WorldReceipt(id) || id == AP_ITEM_BUSH_SOUL) {
+        const auto base = dark ? id - kDarkInventory : id;
+        if (base == AP_ITEM_BUSH_SOUL) icon = Icon::Bush;
+        else if (base >= 66 && base <= 77) nativeItem = kApSongNotes[base - 66].display;
+        else if (base >= 78 && base <= 97) icon = base < 88 ? Icon::Map : Icon::Compass;
+        else if (base >= 127 && base <= 132)
+            icon = static_cast<Icon>(static_cast<int>(Icon::Forest) + base - 127);
+        else nativeItem = NativeAPItem(base);
+    } else if (IsInteractionEffect(id)) {
+        const auto base = dark ? id - kMirrorFlags : id;
+        icon = base >= 9506000 && base <= 9506019 ? Icon::Song : Icon::Switch;
+    }
+    if (const auto draw = PickupArt(icon, nativeItem, dark)) entry.drawFunc = draw;
+}
+} // namespace SohExtreme::ItemArt
 
 static bool ParseFlatStringIntObject(const std::string& raw, std::unordered_map<std::string, int64_t>& out) {
     const auto json = nlohmann::json::parse(raw, nullptr, false);
@@ -2907,6 +3263,12 @@ void ArchipelagoClient::ApplySlotSettings() {
         // from the previously connected save's AP-only CVars.
         // Features added after this slot format must not inherit stale native
         // settings from a previous game. New APWorlds export explicit zeros.
+        for (const auto* key : {"MapFastWarp", "NighttimeItemsInShop", "AgeDependentShops", "StunEnemyCheck",
+                                "SplitShopCount", "IndividualButterflies", "EnemyDropMode", "LightTorchesChecks", "DarkMedallionRevision", "MedallionEffects", "AddDarkWorld", "DarkWorldMasterQuest"})
+            slotSettings.try_emplace(key, 0);
+        for (size_t i = 0; i * 30 < WorldSoulCatalog().size(); ++i)
+            slotSettings.try_emplace("DarkSoulMask" + std::to_string(i), 0);
+        slotSettings.try_emplace("RequiredTrialMask", -1);
         slotSettings.try_emplace("SongCheckLocations", 0);
         slotSettings.try_emplace("SwitchSendsCheck", 0);
         slotSettings.try_emplace("SwitchFlagItem", 0);
@@ -2915,6 +3277,10 @@ void ArchipelagoClient::ApplySlotSettings() {
         // Slots generated before regional filtering have all NPC receipts.
         slotSettings.try_emplace("NpcSoulFreeAreas", 0);
         slotSettings.try_emplace("RegionalSoulCatalogRevision", 0);
+        // Older seeds have real items at both times, including one-shot fights.
+        slotSettings.try_emplace("EnemyDropRevision", 0);
+        slotSettings.try_emplace("DarkCastleProgress", 0);
+        slotSettings.try_emplace("DarkSilverProgress", 0);
         slotSettings.try_emplace("SceneTransitionChecks", 0);
         slotSettings.try_emplace("SceneTransitionCatalogVersion", 0);
         // Old seeds have no entrance mapping. Never inherit a previous AP
@@ -2934,11 +3300,16 @@ void ArchipelagoClient::ApplySlotSettings() {
         ApplyLegacySongNoteMask(slotSettings);
         // A legacy slot must never inherit the previous game's age splits.
         for (const char* key : {"AgeDependentGrass", "AgeDependentRocks", "AgeDependentSigns",
+                                "AgeDependentPots", "AgeDependentCrates", "DarkWorldInvertXAxis", "DarkWorldInventory", "DarkStartCharts",
+                                "AgeDependentFreestandingRupees", "AgeDependentWonderItems",
                                 "AgeDependentNpcSpeech", "AgeDependentFountainFairies", "AgeDependentGossipRead",
                                 "BreakableSignChecks", "AgeDependentBreakableSigns", "AgeDependentSwitchFlags",
                                 "AgeDependentSwitchChecks", "ChildSwitchScenes", "AdultSwitchScenes"}) {
             slotSettings.try_emplace(key, 0);
         }
+        // Older slots omit MQ-only Jabu and Ice Cavern from normal scene masks.
+        slotSettings.try_emplace("DarkChildSwitchScenes", slotSettings.at("ChildSwitchScenes") | (1 << 2));
+        slotSettings.try_emplace("DarkAdultSwitchScenes", slotSettings.at("AdultSwitchScenes") | (1 << 9));
         settingsSnapshot = slotSettings;
     }
 
@@ -2962,7 +3333,14 @@ void ArchipelagoClient::ApplySlotSettings() {
                                settingsSnapshot.at("AgeDependentRocks") != 0,
                                settingsSnapshot.at("AgeDependentSigns") != 0,
                                settingsSnapshot.at("AgeDependentNpcSpeech") != 0,
-                               settingsSnapshot.at("AgeDependentFountainFairies") != 0, rcToApLocation);
+                               settingsSnapshot.at("AgeDependentFountainFairies") != 0,
+                               settingsSnapshot.at("AgeDependentPots") != 0,
+                               settingsSnapshot.at("AgeDependentCrates") != 0,
+                               settingsSnapshot.at("AgeDependentFreestandingRupees") != 0,
+                               settingsSnapshot.at("AgeDependentWonderItems") != 0, rcToApLocation);
+    gAgeInteractions.ConfigureShops(settingsSnapshot.at("SplitShopCount"),
+                                   settingsSnapshot.at("AgeDependentShops") != 0,
+                                   settingsSnapshot.at("NighttimeItemsInShop") != 0, rcToApLocation);
 
     size_t mappedNativeOptions = 0;
     size_t nativeReadbackMismatches = 0;
@@ -3031,6 +3409,15 @@ void ArchipelagoClient::ApplySlotSettings() {
     // alter an AP seed's logic. (The resolved AP world already accounts for any
     // tricks selected on the server side.)
     if (auto randoContext = Rando::Context::GetInstance(); randoContext != nullptr) {
+        // The AP generator selects the actual trials. A count alone can't reproduce that draw.
+        const int mask = settingsSnapshot.at("RequiredTrialMask");
+        if (mask >= 0) {
+            constexpr TrialKey keys[] = { TK_FOREST_TRIAL, TK_FIRE_TRIAL, TK_WATER_TRIAL,
+                                          TK_SHADOW_TRIAL, TK_SPIRIT_TRIAL, TK_LIGHT_TRIAL };
+            randoContext->GetTrials()->SkipAll();
+            for (int i = 0; i < 6; ++i)
+                if (mask & (1 << i)) randoContext->GetTrial(keys[i])->SetAsRequired();
+        }
         randoContext->ResetTrickOptions();
     }
     CVarSetString(CVAR_RANDOMIZER_SETTING("EnabledTricks"), "");
@@ -3277,6 +3664,7 @@ void ArchipelagoClient::RequestLocationScouts() {
 }
 
 void ArchipelagoClient::IndexScoutedLocation(int64_t locationId, const ScoutedLocation& info) {
+    if (locationId >= kDarkOffset) return;
     checkFinderMappingsPrepared = false;
     const std::string normalized = NormalizeApLocationName(info.locationName);
     if (normalized.empty()) {
@@ -3295,6 +3683,10 @@ bool ArchipelagoClient::IsLocationActive(int64_t locationId) const {
 }
 
 bool ArchipelagoClient::IsLocationSubmitted(int64_t locationId) const {
+    return IsExactLocationSubmitted(WorldLocation(locationId));
+}
+
+bool ArchipelagoClient::IsExactLocationSubmitted(int64_t locationId) const {
     return reportedLocations.contains(locationId) || pendingLocationReports.contains(locationId);
 }
 
@@ -3326,6 +3718,13 @@ ArchipelagoSaveSnapshot ArchipelagoClient::CaptureSaveSnapshot() const {
         snapshot.discoveredEntrances.assign(SohExtreme::EntranceRuntime::discoveredEndpoints.begin(),
                                             SohExtreme::EntranceRuntime::discoveredEndpoints.end());
         snapshot.revealedHintTargetsJson = GetRevealedHintTargetsJson();
+        auto visits = nlohmann::json::array();
+        for (size_t slot = 0; slot < mapVisits.history.size(); ++slot) {
+            for (const auto& [entry, pos] : mapVisits.history[slot])
+                visits.push_back({slot, entry, pos[0], pos[1]});
+        }
+        snapshot.mapVisits = nlohmann::json::array({mapVisits.arrivals, visits}).dump();
+        snapshot.darkProgress = Medal::Save();
         // A native check can be saved on the same frame it is collected, before
         // the deferred report reaches SendLocation(). Include that queue too.
         for (int64_t id : gDeferredLocationReports) {
@@ -3533,10 +3932,13 @@ int64_t ArchipelagoClient::ResolveApLocationForCheck(int32_t randomizerCheck) {
     }
     if (currentSaveIsArchipelago) {
         const auto id = gAgeInteractions.Location(randomizerCheck, LINK_IS_CHILD);
+        if (id >= 310000000 && !darkWorld.dark) return -1;
         if (id) return !activeLocationsLoaded || IsLocationActive(id) ? id : -1;
     }
     auto direct = rcToApLocation.find(randomizerCheck);
     if (direct != rcToApLocation.end()) {
+        if (direct->second >= 310000000 && direct->second < 319000000 && !LINK_IS_CHILD &&
+            IsLocationActive(direct->second+10000000)) return direct->second+10000000;
         return direct->second;
     }
 
@@ -3600,6 +4002,7 @@ int64_t ArchipelagoClient::ResolveApLocationForCheck(int32_t randomizerCheck) {
     // Legacy/scout fallback for old slots.
     if (matched < 0 && !shortName.empty()) {
         for (const auto& [apLocation, info] : scoutedLocations) {
+            if (apLocation >= kDarkOffset) continue;
             const std::string apName = NormalizeApLocationName(info.locationName);
             if (shortName.size() > apName.size() ||
                 apName.compare(apName.size() - shortName.size(), shortName.size(), shortName) != 0) {
@@ -3687,7 +4090,7 @@ bool ArchipelagoClient::ProcessRemotePresentation() {
         // Interrupted cosmetics retry; they never alter the AP receipt cursor.
         remotePresentationActive = false;
         remotePickupDescription.clear();
-        return true;
+        return false; // A waiting local receipt can use this safe frame.
     }
     if (awaitingMajorItemReceipt || remotePresentations.empty()) return false;
     {
@@ -3758,7 +4161,7 @@ void ArchipelagoClient::ReofferPendingPresentation() {
 
 std::string ArchipelagoClient::GetHintItemDescription(int32_t randomizerCheck) {
     if (!IsGameplaySessionActive()) return {};
-    const int64_t location = ResolveApLocationForCheck(randomizerCheck);
+    const int64_t location = WorldLocation(ResolveApLocationForCheck(randomizerCheck));
     if (location < 0 && activeLocationsLoaded) {
         // An unshuffled reward has no AP scout; its vanilla item is authoritative.
         auto* loc = Rando::StaticData::GetLocation(static_cast<RandomizerCheck>(randomizerCheck));
@@ -3800,7 +4203,7 @@ std::string ArchipelagoClient::GetInGameHint(const std::string& key, int32_t sto
 
 std::string ArchipelagoClient::GetRemoteItemDescription(int32_t randomizerCheck) {
     if (!IsAuthenticated() || scoutedLocations.empty()) return {};
-    const int64_t apLocation = ResolveApLocationForCheck(randomizerCheck);
+    const int64_t apLocation = WorldLocation(ResolveApLocationForCheck(randomizerCheck));
     if (apLocation < 0) return {};
     auto scoutIt = scoutedLocations.find(apLocation);
     if (scoutIt == scoutedLocations.end()) return {};
@@ -3831,7 +4234,7 @@ int32_t ArchipelagoClient::GetLocationDisplayItem(int64_t locationId) const {
     // AP-only enemy checks have no native RC/ItemLocation. Read the game-thread
     // scout snapshot directly, without inventing a native check or local grant.
     if (!IsGameplaySessionActive()) return RG_AP_REMOTE_IMPORTANT;
-    const auto scout = scoutedLocations.find(locationId);
+    const auto scout = scoutedLocations.find(WorldLocation(locationId));
     if (scout == scoutedLocations.end()) return RG_AP_REMOTE_IMPORTANT;
     const auto& info = scout->second;
     // Names and numeric IDs overlap between games. Only the recipient's game
@@ -3856,7 +4259,7 @@ void ArchipelagoClient::RefreshPlacementForCheck(int32_t randomizerCheck) {
     auto ctx = Rando::Context::GetInstance();
     if (!ctx) return;
 
-    const int64_t apLocation = ResolveApLocationForCheck(randomizerCheck);
+    const int64_t apLocation = WorldLocation(ResolveApLocationForCheck(randomizerCheck));
     if (apLocation < 0) return;
 
     auto* loc = ctx->GetItemLocation(static_cast<RandomizerCheck>(randomizerCheck));
@@ -3946,6 +4349,25 @@ void ArchipelagoClient::ApplyScoutedPlacements() {
 
     const int selfPlayer = AP_GetPlayerID();
     for (const auto& [apLocation, info] : scoutedLocations) {
+        if (apLocation >= kDarkOffset) {
+            if (Medal::World(apLocation) ? Medal::World(apLocation) == Medallion_Run() : (apLocation >= 310000000 && darkWorld.dark)) {
+                const auto rc = GetFinderNativeCheck(apLocation);
+                if (rc >= 0) RefreshPlacementForCheck(rc);
+            }
+            continue;
+        }
+        if (WorldLocation(apLocation) != apLocation) {
+            const auto rc = GetFinderNativeCheck(apLocation);
+            if (rc >= 0) RefreshPlacementForCheck(rc);
+            continue;
+        }
+        if (const auto base = AgeInteractionIndex::ShelfBase(apLocation)) {
+            const auto rc = GetFinderNativeCheck(apLocation);
+            if (const auto current = gAgeInteractions.Location(rc, LINK_IS_CHILD)) {
+                if (current == apLocation) RefreshPlacementForCheck(rc);
+                continue;
+            }
+        }
         // A shared native slot can display only the current age's scout.
         if (apLocation > kInteractionAdultOffset) {
             const auto rc = GetFinderNativeCheck(apLocation);
@@ -4021,32 +4443,29 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
     const bool historicalNewSaveReplay =
         gNewSaveReplayTargetCount != 0 && sequence < gNewSaveReplayTargetCount;
 
-    // Historical reconstruction should not replay dozens of important-item
-    // animations. Live effects instead go through the normal verified major
-    // get-item transaction below; do not unlock their flags early.
+    // A live Light World reward still needs an overhead presentation in
+    // the Dark World. Never let the native model grant it to the active save.
+    const bool splitInventory = SeparateWorldInventory();
+    if (splitInventory && !darkWorld.initialized && (WorldReceipt(itemId) || DarkInventoryItem(itemId)))
+        return false;
+    const bool inactiveLight = splitInventory && darkWorld.dark && WorldReceipt(itemId);
+    if (inactiveLight && (historicalNewSaveReplay || (itemId >= 78 && itemId <= 97))) {
+        // Replaying history is silent. Maps and compasses remain non-major.
+        GrantWorldReceipt(itemId, false);
+        if (!historicalNewSaveReplay)
+            Notification::Emit({ .prefix = "Archipelago", .message = "received",
+                                 .suffix = "Light World: " + GetApItemDisplayName(itemId), .remainingTime = 4.0f });
+        return true;
+    }
     const bool interactionEffect = IsInteractionEffect(itemId);
     if (interactionEffect && historicalNewSaveReplay) {
         CommitApInteractionEffect(itemId);
         return true;
     }
 
-    // New soul receipts are saved directly to native randomizer flags, like the
-    // existing ability flags. They must not fall into the unknown-item branch.
-    // Bush/Boulder souls still use their direct persistent receipts. Grass
-    // Region/Section souls go through the regular major get-item transaction
-    // below, so Link displays the soul overhead instead of a blank instant grant.
-    const bool categorizedGrassSoul = IsRegionalObjectSoul(itemId) ||
-        (itemId >= AP_ITEM_GRASS_REGION_BASE && itemId < AP_ITEM_GRASS_REGION_BASE + 15) ||
-        (itemId >= AP_ITEM_GRASS_SECTION_BASE && itemId < AP_ITEM_GRASS_SECTION_BASE + 344);
-    if (IsNewCategorizedSoulReceipt(itemId) && !categorizedGrassSoul) {
-        if (!ApplyExtremePersistentApItem(itemId)) return false;
-        if (!historicalNewSaveReplay) {
-            Notification::Emit({ .prefix = "Archipelago", .message = "received",
-                                 .suffix = GetApItemDisplayName(itemId), .remainingTime = 4.0f });
-            CheckTracker::RecalculateAvailableChecks();
-        }
-        return true;
-    }
+    // Bush Soul has a persistent flag but no dedicated native item model.
+    const bool presentationOnly = inactiveLight || interactionEffect || itemId == AP_ITEM_BUSH_SOUL;
+    const bool categorizedGrassSoul = !presentationOnly && IsNewCategorizedSoulReceipt(itemId);
 
     if (itemId == AP_ITEM_CHILD_CAN_USE_ADULT_ITEMS ||
         itemId == AP_ITEM_ADULT_CAN_USE_CHILD_ITEMS) {
@@ -4063,23 +4482,18 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
 
     // Every regional Soul keeps its own flag and item display name while using
     // its matching native soul model for the get-item presentation.
-    RandomizerGet randoGet = interactionEffect ? RG_AP_LOCAL_IMPORTANT :
+    RandomizerGet randoGet = presentationOnly ? RG_AP_LOCAL_IMPORTANT :
                              (categorizedGrassSoul
                                  ? static_cast<RandomizerGet>(MapApItemToRandomizerGet(itemId))
                                  : RG_NONE);
-    if (categorizedGrassSoul) {
-        // Keep the section or region name in the pickup text, never misleadingly
-        // label a section unlock as the global Grass Soul.
-        songNotePickupDescription = "%g" + GetApItemDisplayName(itemId) + "%w";
-    }
-    if (itemId >= AP_BASE_ITEM_MIN && itemId <= AP_BASE_ITEM_MAX) {
+    if (!presentationOnly && itemId >= AP_BASE_ITEM_MIN && itemId <= AP_BASE_ITEM_MAX) {
         switch (itemId) {
 #include "ArchipelagoItemMap.inc"
             default:
                 SPDLOG_WARN("[Archipelago] Base item id {} has no SoH mapping yet", itemId);
                 return true;
         }
-    } else if (!categorizedGrassSoul && !interactionEffect) {
+    } else if (!categorizedGrassSoul && !presentationOnly) {
         switch (itemId) {
             case AP_ITEM_PROGRESSIVE_CROSS_AGE_EQUIPMENT: randoGet = RG_PROGRESSIVE_CROSS_AGE_EQUIPMENT; break;
             case AP_ITEM_ROLL: randoGet = RG_ROLL; break;
@@ -4273,6 +4687,8 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
         giEntry = Rando::StaticData::RetrieveItem(wallet).GetGIEntry_Copy();
     } else {
         giEntry = item.GetGIEntry_Copy();
+        if (interactionEffect && itemId >= kMirrorFlags)
+            giEntry.drawFunc = Randomizer_DrawDarkWorldItem;
     }
 
     // These rewards must behave identically during live delivery and historical
@@ -4354,7 +4770,7 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
     // in the side notification feed instead. This is especially important for AP
     // starting inventory/replayed filler, which should not repeatedly stop the player.
     const bool isExtremeProgression =
-        interactionEffect || categorizedGrassSoul ||
+        presentationOnly || categorizedGrassSoul || WorldSoulFlag(itemId) != RAND_INF_MAX ||
         itemId == AP_ITEM_BOULDER_SOUL || itemId == AP_ITEM_SILVER_BOULDER_SOUL ||
         itemId == AP_ITEM_GOLDEN_BOULDER_SOUL || itemId == AP_ITEM_RED_BOULDER_SOUL ||
         ((itemId >= AP_EXTREME_ITEM_BASE && itemId <= AP_ITEM_ENEMY_SOUL_BIG_OCTO &&
@@ -4433,7 +4849,7 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
         gAwaitingMajorFrames = 0;
     }
 
-    if (IsApSongNote(itemId)) {
+    if (!presentationOnly && IsApSongNote(itemId)) {
         songNotePickupDescription = BuildApSongNotePickupDescription(itemId);
     } else if (categorizedGrassSoul) {
         songNotePickupDescription = "%g" + GetApItemDisplayName(itemId) + "%w";
@@ -4441,12 +4857,13 @@ bool ArchipelagoClient::ProcessItem(int64_t itemId, bool /*notify*/, uint64_t se
         // A later global Soul may reuse the very same model.
         songNotePickupDescription.clear();
     }
-    if (interactionEffect) {
+    if (presentationOnly) {
         // RG_AP_LOCAL_IMPORTANT's textbox reads this display name. Keep it
         // until the get-item message is built, including if the offer is retried.
-        remotePickupDescription = GetApItemDisplayName(itemId);
+        remotePickupDescription = (inactiveLight ? "Light World: " : "") + GetApItemDisplayName(itemId);
     }
 
+    SohExtreme::ItemArt::ApplyReceiptArt(giEntry, itemId, randoGet, presentationOnly);
     if (!GiveItemEntryWithoutActor(gPlayState, giEntry)) {
         // Give did not begin. Undo only the transaction we just armed; the item
         // remains pendingItems.front() and will be retried on a later safe frame.
@@ -4552,6 +4969,70 @@ void ArchipelagoClient::RefreshSongNotes() {
     }
 }
 
+
+// Keep shared milestones independent of the active world and the local save's
+// death counter. Pending reports also count across reconnects and rewinds.
+static bool incomingDeath = false;
+extern "C" void Archipelago_OnLocalGameOver(void) {
+    auto& ap = ArchipelagoClient::GetInstance();
+    if (incomingDeath || !ap.IsGameplaySessionActive()) return;
+    for (int64_t id = 13100001; id <= 13100005; ++id) {
+        if (!ap.IsLocationActive(id)) break;
+        if (!ap.IsExactLocationSubmitted(id)) {
+            ap.SendExactLocation(id, true);
+            break;
+        }
+    }
+}
+
+extern "C" bool Archipelago_CurrentWorldPending(int64_t id) {
+    auto& ap = ArchipelagoClient::GetInstance();
+    const auto exact = ap.WorldLocation(id);
+    return exact > 0 && ap.IsLocationActive(exact) && !ap.IsExactLocationSubmitted(exact);
+}
+
+// Shared and split variants have disjoint IDs, so an absent Adult variant
+// can never fall through to a Child reward. Never fall back to Light in MQ.
+static void ReportExpedition(int64_t base) {
+    auto& ap = ArchipelagoClient::GetInstance();
+    if (!ap.IsGameplaySessionActive()) return;
+    const int64_t world = Medallion_Run() ? Medal::Offset(Medallion_Run()) : Archipelago_InDarkWorld() ? 200000000 : 0;
+    int64_t id = base + world;
+    if (!ap.IsLocationActive(id)) id += LINK_IS_CHILD ? 1000000 : 2000000;
+    if (ap.IsLocationActive(id) && !ap.IsExactLocationSubmitted(id))
+        ap.SendExactLocation(id, true);
+}
+
+extern "C" void Archipelago_OnRecital(int song) {
+    if (!gPlayState || song < 0 || song >= 12) return;
+    const int scene = gPlayState->sceneNum;
+    const int room = gPlayState->roomCtx.curRoom.num;
+    if (scene == SCENE_GROTTOS) {
+        const int grotto = Grotto_CurrentGrotto();
+        if (grotto >= 0 && grotto <= 32) ReportExpedition(13030000 + grotto * 16 + song);
+        return;
+    }
+    if (scene >= 81 && scene <= 100) {
+        ReportExpedition(13020000 + scene * 16 + song);
+        return;
+    }
+    if (scene < 0 || scene > 11 || room < 0 || room >= 64) return;
+    ReportExpedition(13000000 + scene * 1024 + room * 16 + song);
+}
+
+static void CheckWaterEntry() {
+    auto& ap = ArchipelagoClient::GetInstance();
+    if (!ap.IsGameplaySessionActive()) return;
+    Player* link = GET_PLAYER(gPlayState);
+    if (!link || !(link->stateFlags1 & PLAYER_STATE1_IN_WATER)) return;
+
+    // Use the save's pending/confirmed IDs as the latch. Entering a new scene
+    // already submerged, changing worlds, or receiving the manifest while wet
+    // need not produce a new edge in the player's swimming or diving flags.
+    ReportExpedition(13050000 + gPlayState->sceneNum);
+    if (link->stateFlags2 & PLAYER_STATE2_DIVING) ReportExpedition(13051000 + gPlayState->sceneNum);
+}
+
 bool ArchipelagoClient::IsGameplaySessionActive() const {
     return currentSaveIsArchipelago && !saveIdentityMismatch &&
            gPlayState != nullptr && gSaveContext.ship.quest.id == QUEST_RANDOMIZER;
@@ -4626,6 +5107,9 @@ void ArchipelagoClient::UpdateGoal() {
 }
 
 void ArchipelagoClient::Update() {
+    mapVisits.Finish();
+    darkWorld.Finish();
+    Medal::Finish();
     if (enabled.load()) {
         DrainSlotData();
         RefreshDeathLink();
@@ -4694,6 +5178,8 @@ void ArchipelagoClient::Update() {
     if (IsAuthenticated() && slotSettingsLoaded && slotSettingsPendingApply.exchange(false)) {
         ApplySlotSettings();
     }
+
+    ReconcileSoulHistory();
 
     // Load may have preceded uncached slot data. Ownership was verified above;
     // finish that one request when gameplay can safely transition. Reconnects
@@ -4786,6 +5272,7 @@ void ArchipelagoClient::Update() {
     if (!deaths.empty()) {
         if (gPlayState != nullptr && GET_PLAYER(gPlayState) != nullptr) {
             const auto& death = deaths.front();
+            incomingDeath = true;
             suppressNextDeathLinkSend = true;
             GameInteractor::RawAction::SetPlayerHealth(0);
             Notification::Emit({ .prefix = "DeathLink", .message = "received from", .suffix = death.source,
@@ -4842,19 +5329,14 @@ void ArchipelagoClient::Update() {
         }
     }
 
-    // Brand-new local AP files reconstruct already-received server history silently
-    // and in a small per-frame batch. Live rewards remain strictly one-at-a-time so
-    // normal hold-item animations cannot overwrite one another.
+    // Drain instant rewards in receipt order on the first safe frame. Stop at
+    // the first hold-up, trap or blocked grant. Never skip a queue entry.
     if (ProcessRemotePresentation()) {
         // One presentation owns Link's get-item entry until it finishes.
     } else if (gNewSaveReplayGraceFrames > 0) {
         --gNewSaveReplayGraceFrames;
     } else {
-        const bool reconstructing =
-            gNewSaveReplayTargetCount != 0 && appliedItemCount < gNewSaveReplayTargetCount;
-        const int itemBudget = reconstructing ? AP_NEW_SAVE_REPLAY_ITEMS_PER_FRAME : 1;
-
-        for (int processed = 0; processed < itemBudget; ++processed) {
+        for (int processed = 0; processed < AP_RECEIVE_ITEMS_PER_FRAME; ++processed) {
             PendingItem nextItem{};
             {
                 std::scoped_lock lock(queueMutex);
@@ -4868,7 +5350,23 @@ void ArchipelagoClient::Update() {
                 nextItem = pendingItems.front();
             }
 
+            const auto trapsBefore = gSaveContext.ship.pendingIceTrapCount;
             if (!ProcessItem(nextItem.id, nextItem.notify, nextItem.sequence)) {
+                // Distinguish a gameplay hold from time spent waiting for AP.
+                // Record only once per receipt, and only on the gameplay thread.
+                if (nextItem.queuedAt && !nextItem.waitLogged && FinderMirrorClock() - nextItem.queuedAt >= 1.0) {
+                    const Player* link = GET_PLAYER(gPlayState);
+                    SPDLOG_INFO("[Archipelago] Receive #{} waiting {:.2f}s in game: ready={} dry={} pause={} msg={} "
+                                "transition={} playerFlags={:x}/{:x}/{:x}",
+                                nextItem.sequence, FinderMirrorClock() - nextItem.queuedAt,
+                                SohExtreme::CanReceiveGameplayReward(gPlayState), SohExtreme::IsPlayerOnDryGround(link),
+                                static_cast<int>(gPlayState->pauseCtx.state), static_cast<int>(gPlayState->msgCtx.msgMode),
+                                static_cast<int>(gPlayState->transitionMode), link ? link->stateFlags1 : 0,
+                                link ? link->stateFlags2 : 0, link ? link->stateFlags3 : 0);
+                    std::scoped_lock lock(queueMutex);
+                    if (!pendingItems.empty() && pendingItems.front().sequence == nextItem.sequence)
+                        pendingItems.front().waitLogged = true;
+                }
                 SPDLOG_DEBUG("[Archipelago] Receive #{} not granted yet; leaving it at queue front",
                              nextItem.sequence);
                 break;
@@ -4880,7 +5378,10 @@ void ArchipelagoClient::Update() {
                 break;
             }
 
+            // A synchronous major callback already committed its own receipt.
+            const bool presented = appliedItemCount > nextItem.sequence;
             MarkItemApplied(nextItem.sequence);
+            if (presented || gSaveContext.ship.pendingIceTrapCount != trapsBefore) break;
 
             if (gNewSaveReplayTargetCount != 0 && appliedItemCount >= gNewSaveReplayTargetCount) {
                 SPDLOG_INFO("[Archipelago] New-save historical item reconstruction complete at {} items",
@@ -4938,10 +5439,11 @@ void ArchipelagoClient::Update() {
     // Newly collected local checks are deferred out of the collection callback, but
     // only until the next normal gameplay update (typically one frame). This avoids
     // synchronous websocket work inside the pickup hook without the old ~1 second delay.
-    for (int sent = 0; sent < AP_LOCATION_REPORTS_PER_FRAME && !gDeferredLocationReports.empty(); ++sent) {
+    for (int sent = 0; activeLocationsLoaded && sent < AP_LOCATION_REPORTS_PER_FRAME &&
+                       !gDeferredLocationReports.empty(); ++sent) {
         const int64_t locationId = gDeferredLocationReports.front();
         gDeferredLocationReports.pop_front();
-        SendLocation(locationId, false);
+        SendExactLocation(locationId, false);
     }
 
     const bool authenticated = IsAuthenticated();
@@ -4968,13 +5470,19 @@ void ArchipelagoClient::Update() {
         } else if (++syncFrameCounter >= 60) {
             // Retry LocationChecks until the AP server confirms them.
             syncFrameCounter = 0;
-            if (!pendingLocationReports.empty()) {
-                std::vector<int64_t> retryLocations(pendingLocationReports.begin(),
-                                                    pendingLocationReports.end());
-                pendingLocationReports.clear();
-                for (int64_t locationId : retryLocations) {
-                    SendLocation(locationId, false);
+            if (activeLocationsLoaded && !pendingLocationReports.empty()) {
+                // One LocationChecks packet per batch. Keep the pending set
+                // intact until RoomUpdate, including across a failed retry.
+                std::set<int64_t> retry;
+                for (const int64_t locationId : pendingLocationReports) {
+                    if (!activeLocations.contains(locationId) || reportedLocations.contains(locationId)) continue;
+                    retry.insert(locationId);
+                    if (retry.size() == 64) {
+                        AP_SendItem(retry);
+                        retry.clear();
+                    }
                 }
+                if (!retry.empty()) AP_SendItem(retry);
             }
             const auto started = std::chrono::steady_clock::now();
             SyncCollectedLocations();
@@ -5004,6 +5512,7 @@ void ArchipelagoClient::Update() {
         deathStateInitialized = false;
     } else {
         const bool alive = gSaveContext.health > 0;
+        if (alive) incomingDeath = false;
         if (!deathStateInitialized) {
             lastPlayerAlive = alive;
             deathStateInitialized = true;
@@ -5026,6 +5535,24 @@ void ArchipelagoClient::Update() {
 
 void ArchipelagoClient::SyncCollectedLocations() {
     if (!IsAuthenticated() || !IsGameplaySessionActive() || !activeLocationsLoaded) return;
+
+    // Skipping child Zelda moves Impa to the AP root. Save initialization
+    // can precede authentication, and a Dark World visit does not create a save.
+    // Recover each active starting check without granting its contents locally.
+    if (slotSettingsLoaded) {
+        const auto letter = slotSettings.find("StartingZeldasLetter");
+        const auto shuffle = slotSettings.find("ShuffleZeldasLetter");
+        if (letter != slotSettings.end() && letter->second == 1 &&
+            shuffle != slotSettings.end() && shuffle->second == 0) {
+            auto recover = [this](int64_t id) {
+                if (activeLocations.contains(id) && !IsExactLocationSubmitted(id)) {
+                    SendExactLocation(id, true);
+                }
+            };
+            recover(12); // Light World Song from Impa, even on reconnect
+            if (Archipelago_InDarkWorld() && !Medallion_Run()) recover(200000012);
+        }
+    }
 
     // Automatically clear impossible enemy checks retained by an OLD server.
     // Only IDs explicitly present in its active-location manifest are eligible;
@@ -5070,6 +5597,10 @@ void ArchipelagoClient::SyncCollectedLocations() {
         // Child from Adult; reconciling it would incorrectly award the other
         // age's unopened check. Age chest hook reports through persisted AP
         // LocationChecks independently of native RC state.
+        if (activeLocations.contains(apLocation + Medal::SpiritBase) ||
+            activeLocations.contains(apLocation + Medal::RushBase)) continue;
+        if (activeLocations.contains(apLocation + kDarkOffset)) continue;
+        if (apLocation >= kDarkOffset) continue;
         if (gAgeInteractions.Location(rcValue, true)) continue;
         if (SohExtreme::AgeChestLocation(static_cast<RandomizerCheck>(rcValue),
                 ageChestMode, true) != 0) continue;
@@ -5090,7 +5621,7 @@ void ArchipelagoClient::SyncCollectedLocations() {
 bool ArchipelagoClient::OwnsCheck(int32_t randomizerCheck) {
     if (!currentSaveIsArchipelago || saveIdentityMismatch) return false;
 
-    const int64_t apLocation = ResolveApLocationForCheck(randomizerCheck);
+    const int64_t apLocation = WorldLocation(ResolveApLocationForCheck(randomizerCheck));
     if (apLocation < 0) return false;
 
     // Before slot data arrives, stay conservative and prevent the local randomizer from
@@ -5106,24 +5637,37 @@ bool ArchipelagoClient::OwnsCheckCached(int32_t randomizerCheck) const {
     const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentChests"), 0);
     const int64_t ageChestId = SohExtreme::AgeChestLocation(
         static_cast<RandomizerCheck>(randomizerCheck), mode, LINK_IS_CHILD);
-    if (ageChestId != 0) return !activeLocationsLoaded || IsLocationActive(ageChestId);
+    if (ageChestId != 0) return !activeLocationsLoaded || IsLocationActive(WorldLocation(ageChestId));
 
     const auto ageObject = gAgeInteractions.Location(randomizerCheck, LINK_IS_CHILD);
-    if (ageObject) return !activeLocationsLoaded || IsLocationActive(ageObject);
+    if (ageObject >= 310000000 && !darkWorld.dark) return false;
+    if (ageObject) return !activeLocationsLoaded || IsLocationActive(WorldLocation(ageObject));
 
     auto it = rcToApLocation.find(randomizerCheck);
     if (it == rcToApLocation.end()) {
         return false;
     }
+    if (it->second >= 310000000) {
+        return darkWorld.dark && (IsLocationActive(it->second) ||
+                                  (!LINK_IS_CHILD && IsLocationActive(it->second+10000000)));
+    }
 
     if (!activeLocationsLoaded) {
         return true;
     }
-    return activeLocations.find(it->second) != activeLocations.end();
+    return IsLocationActive(WorldLocation(it->second));
 }
 
 void ArchipelagoClient::ReportBrokenSign(int32_t rc) {
     if (!IsGameplaySessionActive() || !InteractionOptionOn("BreakableSignChecks")) return;
+    if (gPlayState && Archipelago_DarkMQ(gPlayState->sceneNum)) {
+        if (rc == RC_SHADOW_TEMPLE_MQ_LOWER_PIT_RECTANGLE_SIGN) {
+            const auto id = SohExtreme::MQSlot(SohExtreme::FindMQActor(7, 9, ACTOR_EN_KANBAN, 2893, -1343, 2705),
+                                                LINK_IS_CHILD, InteractionOptionOn("AgeDependentBreakableSigns"));
+            if (id > 0 && IsLocationActive(id) && !IsLocationSubmitted(id)) SendLocation(id, true);
+        }
+        return;
+    }
     // Use the immutable sign catalogue ID. Reading and breaking can be
     // shuffled independently, even if the read is absent for this age.
     const auto base = rcToApLocation.find(rc);
@@ -5134,7 +5678,7 @@ void ArchipelagoClient::ReportBrokenSign(int32_t rc) {
 
 void ArchipelagoClient::ReportCheck(int32_t randomizerCheck) {
     if (!IsGameplaySessionActive()) return;
-    const int64_t apLocation = ResolveApLocationForCheck(randomizerCheck);
+    const int64_t apLocation = WorldLocation(ResolveApLocationForCheck(randomizerCheck));
     if (apLocation < 0) {
         SPDLOG_WARN("[Archipelago] RandomizerCheck {} has no AP location mapping", randomizerCheck);
         return;
@@ -5152,15 +5696,11 @@ void ArchipelagoClient::ReportCheck(int32_t randomizerCheck) {
     //
     // Remote-item feedback does not require a network round-trip, so keep that
     // immediate using the scout data that is already resident in memory.
-    if (reportedLocations.count(apLocation) == 0 && pendingLocationReports.count(apLocation) == 0) {
-        QueueRemotePresentation(apLocation);
-    }
-
-    if (reportedLocations.find(apLocation) == reportedLocations.end() &&
-        std::find(gDeferredLocationReports.begin(), gDeferredLocationReports.end(), apLocation) ==
-            gDeferredLocationReports.end()) {
-        gDeferredLocationReports.push_back(apLocation);
-    }
+    if (IsExactLocationSubmitted(apLocation) ||
+        std::find(gDeferredLocationReports.begin(), gDeferredLocationReports.end(), apLocation) !=
+            gDeferredLocationReports.end()) return;
+    gDeferredLocationReports.push_back(apLocation);
+    QueueRemotePresentation(apLocation);
 
     SPDLOG_DEBUG("[Archipelago] Deferred checked location {} to next gameplay update", apLocation);
 }
@@ -5310,9 +5850,9 @@ static bool Archipelago_HasNpcLanguage(int language) {
     return false;
 }
 
-static int64_t Archipelago_ResolveScrubConversation(const Actor* actor, int16_t scene) {
-    if (actor == nullptr || actor->id != ACTOR_EN_DNS || OTRGlobals::Instance->gRandomizer == nullptr) return -1;
-    int params = actor->params == 6 ? 3 : actor->params;
+static int64_t Archipelago_ScrubConversationForParams(int params, int16_t scene) {
+    if (OTRGlobals::Instance->gRandomizer == nullptr) return -1;
+    if (params == 6) params = 3; // Arrows become seeds for Child Link.
     if (scene == SCENE_GROTTOS) {
         params = TWO_ACTOR_PARAMS(params, gSaveContext.respawn[RESPAWN_MODE_RETURN].data & 0xFF);
     }
@@ -5324,6 +5864,11 @@ static int64_t Archipelago_ResolveScrubConversation(const Actor* actor, int16_t 
     };
     for (const auto& e : entries) if (e.rc == location->GetRandomizerCheck()) return e.location;
     return -1;
+}
+
+static int64_t Archipelago_ResolveScrubConversation(const Actor* actor, int16_t scene) {
+    if (actor == nullptr || actor->id != ACTOR_EN_DNS) return -1;
+    return Archipelago_ScrubConversationForParams(actor->params, scene);
 }
 
 static int64_t Archipelago_ConversationForActor(const Actor* actor) {
@@ -5341,6 +5886,14 @@ extern "C" bool Archipelago_HasPendingNpcConversation(const Actor* actor) {
     auto& client = ArchipelagoClient::GetInstance();
     if (!client.IsGameplaySessionActive() ||
         !CVarGetInteger(CVAR_RANDOMIZER_SETTING("NpcSpeechSanity"), 0)) return false;
+    // Shopnuts checks the shared sale flag before it can spawn its salesman.
+    // Preview that salesman's exact conversation here without making the
+    // hostile actor itself eligible to report a talk check.
+    if (actor && actor->id == ACTOR_EN_SHOPNUTS && gPlayState) {
+        const auto base = Archipelago_ScrubConversationForParams(actor->params, gPlayState->sceneNum);
+        const auto id = gAgeInteractions.Conversation(base, LINK_IS_CHILD);
+        return id > 0 && client.IsLocationActive(client.WorldLocation(id)) && !client.IsLocationSubmitted(id);
+    }
     const auto location = Archipelago_ConversationForActor(actor);
     return location >= 0 && client.IsLocationActive(location) && !client.IsLocationSubmitted(location);
 }
@@ -5665,6 +6218,8 @@ bool ArchipelagoClient::ReportNpcSpeechLocation(int64_t speechLocation) {
 // resolve the server ID only when probing/reporting, never in the route journal.
 static int64_t Archipelago_TransitionLocationForAge(int64_t original, bool child) {
     if (!original) return 0;
+    if (original >= 350000000LL && original < 351000000LL)
+        return SohExtreme::MQSlot(original, child, CVarGetInteger(CVAR_RANDOMIZER_SETTING("SceneTransitionChecks"), 0) == 2);
     if (CVarGetInteger(CVAR_RANDOMIZER_SETTING("SceneTransitionChecks"), 0) == 2) {
         return original + (child ? 20000000LL : 40000000LL);
     }
@@ -5738,10 +6293,15 @@ void ArchipelagoClient::CompleteSceneTransition(int16_t scene) {
 }
 
 void ArchipelagoClient::BeginDoorTransition(int door, int fromRoom, int toRoom, const Actor* actor, int side) {
-    SohExtreme::EntranceRuntime::BeginDoor(door, fromRoom, toRoom, actor, side);
-    if (SohExtreme::EntranceRuntime::openedDoor) { gCrossingJournal.Reset(); return; }
+    const bool mq = gPlayState && Archipelago_DarkMQ(gPlayState->sceneNum);
+    if (!mq) {
+        SohExtreme::EntranceRuntime::BeginDoor(door, fromRoom, toRoom, actor, side);
+        if (SohExtreme::EntranceRuntime::openedDoor) { gCrossingJournal.Reset(); return; }
+    }
     if (!HasSceneTransitionChecks() || !IsGameplaySessionActive() || !actor || !gPlayState) return;
-    const auto* crossing=SohExtreme::FindDoorCrossing(gPlayState->sceneNum,door,fromRoom,toRoom,
+    // MQ transition indices and room pairs belong to a different layout.
+    const auto* crossing = mq ? SohExtreme::FindMQDoor(gPlayState->sceneNum, door, fromRoom, toRoom, side)
+                              : SohExtreme::FindDoorCrossing(gPlayState->sceneNum,door,fromRoom,toRoom,
                                                     actor->world.pos.x,actor->world.pos.z,side);
     const Player* player=GET_PLAYER(gPlayState);
     if (!player) return;
@@ -5762,6 +6322,10 @@ void ArchipelagoClient::AdvanceDoorTransition() {
 }
 
 void ArchipelagoClient::SendLocation(int64_t locationId, bool notifyRemote) {
+    SendExactLocation(WorldLocation(locationId), notifyRemote);
+}
+
+void ArchipelagoClient::SendExactLocation(int64_t locationId, bool notifyRemote) {
     if (!IsGameplaySessionActive()) return;
     if (!activeLocationsLoaded) return;
     if (activeLocations.find(locationId) == activeLocations.end()) {
@@ -5794,25 +6358,47 @@ void ArchipelagoClient::RegisterHooks() {
     // location namespace in slot data and ResolveApLocationForCheck prefers it.
     rcToApLocation = {
 #include "ArchipelagoLocationMap.inc"
+#include "DarkQuestMap.inc"
     };
     apLocationToRc.clear();
     for (const auto& [rc, apLocation] : rcToApLocation) {
         apLocationToRc[apLocation] = rc;
     }
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnFlagSet>([](int16_t type, int16_t flag) {
+        if (type == FLAG_EVENT_CHECK_INF && flag == EVENTCHKINF_KING_ZORA_MOVED &&
+            darkWorld.initialized && darkWorld.Enabled()) {
+            darkWorld.letter.Sync(gPlayState);
+        }
+    });
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnGameFrameUpdate>([]() {
         ArchipelagoClient::GetInstance().Update();
     });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayDrawEnd>(Medal::Vault::draw);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayDestroy>([](){ Medal::Vault::room={}; });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnEnemyDefeat>(Medal::Harvest);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::ShouldActorUpdate>(Medal::Empower);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>([]() {
         ArchipelagoClient::GetInstance().AdvanceDoorTransition();
+        Medal::Tick();
+        CheckWaterEntry();
         ArchipelagoClient::GetInstance().ReofferPendingPresentation();
     });
 
     // Resolve/apply only the scene being entered. Actor/model hooks can still call
     // RefreshPlacementForCheck() individually, but this warms the whole scene in
     // one small batch before normal gameplay starts.
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnActorInit>([](void* raw) {
+        auto* actor = static_cast<Actor*>(raw);
+        if (!actor || !Archipelago_InDarkWorld() ||
+            (actor->category != ACTORCAT_ENEMY && actor->category != ACTORCAT_BOSS)) return;
+        // Init runs once, including for actors whose object loads asynchronously.
+        auto& hp = actor->colChkInfo.health;
+        hp = static_cast<u8>(std::min(255, 2 * hp));
+    });
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t sceneNum) {
         auto& client = ArchipelagoClient::GetInstance();
         client.CompleteSceneTransition(sceneNum);
+        mapVisits.Visit(sceneNum);
         if (client.IsGameplaySessionActive() && client.IsCurrentSaveArchipelago()) {
             client.RefreshPlacementsForScene(sceneNum);
         }
@@ -6011,14 +6597,110 @@ extern "C" bool Archipelago_EntranceReturnToPreviousEntrance(void) {
 
 // -1 delegates to vanilla storage. Inactive variants behave like an exhausted
 // actor and cannot generate another reward through the local randomizer.
+extern "C" int64_t Archipelago_DarkAgeChest(int rc) {
+    if (!gPlayState || !Archipelago_DarkMQ(gPlayState->sceneNum)) return 0;
+    auto& client = ArchipelagoClient::GetInstance();
+    const auto id = client.GetApLocationForCheck(rc);
+    if (id < 310000000 || id >= 329000000) return 0;
+    return id + (id < 319000000 && !LINK_IS_CHILD ? 10000000 : 0);
+}
+
+extern "C" bool Archipelago_HasPendingUnderwaterPickup(const Actor* actor) {
+    auto& client = ArchipelagoClient::GetInstance();
+    if (!actor || !client.IsGameplaySessionActive() || !client.GetActiveLocationCount()) return false;
+
+    // Use the pickup's own identity, never the item it looks like. Ordinary
+    // drops can share a model and position with a check that was already taken.
+    int64_t location = 0;
+    RandomizerCheck rc = RC_UNKNOWN_CHECK;
+    switch (actor->id) {
+        case ACTOR_EN_EX_RUPPY:
+            location = EnExRuppy_GetDivingLocation(actor);
+            break;
+        case ACTOR_EN_ITEM00: {
+            const auto* item = reinterpret_cast<const EnItem00*>(actor);
+            rc = item->randoCheck;
+            if (rc == RC_UNKNOWN_CHECK) {
+                location = MegaSoul_EnemyPickupLocation(actor);
+                // Stock heart pieces and small keys are converted into dummies
+                // by VB_ITEM00_DESPAWN without filling in randoCheck.
+                const int original = item->ogParams & 0xFF;
+                if (!location && actor->params == ITEM00_SOH_DUMMY &&
+                    (original == ITEM00_HEART_PIECE || original == ITEM00_SMALL_KEY)) {
+                    rc = OTRGlobals::Instance->gRandomizer->GetCheckFromActor(
+                        actor->id, gPlayState->sceneNum, item->ogParams);
+                }
+            }
+            break;
+        }
+        case ACTOR_EN_G_SWITCH:
+            rc = OTRGlobals::Instance->gRandomizer->IdentifySilver(gPlayState->sceneNum, actor->world.pos).randomizerCheck;
+            break;
+        case ACTOR_EN_SI:
+        case ACTOR_ITEM_B_HEART:
+        case ACTOR_ITEM_ETCETERA:
+            rc = OTRGlobals::Instance->gRandomizer->GetCheckFromActor(actor->id, gPlayState->sceneNum, actor->params);
+            break;
+        case ACTOR_ITEM_OCARINA:
+            rc = RC_HF_OCARINA_OF_TIME_ITEM;
+            break;
+        default:
+            return false;
+    }
+    if (rc > RC_UNKNOWN_CHECK && rc < RC_MAX) location = client.GetApLocationForCheck(rc);
+    if (location <= 0) return false;
+    const int64_t id = client.WorldLocation(location);
+    // ReportCheck defers sending until the next frame. Suppress the halo
+    // during that frame, while queued offline and after server confirmation.
+    return id > 0 && client.IsLocationActive(id) && !client.IsExactLocationSubmitted(id) &&
+           std::find(gDeferredLocationReports.begin(), gDeferredLocationReports.end(), id) ==
+               gDeferredLocationReports.end();
+}
+
 extern "C" int32_t Archipelago_AgeCheckObtained(int32_t rc) {
-    const int64_t id = gAgeInteractions.Location(rc, LINK_IS_CHILD);
-    if (!id) return -1;
-    const auto& client = ArchipelagoClient::GetInstance();
+    auto& client = ArchipelagoClient::GetInstance();
     if (!client.IsCurrentSaveArchipelago()) return -1;
+    int64_t id = gAgeInteractions.Location(rc, LINK_IS_CHILD);
+    if (!id && Medallion_PowersEnabled() && client.OwnsCheckCached(rc)) {
+        const auto base = client.GetApLocationForCheck(rc);
+        if (base > 0 && (client.IsLocationActive(base + Medal::SpiritBase) ||
+                         client.IsLocationActive(base + Medal::RushBase))) id = base;
+    }
+    if (!id && darkWorld.initialized && client.OwnsCheckCached(rc)) {
+        const auto base = client.GetApLocationForCheck(rc);
+        if (base >= kDarkOffset || (base > 0 && client.IsLocationActive(base + kDarkOffset))) id = base;
+    }
+    if (!id) return -1;
+    id = client.WorldLocation(id);
     return !client.OwnsCheckCached(rc) || client.IsLocationSubmitted(id) ||
            std::find(gDeferredLocationReports.begin(), gDeferredLocationReports.end(), id) !=
                gDeferredLocationReports.end();
+}
+
+extern "C" void Archipelago_ReportTorch(int scene, int x, int y, int z) {
+    if (!Archipelago_IsCurrentSaveActive() || !CVarGetInteger(CVAR_RANDOMIZER_SETTING("LightTorchesChecks"), 0))
+        return;
+    if (Archipelago_DarkMQ(scene)) {
+        const auto id = SohExtreme::FindMQActor(scene, -1, ACTOR_OBJ_SYOKUDAI, x, y, z);
+        if (id > 0 && Archipelago_IsLocationActive(id) && !Archipelago_IsLocationSubmitted(id))
+            Archipelago_ReportLocation(id);
+        return;
+    }
+    static constexpr struct { int64_t id; int scene, x, y, z; } torches[] = {
+#include "TorchChecks.inc"
+    };
+    for (const auto& torch : torches) {
+        if (scene == torch.scene && x == torch.x && y == torch.y && z == torch.z) {
+            if (Archipelago_IsLocationActive(torch.id) && !Archipelago_IsLocationSubmitted(torch.id))
+                Archipelago_ReportLocation(torch.id);
+            return;
+        }
+    }
+}
+
+extern "C" int64_t Archipelago_ButterflyLocation(int rc, int slot) {
+    const auto base = ArchipelagoClient::GetInstance().GetApLocationForCheck(rc);
+    return base > 0 && slot > 0 && slot < 5 ? base + 1000LL * slot : -1;
 }
 
 extern "C" int32_t Archipelago_AgeFlagObtained(int32_t flag) {
@@ -6074,7 +6756,8 @@ extern "C" bool Archipelago_IsLocationSubmitted(int64_t locationId) {
 }
 
 extern "C" bool Archipelago_IsLocationReported(int64_t locationId) {
-    return ArchipelagoClient::GetInstance().IsLocationReported(locationId);
+    const auto& client = ArchipelagoClient::GetInstance();
+    return client.IsLocationReported(client.WorldLocation(locationId));
 }
 
 extern "C" uint32_t Archipelago_GetActiveLocationCount(void) {
@@ -6097,15 +6780,25 @@ extern "C" void Archipelago_ReportCheck(int32_t randomizerCheck) {
 // switch bits managed by this option before spawning actors. The entry
 // pulse then restores the current age's receipts, including released plates.
 extern "C" uint32_t Archipelago_FilterSavedSwitches(int16_t sceneNum, uint32_t saved) {
-    if (!InteractionOptionOn("AgeDependentSwitchFlags") || !InteractionOptionOn("SwitchFlagItem")) return saved;
+    const bool mq = Archipelago_DarkMQ(sceneNum);
+    if (!InteractionOptionOn("SwitchFlagItem")) return saved;
+    // Old shared-flag saves can have the B1 block on the plate despite
+    // intact walls. Repair only this impossible state before actor spawn.
+    // Preserve a completed puzzle and both independent wall flags.
+    constexpr uint32_t blockWalls = (1u << 17) | (1u << 18);
+    if (sceneNum == SCENE_WATER_TEMPLE && !mq && (saved & blockWalls) != blockWalls &&
+        ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago())
+        saved &= ~(1u << 24);
+    if (!InteractionOptionOn("AgeDependentSwitchFlags")) return saved;
     for (const auto& row : kApInteractionCatalog) {
-        if (row.scene == sceneNum && row.songType < 0 && row.effectId && row.flag >= 0 && row.flag < 32)
+        if (row.scene == sceneNum && mq == (row.effectId >= kDarkSwitches) && row.songType < 0 && row.effectId && row.flag >= 0 && row.flag < 32)
             saved &= ~(uint32_t{1} << row.flag);
     }
     return saved;
 }
 
 extern "C" bool Archipelago_ShouldAllowSwitchFlag(int16_t sceneNum, int32_t flag) {
+    const bool mq = Archipelago_DarkMQ(sceneNum);
     if (!ArchipelagoClient::GetInstance().IsCurrentSaveArchipelago()) return true;
     // Water Temple's water controller initializes and normalizes one of these
     // flags when a room loads. Blocking that initialization would corrupt the
@@ -6115,6 +6808,7 @@ extern "C" bool Archipelago_ShouldAllowSwitchFlag(int16_t sceneNum, int32_t flag
     bool unlocked = false;
     for (const auto& row : kApInteractionCatalog) {
         if (row.scene != sceneNum || row.flag != flag || row.effectId == 0) continue;
+        if (mq != (row.effectId >= kDarkSwitches)) continue;
         if (row.songType >= 0 && row.flag == 63) continue;
         if (row.fountainSlot && row.fountainSlot != CurrentFairyFountainSlot()) continue;
         const bool shuffled = row.songType < 0 ? InteractionOptionOn("SwitchFlagItem") :
@@ -6157,7 +6851,9 @@ extern "C" bool Archipelago_OnSwitchInteraction(const struct Actor* actor, bool 
     if (!row || row->songType != -1) return true;
     auto& ap = ArchipelagoClient::GetInstance();
     // Physical activation and effect ownership have independent age settings.
-    const auto check = CurrentInteractionCheck(set ? row->checkId : row->offCheckId, "AgeDependentSwitchChecks");
+    const auto check = row->effectId >= kDarkSwitches ?
+        (set ? row->checkId + (!LINK_IS_CHILD && InteractionOptionOn("AgeDependentSwitchChecks") ? 10000000 : 0) : 0) :
+        CurrentInteractionCheck(set ? row->checkId : row->offCheckId, "AgeDependentSwitchChecks");
     if (check && InteractionOptionOn("SwitchSendsCheck") && ap.IsLocationActive(check) &&
         !ap.IsLocationSubmitted(check)) ap.SendLocation(check, true);
     if (!set) return true;
@@ -6177,7 +6873,7 @@ extern "C" bool Archipelago_OnSongInteraction(const struct Actor* actor) {
     if (!row || row->songType < 0 || !InteractionOptionOn("SongCheckLocations")) return true;
     auto& ap = ArchipelagoClient::GetInstance();
     if (ap.IsLocationActive(row->checkId)) ap.SendLocation(row->checkId, true);
-    if (!gOwnedInteractionEffects.contains(row->effectId)) return false;
+    if (!gOwnedInteractionEffects.contains(CurrentEffect(*row))) return false;
     // Already-applied permanent events and fountains only need the check.
     // Re-running the cutscene could stall the ocarina after the actor left.
     if (row->songType == 2 || row->songType == 4 || row->songType == 6 || row->fountainSlot) return false;
@@ -6193,7 +6889,9 @@ extern "C" void Archipelago_OnDestructibleDestroyed(const struct Actor* actor) {
     const int room = actor->room;
     // Only cataloged, physical, already-destroyed actor instances report checks.
     // Use home coordinates: a floor/actor may have moved after spawning.
-    const int64_t check = SohExtreme::FindDestructibleCheck(
+    const auto lookup = Archipelago_DarkMQ(gPlayState->sceneNum) ? SohExtreme::FindMQActor
+                                                                 : SohExtreme::FindDestructibleCheck;
+    const int64_t check = lookup(
         gPlayState->sceneNum, room, actor->id,
         static_cast<int>(std::round(actor->home.pos.x)),
         static_cast<int>(std::round(actor->home.pos.y)),
@@ -6211,8 +6909,10 @@ extern "C" void Archipelago_ReportGossipStoneRead(int16_t params) {
     if (!client.IsGameplaySessionActive()) return;
     const int scene = gPlayState->sceneNum;
     const int grotto = scene == SCENE_GROTTOS ? Grotto_CurrentGrotto() : -1;
-    const int64_t id = CurrentInteractionCheck(SohExtreme::FindGossipReadCheck(scene, params, grotto),
-                                               "AgeDependentGossipRead");
+    const int64_t id = Archipelago_DarkMQ(scene)
+        ? SohExtreme::MQSlot(SohExtreme::FindMQStone(scene, params), LINK_IS_CHILD,
+                             InteractionOptionOn("AgeDependentGossipRead"))
+        : CurrentInteractionCheck(SohExtreme::FindGossipReadCheck(scene, params, grotto), "AgeDependentGossipRead");
     if (id >= 0 && client.IsLocationActive(id) && !client.IsLocationSubmitted(id))
         client.SendLocation(id, true);
 }
@@ -6313,6 +7013,9 @@ extern "C" void Archipelago_InitSaveFile(void) {
     // rebuilding ReceivedItems here can contend with APCpp callbacks and stall
     // the name-entry transition. Prime metadata only; replay begins in gameplay.
     client.PrimeNewSaveMetadata();
+    Medal::state = Medal::State{};
+    darkWorld.Initialize();
+    AudioOcarina_SetDarkMelodies(0);
 
     client.EndFileSelectActivation();
     SPDLOG_INFO("[Archipelago] Initialized new SOH-EXTREME save; AP replay/scout work deferred to gameplay");

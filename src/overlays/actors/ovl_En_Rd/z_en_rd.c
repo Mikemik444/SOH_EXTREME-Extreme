@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_rd.h"
 #include "objects/object_rd/object_rd.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
@@ -765,6 +766,7 @@ void EnRd_UpdateDamage(EnRd* this, PlayState* play) {
     if ((gSaveContext.sunsSongState != SUNSSONG_INACTIVE) && (this->actor.shape.rot.x == 0) &&
         (this->stunnedBySunsSong == 0) && (this->action != 9) && (this->action != 10) && (this->action != 1)) {
         EnRd_SetupStunned(this);
+        MegaSoul_ReportStun((Actor*)this);
         return;
     }
 
@@ -782,6 +784,7 @@ void EnRd_UpdateDamage(EnRd* this, PlayState* play) {
                 if (((this->damageReaction == 1) || (this->damageReaction == 13)) && (this->action != 1)) {
                     Actor_ApplyDamage(&this->actor);
                     EnRd_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                     return;
                 }
 

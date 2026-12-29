@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_goma.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "objects/object_gol/object_gol.h"
@@ -650,6 +651,7 @@ void EnGoma_UpdateHit(EnGoma* this, PlayState* play) {
                 } else if (dmgFlags & 1) { // stun
                     if (this->actionFunc != EnGoma_Stunned) {
                         EnGoma_SetupStunned(this, play);
+                        MegaSoul_ReportStun((Actor*)this);
                         this->hurtTimer = 8;
                     }
                 } else {

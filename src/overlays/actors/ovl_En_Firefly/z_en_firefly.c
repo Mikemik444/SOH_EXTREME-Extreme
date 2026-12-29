@@ -1,3 +1,5 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 /*
  * File: z_en_firefly.c
  * Overlay: ovl_En_Firefly
@@ -656,6 +658,7 @@ void EnFirefly_UpdateDamage(EnFirefly* this, PlayState* play) {
             } else if (damageEffect == 1) { // Deku Nuts
                 if (this->actionFunc != EnFirefly_Stunned) {
                     EnFirefly_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else { // Fire Arrows
                 if ((damageEffect == 0xF) && (this->actor.params == KEESE_ICE_FLY)) {
@@ -737,8 +740,9 @@ s32 EnFirefly_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3
 }
 
 void EnFirefly_PostLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, void* thisx, Gfx** gfx) {
-    static Color_RGBA8 fireAuraPrimColor = { 255, 255, 100, 255 };
-    static Color_RGBA8 fireAuraEnvColor = { 255, 50, 0, 0 };
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 100, 255, 50, 0);
+    Color_RGBA8 fireAuraPrimColor = { flame.core.r, flame.core.g, flame.core.b, 255 };
+    Color_RGBA8 fireAuraEnvColor = { flame.edge.r, flame.edge.g, flame.edge.b, 0 };
     static Color_RGBA8 iceAuraPrimColor = { 100, 200, 255, 255 };
     static Color_RGBA8 iceAuraEnvColor = { 0, 0, 255, 0 };
     Color_RGBA8 customFireAuraPrimColor = CVarGetColor(CVAR_COSMETIC("NPC.FireKeesePrimary.Value"), fireAuraPrimColor);

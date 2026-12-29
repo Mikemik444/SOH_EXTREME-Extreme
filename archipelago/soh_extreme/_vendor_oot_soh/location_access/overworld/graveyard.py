@@ -86,13 +86,13 @@ def set_region_rules(world: "SohWorld") -> None:
     # Connections
     connect_regions(Regions.THE_GRAVEYARD, world, [
         (Regions.GRAVEYARD_SHIELD_GRAVE,
-         lambda bundle: can_grab(bundle) & (is_adult(bundle) | at_night(bundle))),
+         lambda bundle: can_grab(bundle) & (is_adult(bundle) | GraveTime(at_night(bundle), allow_day_pull=True))),
         (Regions.GRAVEYARD_COMPOSERS_GRAVE,
          lambda bundle: (Has("Song Effect: Graveyard - Royal Family's Tomb")
                          if world.options.song_check_locations.value else
                          can_use(Items.ZELDAS_LULLABY, bundle))),
         (Regions.GRAVEYARD_HEART_PIECE_GRAVE,
-         lambda bundle: can_grab(bundle) & (is_adult(bundle) | at_night(bundle))),
+         lambda bundle: can_grab(bundle) & (is_adult(bundle) | GraveTime(at_night(bundle), allow_day_pull=True))),
         (Regions.GRAVEYARD_DAMPES_GRAVE, lambda bundle: can_grab(bundle) & is_adult(bundle)),
         (Regions.GRAVEYARD_DAMPES_HOUSE, lambda bundle: is_adult(bundle)
          & can_open_overworld_door(Items.DAMPES_HUT_KEY, bundle)),

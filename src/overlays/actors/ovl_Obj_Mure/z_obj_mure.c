@@ -47,6 +47,7 @@ typedef enum {
 
 static f32 sZClip[] = { 1600.0f, 1600.0f, 1000.0f, 1000.0f, 1000.0f };
 
+extern int Archipelago_ButterflySlotParams(int index);
 static s32 sMaxChildSpawns[] = { 12, 9, 8, 0 };
 
 static s16 sSpawnActorIds[] = { ACTOR_EN_KUSA, 0, ACTOR_EN_FISH, ACTOR_EN_INSECT, ACTOR_EN_BUTTE };
@@ -191,7 +192,7 @@ void ObjMure_SpawnActors1(ObjMure* this, PlayState* play) {
         ObjMure_GetSpawnPos(&spawnPos, &actor->world.pos, this->ptn, i);
         this->children[i] = Actor_Spawn(ac, play, sSpawnActorIds[this->type], spawnPos.x, spawnPos.y, spawnPos.z,
                                         actor->world.rot.x, actor->world.rot.y, actor->world.rot.z,
-                                        (this->type == 4 && i == 0) ? 1 : sSpawnParams[this->type]);
+                                        this->type == OBJMURE_TYPE_BUTTERFLY ? Archipelago_ButterflySlotParams(i) : sSpawnParams[this->type]);
         if (this->children[i] != NULL && this->children[i]->update != NULL) {
             this->childrenStates[i] = OBJMURE_CHILD_STATE_0;
             this->children[i]->room = actor->room;

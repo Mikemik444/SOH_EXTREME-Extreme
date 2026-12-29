@@ -202,9 +202,7 @@ def set_region_rules(world: "SohWorld") -> None:
                                                                (can_use(Items.HOVER_BOOTS, bundle) |
                                                                 can_do_trick(Tricks.WATER_NORTH_BASEMENT_LEDGE_JUMP, bundle))) |
                                                               (can_use(Items.HOVER_BOOTS, bundle) &
-                                                               can_use(Items.IRON_BOOTS, bundle)))),
-        (Regions.WATER_TEMPLE_NEAR_BOSS_KEY_CHEST_GS,
-         lambda bundle: can_use(Items.LONGSHOT, bundle))
+                                                               can_use(Items.IRON_BOOTS, bundle))))
     ])
 
     # Water Temple Block Room
@@ -242,15 +240,10 @@ def set_region_rules(world: "SohWorld") -> None:
         (Regions.WATER_TEMPLE_BOSS_KEY_ROOM, lambda bundle: ((can_use(Items.IRON_BOOTS, bundle) |
                                                               (is_adult(bundle) &
                                                                can_do_trick(Tricks.WATER_BK_JUMP_DIVE, bundle))) &
-                                                             small_keys(Items.WATER_TEMPLE_SMALL_KEY, 5, bundle))),
-        (Regions.WATER_TEMPLE_NEAR_BOSS_KEY_CHEST_GS, lambda bundle: ((is_adult(bundle) &
-                                                                       hookshot_or_boomerang(bundle)) |
-                                                                      (can_use(Items.IRON_BOOTS, bundle) &
-                                                                       can_use(Items.HOOKSHOT, bundle))))
+                                                             small_keys(Items.WATER_TEMPLE_SMALL_KEY, 5, bundle)))
     ])
 
-    # Water Temple Near Boss Key Chest GS
-    # Locations
+    # EnemyRoomLogic connects the four actual shooting positions to this token.
     add_locations(Regions.WATER_TEMPLE_NEAR_BOSS_KEY_CHEST_GS, world, [
         (Locations.WATER_TEMPLE_GS_NEAR_BOSS_KEY_CHEST, lambda bundle: True_())
     ])

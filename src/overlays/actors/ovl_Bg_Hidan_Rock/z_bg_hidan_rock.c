@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_hidan_rock.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_hidan_objects/object_hidan_objects.h"
 #include "soh/Enhancements/savestate_serialize.h"
 
@@ -364,8 +365,9 @@ void func_8088BC40(PlayState* play, BgHidanRock* this) {
     OPEN_DISPS(play->state.gfxCtx);
 
     POLY_XLU_DISP = Gfx_SetupDL(POLY_XLU_DISP, 0x14);
-    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x01, 255, 255, 0, 150);
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 255);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x01, flame.core.r, flame.core.g, flame.core.b, 150);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 255);
 
     if (this->type == 0) {
         Matrix_Translate(D_8088BF60.x, D_8088BF60.y - 40.0f, D_8088BF60.z, MTXMODE_NEW);

@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_rr.c
  * Overlay: ovl_En_Rr
@@ -473,6 +474,7 @@ void EnRr_CollisionCheck(EnRr* this, PlayState* play) {
                     Actor_SetColorFilter(&this->actor, 0x4000, 0xFF, 0x2000, 0x50);
                     this->effectTimer = 20;
                     EnRr_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                     return;
                 case RR_DMG_ICE: // Ice Arrow and unused ice magic
                     Actor_ApplyDamage(&this->actor);
@@ -484,6 +486,7 @@ void EnRr_CollisionCheck(EnRr* this, PlayState* play) {
                         Actor_SetColorFilter(&this->actor, 0, 0xFF, 0x2000, 0x50);
                     }
                     EnRr_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                     return;
                 case RR_DMG_LIGHT_MAGIC: // Unused light magic
                     Actor_ApplyDamage(&this->actor);
@@ -492,11 +495,13 @@ void EnRr_CollisionCheck(EnRr* this, PlayState* play) {
                     }
                     Actor_SetColorFilter(&this->actor, -0x8000, 0xFF, 0x2000, 0x50);
                     EnRr_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                     return;
                 case RR_DMG_STUN: // Boomerang and Hookshot
                     Audio_PlayActorSound2(&this->actor, NA_SE_EN_GOMA_JR_FREEZE);
                     Actor_SetColorFilter(&this->actor, 0, 0xFF, 0x2000, 0x50);
                     EnRr_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                     return;
             }
         }

@@ -1,6 +1,8 @@
 #include "draw.h"
 #include <cmath>
 #include "EnemySoulIcons.h"
+#include "ApItemTiles.h"
+#include <utility>
 #include "SoulPortraitTiles.h"
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/frame_interpolation.h"
@@ -188,7 +190,8 @@ static void DrawSoulRim(PlayState* play, const SohExtremeSoulVisual& visual) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-static bool DrawSoulPortrait(PlayState* play, const SohExtremeSoulVisual& visual) {
+static bool DrawSoulPortrait(PlayState* play, const SohExtremeSoulVisual& visual,
+                             const SohExtreme::ItemArt::Tile* tile = nullptr, bool dark = false) {
     const auto* tiles = SohExtreme_GetSoulPortraitTiles(visual.item);
     const auto* emblem = SohExtreme_GetSoulEmblem(visual.item);
     const char* icon = emblem != nullptr ? emblem->icon : visual.icon;
@@ -203,7 +206,7 @@ static bool DrawSoulPortrait(PlayState* play, const SohExtremeSoulVisual& visual
                      HasResource(tiles->tile2) &&
                      HasResource(tiles->tile3);
 
-    if (!haveEmblem && !haveTiles && !HasResource(icon)) {
+    if (!tile && !haveEmblem && !haveTiles && !HasResource(icon)) {
         return false;
     }
 
@@ -224,7 +227,12 @@ static bool DrawSoulPortrait(PlayState* play, const SohExtremeSoulVisual& visual
     Gfx*& polyXluDisp = POLY_XLU_DISP;
     SetupPortraitMaterial(play, polyXluDisp);
 
-    if (haveEmblem) {
+    if (dark) {
+        gDPSetPrimColor(polyXluDisp++, 0, 0, 189, 158, 237, 255);
+    }
+    if (tile) {
+        Draw32TextureOnQuad(polyXluDisp, reinterpret_cast<const char*>(tile->pixels.data()), sSoulFallbackQuad);
+    } else if (haveEmblem) {
         for (int i = 0; i < 4; ++i) {
             Draw32TextureOnQuad(polyXluDisp, emblem->tiles[i], sSoulTileQuads[i]);
         }
@@ -238,6 +246,10 @@ static bool DrawSoulPortrait(PlayState* play, const SohExtremeSoulVisual& visual
     } else {
         // Safe compatibility fallback.
         Draw32TextureOnQuad(polyXluDisp, icon, sSoulFallbackQuad);
+    }
+    if (dark) {
+        gDPPipeSync(polyXluDisp++);
+        gDPSetPrimColor(polyXluDisp++, 0, 0, 255, 255, 255, 255);
     }
 
     gDPPipeSync(POLY_XLU_DISP++);
@@ -290,3 +302,56 @@ extern "C" void Randomizer_DrawEnemySoul(PlayState* play, GetItemEntry* entry) {
     Matrix_Pop();
     RestoreSoulRenderState(play);
 }
+
+
+// Keep the receipt's native item ID, flags and message untouched. Each
+// callback carries only a texture index and the world that owns the item.
+// GetItemEntry copies made while Link waits for an animation retain the art.
+namespace SohExtreme::ItemArt {
+namespace {
+constexpr size_t GroupSize = Count + SOH_EXTREME_SOUL_VISUAL_COUNT;
+
+void DrawReceipt(PlayState* play, size_t index, bool dark) {
+    if (!play || !play->state.gfxCtx) return;
+    const Tile* tile = nullptr;
+    SohExtremeSoulVisual visual{};
+    if (index < Count) {
+        auto icon = static_cast<Icon>(index);
+        tile = &Pixels(icon);
+        auto rgb = Color(icon);
+        visual = {RG_NONE, nullptr, SOH_SOUL_PORTRAIT, static_cast<uint8_t>(rgb >> 16),
+                  static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
+    } else {
+        visual = sSohExtremeSoulVisuals[index - Count];
+    }
+    if (dark) {
+        visual.flameR = (visual.flameR + 120) / 2;
+        visual.flameG = (visual.flameG + 42) / 3;
+        visual.flameB = 232;
+    }
+    Matrix_Push();
+    DrawSoulFlame(play, visual);
+    if (!DrawSoulPortrait(play, visual, tile, dark)) DrawSoulSkull(play);
+    Matrix_Pop();
+    RestoreSoulRenderState(play);
+}
+
+template <size_t... I>
+constexpr auto MakeCallbacks(std::index_sequence<I...>) {
+    return std::array<CustomDrawFunc, sizeof...(I)>{
+        +[](PlayState* play, GetItemEntry*) { DrawReceipt(play, I % GroupSize, I >= GroupSize); }...
+    };
+}
+} // namespace
+
+CustomDrawFunc PickupArt(Icon icon, int nativeItem, bool dark) {
+    static constexpr auto draw = MakeCallbacks(std::make_index_sequence<GroupSize * 2>{});
+    size_t index = static_cast<size_t>(icon);
+    if (icon == Icon::Count) {
+        const auto* portrait = SohExtreme_GetSoulVisual(nativeItem);
+        if (!portrait) return nullptr;
+        index = Count + (portrait - sSohExtremeSoulVisuals);
+    }
+    return draw[index + (dark ? GroupSize : 0)];
+}
+} // namespace SohExtreme::ItemArt

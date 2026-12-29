@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 /*
  * File: z_bg_bdan_switch.c
  * Overlay: ovl_Bg_Bdan_Switch
@@ -223,6 +224,7 @@ void func_8086D4B4(BgBdanSwitch* this, PlayState* play) {
 
     if (!Flags_GetSwitch(play, (this->dyna.actor.params >> 8) & 0x3F)) {
         type = this->dyna.actor.params & 0xFF;
+        if (!Archipelago_OnSwitchInteraction(&this->dyna.actor, true)) return;
         Flags_SetSwitch(play, (this->dyna.actor.params >> 8) & 0x3F);
         if (GameInteractor_Should(VB_PLAY_ONEPOINT_ACTOR_CS, true, this)) {
             if (type == BLUE || type == YELLOW_TALL_2) {

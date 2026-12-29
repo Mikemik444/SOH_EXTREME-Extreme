@@ -4,6 +4,7 @@
  * Description: Iron Knuckle
  */
 
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 #include "z_en_ik.h"
 #include "scenes/dungeons/jyasinboss/jyasinboss_scene.h"
 #include "objects/object_ik/object_ik.h"
@@ -234,6 +235,9 @@ void func_80A74398(Actor* thisx, PlayState* play) {
     uint8_t enemyRandoCCActive = CVarGetInteger(CVAR_ENHANCEMENT("RandomizedEnemies"), 0) ||
                                  (CVarGetInteger(CVAR_REMOTE_CROWD_CONTROL("Enabled"), 0));
 
+    if (MegaSoul_RepeatEncounterPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
+        return;
+    }
     if (this->switchFlags != 0xFF) {
         // In vanilla gameplay, Iron Knuckles are despawned based on specific flags in specific scenarios.
         // In Enemy Randomizer and Crowd Control, this made the Iron Knuckles despawn when the same flag was set by
@@ -1432,7 +1436,9 @@ void func_80A781CC(Actor* thisx, PlayState* play) {
     if (!Play_InCsMode(play)) {
         this->actor.update = EnIk_Update;
         this->actor.draw = EnIk_Draw;
-        if (GameInteractor_Should(VB_NABOORU_KNUCKLE_DEATH_SCENE, true, this)) {
+        if (GameInteractor_Should(VB_NABOORU_KNUCKLE_DEATH_SCENE, true, this) &&
+            !(Flags_GetEventChkInf(EVENTCHKINF_FINISHED_NABOORU_BATTLE) &&
+              MegaSoul_RepeatEncounterPending(MegaSoul_GetEnemyDefeatPlacement(thisx)))) {
             Cutscene_SetSegment(play, gSpiritBossNabooruKnuckleDefeatCs);
             gSaveContext.cutsceneTrigger = 1;
             Actor_SetScale(&this->actor, 0.01f);
@@ -1447,8 +1453,9 @@ void EnIk_Init(Actor* thisx, PlayState* play) {
     EnIk* this = (EnIk*)thisx;
     s32 flag = this->actor.params & 0xFF00;
 
-    if (((this->actor.params & 0xFF) == 0 && (Flags_GetEventChkInf(EVENTCHKINF_FINISHED_NABOORU_BATTLE))) ||
-        (flag != 0 && Flags_GetSwitch(play, flag >> 8))) {
+    if ((((this->actor.params & 0xFF) == 0 && Flags_GetEventChkInf(EVENTCHKINF_FINISHED_NABOORU_BATTLE)) ||
+         (flag != 0 && Flags_GetSwitch(play, flag >> 8))) &&
+        !MegaSoul_RepeatEncounterPending(MegaSoul_GetEnemyDefeatPlacement(thisx))) {
         Actor_Kill(&this->actor);
     } else {
         ActorShape_Init(&this->actor.shape, 0.0f, ActorShadow_DrawCircle, 30.0f);

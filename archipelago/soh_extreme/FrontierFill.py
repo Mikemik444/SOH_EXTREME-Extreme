@@ -1,17 +1,12 @@
-"""SOH-EXTREME progression-frontier safety fill.
+"""SOH-EXTREME progression placement and post-fill validation.
 
 This module does not guess from location names.  It asks the AP Location/Region
 rules that were installed by SohExtremeWorld.set_rules().  The same rule set is
 also what spoiler spheres and Universal Tracker consume.
 
-The safety fill builds a guaranteed local progression backbone for SOH-EXTREME:
-while some of this player's fill locations are still blocked, it reserves an
-advancement item (or, when necessary, the smallest synergistic bundle it can
-find) in locations that are reachable *before* those items are collected.
-
-If every remaining advancement item together still cannot open another check,
-or if a required bundle is larger than the reachable frontier, generation fails
-instead of emitting a soft-locked seed.
+Large solo Dark World seeds first try batched placement across both layouts,
+then try a shuffled spread and repair stalls. Unsupported settings fall back to
+Archipelago placement. All completed local seeds undergo post-fill replay.
 """
 from __future__ import annotations
 
@@ -123,26 +118,330 @@ def _assign_bundle(world, state: CollectionState, bundle: Sequence[Item],
     return result
 
 
-def frontier_fill(world, progitempool: List[Item], fill_locations: List[Location]) -> None:
-    """Fast pre-fill sanity check; core AP restrictive fill owns placement.
+def _spread_progression(world, items: List[Item], locations: List[Location]) -> bool:
+    """Sample both worlds together, then move only enough items to unblock play.
 
-    AP's normal restrictive fill already performs progression-aware placement using
-    the world's installed access rules.  0.8.09 duplicated that work by repeatedly
-    simulating every remaining advancement item (and compound bundles) against
-    thousands of checks.  That was safe but extremely expensive.
-
-    0.8.12 keeps the fail-closed safety model without brute-force pre-placement:
-      * verify that the starting state has at least one real fill location (after
-        collecting reachable event/prefill advancements);
-      * let AP's optimized restrictive fill place progression;
-      * validate the completed world with validate_filled_world() afterwards.
-
-    If AP ever creates a progression self-lock according to the SOH-EXTREME rule
-    graph, post-fill validation rejects the seed instead of outputting it.
+    Tentative placements are private to this fill attempt. Each real collection
+    starts at the player's actual inventory. Assumed inventory is used only to
+    choose candidates, never to authorize a destination or validate the seed.
     """
+    from BaseClasses import LocationProgressType
+    from Fill import sweep_from_pool
+
+    mw = world.multiworld
+    slots = [loc for loc in locations if loc.address is not None and loc.item is None
+             and loc.progress_type == LocationProgressType.DEFAULT]
+    if len(slots) <= len(items):
+        return False
+
+    fixed = tuple(mw.get_filled_locations())
+    pending = items.copy()
+    placed = []
+    committed = False
+    probes = moved = 0
+    # Bound the cost on unusually restricted pools. Fall back to the existing
+    # assumed fill with both input lists and all item back-pointers restored.
+    budget = max(256, 2 * len(items))
+    try:
+        # AP shuffled the items already. Sample checks without replacement.
+        # In particular, Dark World item rules forbid the Light Medallion.
+        world.random.shuffle(slots)
+        for loc in slots:
+            if not pending:
+                break
+            for i in range(len(pending) - 1, -1, -1):
+                if loc.item_rule(pending[i]) and loc.can_fill(mw.state, pending[i], False):
+                    mw.push_item(loc, pending.pop(i), collect=False)
+                    placed.append(loc)
+                    break
+        if pending:
+            return False
+
+        state = mw.state.copy()
+        while True:
+            state.sweep_for_advancements()
+            blocked = [loc for loc in placed if loc not in state.advancements]
+            if not blocked:
+                break
+            world.random.shuffle(blocked)
+            # Seek a useful advance, without forcing a big jump at the start.
+            target = min(12, max(1, len(blocked) // 6), 3 + (len(items) - len(blocked)) // 4)
+
+            def opens(sources):
+                nonlocal probes
+                if probes >= budget:
+                    return False
+                probes += 1
+                trial = state.copy()
+                for source in sources:
+                    trial.collect(source.item, True)
+                # Only sweep fixed placements/events. Counting the other
+                # tentative rewards here could let a cycle unlock itself.
+                trial.sweep_for_advancements(locations=fixed)
+                count = 0
+                for loc in blocked:
+                    if loc.can_reach(trial):
+                        count += 1
+                        if count >= target:
+                            return True
+                return False
+
+            def narrow(group, keep):
+                # Discard whole halves when possible. For compound gates, keep
+                # the opposite half while reducing each side. Instances stay
+                # distinct even for repeated keys and progressive items.
+                if len(group) <= 1 or probes >= budget:
+                    return group
+                mid = len(group) // 2
+                a, b = group[:mid], group[mid:]
+                if opens(keep + a):
+                    return narrow(a, keep)
+                if opens(keep + b):
+                    return narrow(b, keep)
+                a = narrow(a, keep + b)
+                return a + narrow(b, keep + a)
+
+            bundle = narrow(blocked, [])
+            if probes >= budget:
+                return False
+            available = [loc for loc in slots if loc.item is None]
+            world.random.shuffle(available)
+            for source in bundle:
+                item = source.item
+                dest = next((loc for loc in available if loc.item is None and loc.can_reach(state)
+                             and loc.item_rule(item) and loc.can_fill(state, item, False)), None)
+                if dest is None:
+                    return False
+                source.item = None
+                item.location = None
+                mw.push_item(dest, item, collect=False)
+                placed[placed.index(source)] = dest
+                moved += 1
+            # Every destination was already reachable before this entire
+            # bundle. The next sweep must make progress, even for a dead end.
+
+        replay = sweep_from_pool(mw.state)
+        if any(loc not in replay.advancements for loc in placed):
+            return False
+        locations[:] = [loc for loc in locations if loc.item is None]
+        items.clear()
+        committed = True
+        logger.info("SOH-EXTREME two-world fill replayed %d progression placements "
+                    "(%d moved to open routes, %d probes)", len(placed), moved, probes)
+        return True
+    finally:
+        if not committed:
+            for loc in placed:
+                loc.item.location = None
+                loc.item = None
+
+
+def _batch_progression(world, items: List[Item], locations: List[Location]) -> bool:
+    """Retry difficult sphere boundaries with a fresh, deterministic pool order."""
+    from BaseClasses import LocationProgressType
+    mw = world.multiworld
+    if (len(items) < 128 or mw.players != 1 or mw.groups or
+            world.options.accessibility.current_key != "full" or
+            any(loc.progress_type == LocationProgressType.PRIORITY for loc in locations)):
+        return False
+    if getattr(getattr(world.options, "add_dark_world", None), "value", 0):
+        # Use the same shuffled pool for both layouts. On large seeds,
+        # a sample keeps early checks from filling up with progression
+        # when the assumed inventory temporarily loses a major route.
+        if len(locations) >= 6 * len(items) and hasattr(world, 'rule_item_dependencies'):
+            before = world.random.getstate()
+            if _try_batches(world, items, locations, 0, sample=True):
+                return True
+            world.random.setstate(before)
+        if _spread_progression(world, items, locations):
+            return True
+        logger.info("SOH-EXTREME two-world placement retrying with grouped assumed fill")
+    for attempt in range(3):
+        if _try_batches(world, items, locations, attempt):
+            return True
+    return False
+
+
+def mixed_progression(mw, items, locations):
+    """Batch a shared progression pool after the players' individual hooks.
+
+    All games contribute to the same shuffled lists. Each batch is proved
+    reachable without any of its rewards. A failed attempt restores item
+    pointers, list order and RNG state before AP takes over.
+    """
+    from BaseClasses import LocationProgressType
+    if mw.players < 2 or mw.groups or len(items) < 256:
+        return
+    worlds = [mw.worlds[p] for p in mw.player_ids]
+    if (any(w.options.accessibility.current_key != "full" for w in worlds)
+            or any(w.game != "SOH-EXTREME" and hasattr(type(w), "stage_fill_hook") for w in worlds)
+            or any(loc.locked or loc.progress_type == LocationProgressType.PRIORITY for loc in locations)
+            or any(item.location is not None for item in items)):
+        return
+    owner = next(w for w in worlds if w.game == "SOH-EXTREME")
+    # Retry order uses the SOH player's generator only, never another game's.
+    rng = owner.random
+    if not hasattr(rng, "getstate") or not hasattr(rng, "setstate"):
+        return
+    before = rng.getstate()
+    total = len(items)
+    if _try_batches(owner, items, locations, 0):
+        logger.info("SOH-EXTREME replayed %d shared progression placements across %d players",
+                    total, mw.players)
+        return
+    rng.setstate(before)
+    logger.info("SOH-EXTREME returned the intact shared pool to Archipelago fill")
+
+
+def _try_batches(world, items: List[Item], locations: List[Location], attempt: int, *, sample=False) -> bool:
+    """Grouped assumed fill. All slots in a batch must be reachable
+    without any of its items. Earlier batches can only be collected by
+    actually reaching their placements. AP already shuffled both lists.
+    """
+    from BaseClasses import LocationProgressType
+    from Fill import sweep_from_pool
+
+    mw = world.multiworld
+    total = len(items)
+    open_slots = [loc for loc in locations
+                  if loc.progress_type == LocationProgressType.DEFAULT and loc.item is None]
+    if len(open_slots) < total:
+        return False
+
+    reserve_slots = []
+    last_slots = []
+    if sample:
+        # Keep a random subset of the starting locations available for
+        # advancement so a temporarily closed route cannot saturate them.
+        # AP has already shuffled the slots. Other checks stay in normal fill.
+        start = CollectionState(mw)
+        start.sweep_for_advancements()
+        opening = [loc for loc in open_slots if loc.can_reach(start)]
+        cap = max(12, min(18, (len(opening) + 2) // 3))
+        if len(opening) > cap:
+            last_slots = opening[cap:]
+            omitted = {id(loc) for loc in last_slots}
+            open_slots = [loc for loc in open_slots if id(loc) not in omitted]
+        cut = 4 * total
+        open_slots, reserve_slots = open_slots[:cut], open_slots[cut:]
+
+    pool = items.copy()
+    if sample:
+        fanout = world.rule_item_dependencies
+        # Keep some widely used abilities in the assumed inventory until
+        # the smaller batches. This only orders probes. Actual placements
+        # must still be reachable without any item in the pending batch.
+        order = sorted(pool, key=lambda item: -len(fanout.get(item.name, ())))
+        deferred = {id(i) for i in order[:total // 12]}
+        pool.sort(key=lambda i: id(i) not in deferred)
+        prefix = pool[:total // 6]
+        world.random.shuffle(prefix)
+        pool[:len(prefix)] = prefix
+    if attempt:
+        world.random.shuffle(pool)
+        world.random.shuffle(open_slots)
+    left = total
+    probes = 0
+    placed = []
+    committed = False
+    try:
+        while left:
+            # Reduce the batch size as the assumed inventory shrinks. Keep the
+            # opening sphere small, including seeds with very few starting slots.
+            size = min(128, left, max(8, left // 3))
+            if sample and left <= 320:
+                size = min(size, 32 if left >= 128 else 12)
+            attempts = 0
+            while True:
+                probes += 1
+                # Avoid long runs of singleton retries on front-loaded routes.
+                if probes > (42 + total // 48 if sample else 48 + total // 48):
+                    return False
+                # Widen the sample at the last bottleneck. The remaining
+                # slots still have to pass the same reach and item checks.
+                if reserve_slots and (left <= 48 or attempts >= 2):
+                    open_slots.extend(reserve_slots)
+                    reserve_slots = []
+                if last_slots and left <= 12:
+                    # Use omitted starting slots only if the wider pool runs out.
+                    open_slots.extend(last_slots)
+                    last_slots = []
+                state = sweep_from_pool(mw.state, pool[:left - size])
+                batch = pool[left - size:]
+                pending = []
+                # Reserve space for earlier spheres, especially when a single
+                # ability temporarily locks most of the graph.
+                reserve = min(left - size, max(size, min(40, (left - size + 1) // 2)))
+                if sample:
+                    reserve = min(left - size, min(12, size))
+                for loc in open_slots:
+                    if not loc.can_reach(state):
+                        continue
+                    if not batch:
+                        reserve -= 1
+                        if not reserve:
+                            break
+                        continue
+                    # Respect custom item restrictions even in shared regions.
+                    for i in range(len(batch) - 1, -1, -1):
+                        if loc.can_fill(state, batch[i], False):
+                            pending.append((loc, batch.pop(i)))
+                            break
+                    if not batch and not reserve:
+                        break
+                if not batch and not reserve:
+                    break
+                # Keep a blocking item in the assumed pool and try a
+                # different group. Never place on a failed probe.
+                attempts += 1
+                if size == 1 and attempts > 14:
+                    return False
+                if sample:
+                    # Defer a failed group instead of sampling the same
+                    # critical unlock over and over.
+                    pool[:] = pool[-size:] + pool[:-size]
+                    if left > total // 5:
+                        pool.sort(key=lambda i: id(i) not in deferred)
+                    elif attempts % 3 == 0 or 2 * size >= left:
+                        world.random.shuffle(pool)
+                else:
+                    world.random.shuffle(pool)
+                if attempts % 2 == 0:
+                    size = max(1, size // 2)
+            del pool[-size:]
+
+            used = {id(loc) for loc, _ in pending}
+            open_slots = [loc for loc in open_slots if id(loc) not in used]
+            for loc, item in pending:
+                mw.push_item(loc, item, collect=False)
+                placed.append((loc, item))
+            left -= size
+            logger.info("SOH-EXTREME progression: %d/%d placed", total - left, total)
+
+        # A fresh sweep from starting inventory must collect every placement.
+        # Keep AP's post-fill playthrough and its final accessibility test too.
+        replay = sweep_from_pool(CollectionState(mw) if sample else mw.state)
+        if any(loc not in replay.advancements for loc, _ in placed):
+            return False
+        locations[:] = [loc for loc in locations if loc.item is None]
+        items.clear()
+        committed = True
+        if sample:
+            logger.info("SOH-EXTREME replayed %d two-world progression items after %d batch tests", total, probes)
+        return True
+    finally:
+        if not committed:
+            for loc, item in placed:
+                loc.item = None
+                item.location = None
+            logger.info("SOH-EXTREME retried progression after restoring %d uncommitted placements", len(placed))
+
+
+def frontier_fill(world, progitempool: List[Item], fill_locations: List[Location]) -> None:
+    """Check the starting state, then try grouped single-player placement."""
     from Fill import FillError
 
-    # Cross-player placement is handled by AP core.  The local sanity check is
+    # Shared placement runs in stage_fill_hook. The local sanity check is
     # meaningful only for the single-player fork configuration.
     if len(world.multiworld.player_ids) != 1:
         return
@@ -173,10 +472,8 @@ def frontier_fill(world, progitempool: List[Item], fill_locations: List[Location
     # test candidate items here.  This keeps the hook effectively O(start checks).
     for loc in own_locations:
         if loc.can_reach(state):
-            logger.info(
-                "SOH-EXTREME fast frontier guard: initial reachable check confirmed; "
-                "using Archipelago restrictive fill + post-fill validation"
-            )
+            if not _batch_progression(world, progitempool, fill_locations):
+                logger.info("SOH-EXTREME using standard Archipelago restrictive fill")
             return
 
     # With no reachable fill location after event sweeping, no placement strategy

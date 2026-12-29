@@ -5,6 +5,7 @@
  */
 
 #include "z_en_anubice_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_anubice/object_anubice.h"
 #include "soh/frame_interpolation.h"
@@ -225,8 +226,9 @@ void EnAnubiceFire_Draw(Actor* thisx, PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
 
-    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 0, 255);
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, flame.core.r, flame.core.g, flame.core.b, 255);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     gDPPipeSync(POLY_XLU_DISP++);
     gSPSegment(POLY_XLU_DISP++, 0x08, SEGMENTED_TO_VIRTUAL(D_809B3270[0]));
 

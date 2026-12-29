@@ -525,7 +525,7 @@ void Rando::StaticData::InitItemTable() {
         OBJECT_GI_SUTARU, GID_SKULL_TOKEN, TEXT_RANDOMIZER_CUSTOM_ITEM,
         0x80, CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER)
         .CustomIcon(gExtremeSwitchEffectTex);
-    itemTable[RG_AP_LOCAL_IMPORTANT].SetCustomDrawFunc(Randomizer_DrawMysteryItem);
+    itemTable[RG_AP_LOCAL_IMPORTANT].SetCustomDrawFunc(Randomizer_DrawArchipelagoItem);
 
     // Mega Randomizer progression items. Reuse the bean icon so they work without adding new asset files.
     itemTable[RG_AP_SONG_NOTE] = Item(RG_AP_SONG_NOTE, Text{ "Song Note" }, ITEMTYPE_ITEM,

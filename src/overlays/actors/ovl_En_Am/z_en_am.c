@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_am.c
  * Overlay: ovl_En_Am
@@ -820,6 +821,7 @@ void EnAm_UpdateDamage(EnAm* this, PlayState* play) {
                     (this->dyna.actor.colChkInfo.damageEffect == AM_DMGEFF_ICE)) {
                     if (this->behavior != AM_BEHAVIOR_STUNNED) {
                         EnAm_SetupStunned(this, play);
+                        MegaSoul_ReportStun((Actor*)this);
 
                         if (this->dyna.actor.colChkInfo.damage != 0) {
                             this->dyna.actor.colChkInfo.health = 0;

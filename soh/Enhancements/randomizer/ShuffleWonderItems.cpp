@@ -140,8 +140,16 @@ uint8_t EnWonderItem_RandomizerHoldsItem(EnWonderItem* wonderActor, PlayState* p
         bool isDungeonScene = (play->sceneNum >= SCENE_DEKU_TREE && play->sceneNum <= SCENE_GERUDO_TRAINING_GROUND) ||
                               play->sceneNum == SCENE_INSIDE_GANONS_CASTLE;
         // For dungeons, use room Id and actor index. For overworld, use xz coordinates.
+        const s16 room = actor->room >= 0 ? actor->room : play->roomCtx.curRoom.num;
+        // The converted MQ room omits an actor before the Dinolfos sign.
+        // Keep the original MQ slot (9) valid and recognize the exact converted actor.
+        if (play->sceneNum == SCENE_GERUDO_TRAINING_GROUND && ResourceMgr_IsGameMasterQuest() &&
+            room == 7 && actorIndex == 8 && actor->params == 0x1AE7 &&
+            actor->home.pos.x == 1481 && actor->home.pos.z == -560) {
+            actorIndex = 9;
+        }
         auto newIdentity = isDungeonScene
-                               ? IdentifyWonderItem(play->sceneNum, (s16)play->roomCtx.curRoom.num, actorIndex)
+                               ? IdentifyWonderItem(play->sceneNum, room, actorIndex)
                                : IdentifyWonderItem(play->sceneNum, (s16)actor->world.pos.x, (s16)actor->world.pos.z);
 
         ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(newIdentity));
@@ -151,6 +159,7 @@ uint8_t EnWonderItem_RandomizerHoldsItem(EnWonderItem* wonderActor, PlayState* p
         }
     }
     RandomizerCheck rc = wonderIdentity->randomizerCheck;
+    if (rc == RC_UNKNOWN_CHECK || rc == RC_MAX || wonderIdentity->randomizerInf == RAND_INF_MAX) return false;
     if ((rc == RC_HC_WONDER_COURTYARD_LEFT_WINDOW || rc == RC_HC_WONDER_COURTYARD_RIGHT_WINDOW) &&
         !IsCourtyardWindowShuffled(rc)) {
         return false;
@@ -159,7 +168,7 @@ uint8_t EnWonderItem_RandomizerHoldsItem(EnWonderItem* wonderActor, PlayState* p
     auto wonderSetting = RAND_GET_OPTION(RSK_SHUFFLE_WONDER_ITEMS);
     if (!IS_RANDO || (wonderSetting.Is(RO_SHUFFLE_WONDER_ITEMS_OVERWORLD) && isDungeon) ||
         (wonderSetting.Is(RO_SHUFFLE_WONDER_ITEMS_DUNGEONS) && !isDungeon) ||
-        Flags_GetRandomizerInf(wonderIdentity->randomizerInf) || wonderIdentity->randomizerCheck == RC_UNKNOWN_CHECK) {
+        Flags_GetRandomizerInf(wonderIdentity->randomizerInf)) {
         return false;
     } else {
         return true;
@@ -257,6 +266,8 @@ void EnWonderItem_RandomizerSpawnCollectible(EnWonderItem* wonderActor, PlayStat
         Flags_SetRandomizerInf(wonderIdentity->randomizerInf);
     } else {
         item00 = (EnItem00*)Item_DropCollectible(play, &wonderActor->actor.world.pos, ITEM00_SOH_DUMMY);
+        if (item00 == nullptr) return;
+        item00->randoCheck = wonderIdentity->randomizerCheck;
         item00->randoInf = wonderIdentity->randomizerInf;
         item00->itemEntry =
             Rando::Context::GetInstance()->GetFinalGIEntry(wonderIdentity->randomizerCheck, true, GI_NONE);

@@ -57,7 +57,7 @@ class AgeDependentTransitionLocation(SohLocation):
 def _eligible_catalog(world):
     # Triforce Hunt omits checks behind its permanently sealed final door.
     hunt = bool(world.options.triforce_hunt.value)
-    pots = world.options.shuffle_pots.value in (1, 3)
+    pots = world.options.shuffle_pots.value in (1, 3, 4)
     skip_zelda = bool(world.options.skip_child_zelda.value)
     return tuple(e for e in CATALOG if not (
         # Skip Child Zelda starts with the story flag set. The guard permanently
@@ -346,7 +346,7 @@ def install_rules(world):
             continue
         location.access_rule=exits[0].access_rule
         early_pot_door=(entry['mode']=='door' and entry['source_scene']==10 and
-                        entry['door'] in (6,7) and world.options.shuffle_pots.value in (1,3))
+                        entry['door'] in (6,7) and world.options.shuffle_pots.value in (1, 3, 4))
         if 'extra_condition' in entry and not early_pot_door:
             extra=world._extreme_room_compiler.expr(entry['extra_condition'],entry['source']).resolve(world)
             world.register_rule_dependencies(extra)
@@ -362,6 +362,12 @@ def install_rules(world):
             horse=H.can_use(Items.EPONA,(Regions[entry['source']],world)).resolve(world)
             world.register_rule_dependencies(horse)
             add_rule(location, horse)
+
+    for entry in world._scene_transition_entries:
+        if entry['source'] == 'RR_SPIRIT_TEMPLE_4_ARMOS' and entry['target'] == 'RR_SPIRIT_TEMPLE_CHEST_STAIRS':
+            gate = world._extreme_room_compiler.expr('HasEnemySoul(RE_ARMOS)', entry['source']).resolve(world)
+            world.register_rule_dependencies(gate)
+            add_rule(world.get_location(entry['name']), gate)
 
     # The transition check is for crossing the physical source shutter.
     # A different entrance reaching the same room cannot complete this check.

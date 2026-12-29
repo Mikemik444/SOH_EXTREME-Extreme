@@ -178,9 +178,9 @@ def create_regions_and_locations(world: "SohWorld") -> None:
         world.included_locations.update(beehives_location_table)
 
     # Pot Sanity is independent of regional Pot Souls.
-    if world.options.shuffle_pots == "overworld" or world.options.shuffle_pots == "all":
+    if world.options.shuffle_pots.value in (2, 3, 4):
         world.included_locations.update(pots_overworld_location_table)
-    if world.options.shuffle_pots == "dungeon" or world.options.shuffle_pots == "all":
+    if world.options.shuffle_pots.value in (1, 3, 4):
         world.included_locations.update(pots_dungeon_location_table)
 
     # Added in 0.11.38: old servers never assigned items to these two pots.
@@ -189,15 +189,15 @@ def create_regions_and_locations(world: "SohWorld") -> None:
         active = set(world.passthrough.get("extreme_active_locations", ()))
         for name, address in ((Locations.DODONGOS_CAVERN_NEAR_LOWER_LIZALFOS_POT1, 943),
                               (Locations.DODONGOS_CAVERN_NEAR_LOWER_LIZALFOS_POT2, 944)):
-            if address not in active:
+            if address not in active and address + 70_000_000 not in active:
                 world.included_locations.pop(name, None)
 
     # Crates (Overworld)
-    if world.options.shuffle_crates == "overworld" or world.options.shuffle_crates == "all":
+    if world.options.shuffle_crates.value in (2, 3, 4):
         world.included_locations.update(crates_overworld_location_table)
 
     # Crates (Dungeon)
-    if world.options.shuffle_crates == "dungeon" or world.options.shuffle_crates == "all":
+    if world.options.shuffle_crates.value in (1, 3, 4):
         world.included_locations.update(crates_dungeon_location_table)
 
     # Trees
@@ -205,12 +205,12 @@ def create_regions_and_locations(world: "SohWorld") -> None:
         world.included_locations.update(tree_location_table)
 
     # Freestanding (Overworld)
-    if world.options.shuffle_freestanding_items == "overworld" or world.options.shuffle_freestanding_items == "all":
+    if world.options.shuffle_freestanding_items.value in (2, 3, 4):
         world.included_locations.update(
             freestanding_overworld_location_table)
 
     # Freestanding (Dungeon)
-    if world.options.shuffle_freestanding_items == "dungeon" or world.options.shuffle_freestanding_items == "all":
+    if world.options.shuffle_freestanding_items.value in (1, 3, 4):
         world.included_locations.update(
             freestanding_dungeon_location_table)
 
@@ -260,7 +260,7 @@ def create_regions_and_locations(world: "SohWorld") -> None:
         world.included_locations.update(hundred_skulls_location_table)
 
     if world.options.true_no_logic:
-        if world.options.shuffle_crates == "overworld" or world.options.shuffle_crates == "all":
+        if world.options.shuffle_crates.value in (2, 3, 4):
             world.included_locations.update(no_logic_crates_location_table)
         if world.options.shuffle_trees:
             world.included_locations.update(no_logic_trees_location_table)

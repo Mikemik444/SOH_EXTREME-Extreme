@@ -5,6 +5,7 @@
  */
 
 #include "z_eff_ss_g_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 u32 EffectSsGFire_Init(PlayState* play, u32 index, EffectSs* this, void* initParamsx);
@@ -30,13 +31,14 @@ u32 EffectSsGFire_Init(PlayState* play, u32 index, EffectSs* this, void* initPar
     this->rgScale = 200;
     this->rgTexIdx = 0;
     this->rgTexIdxStep = 50;
-    this->rgPrimColorR = 255;
-    this->rgPrimColorG = 220;
-    this->rgPrimColorB = 80;
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 220, 80, 130, 30, 0);
+    this->rgPrimColorR = flame.core.r;
+    this->rgPrimColorG = flame.core.g;
+    this->rgPrimColorB = flame.core.b;
     this->rgPrimColorA = 255;
-    this->rgEnvColorR = 130;
-    this->rgEnvColorG = 30;
-    this->rgEnvColorB = 0;
+    this->rgEnvColorR = flame.edge.r;
+    this->rgEnvColorG = flame.edge.g;
+    this->rgEnvColorB = flame.edge.b;
     this->rgEnvColorA = 0;
 
     return 1;

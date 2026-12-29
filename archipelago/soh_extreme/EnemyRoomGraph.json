@@ -10122,7 +10122,7 @@
         "line": 67
       },
       {
-        "target": "RR_WATER_TEMPLE_NEAR_CAGE",
+        "target": "RR_WATER_TEMPLE_NEAR_CAGE_STEPS",
         "region": "RR_WATER_TEMPLE_MAIN",
         "condition": "logic->CanUse(RG_IRON_BOOTS) && AnyAgeTime([]{return logic->WaterLevel(WL_LOW) && logic->HasExplosives();}) &&\n                                                      (logic->WaterLevel(WL_LOW) && logic->HasItem(RG_SILVER_SCALE) ||\n                                                       (logic->CanUse(RG_IRON_BOOTS) && logic->WaterTimer() >= 16))",
         "file": "soh\\Enhancements\\randomizer\\location_access\\dungeons\\water_temple.cpp",

@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_test.c
  * Overlay: ovl_En_Test
@@ -1682,6 +1683,7 @@ void EnTest_UpdateDamage(EnTest* this, PlayState* play) {
                 if (this->unk_7C8 != 0xB) {
                     Actor_ApplyDamage(&this->actor);
                     EnTest_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else {
                 if (Actor_IsFacingPlayer(&this->actor, 0x4000)) {

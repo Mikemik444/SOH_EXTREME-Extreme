@@ -24,6 +24,8 @@
 #include "soh/SohGui/SohMenu.h"
 #include "ShuffleSilver.h"
 #include "EnemySoulIcons.h"
+#include "ApItemArt.h"
+#include <fast/resource/type/Texture.h>
 #include "static_data.h"
 #include "soh/SohGui/UIWidgets.hpp"
 #include "soh/util.h"
@@ -71,7 +73,9 @@ static uint32_t ObjectSoulAreas(RandomizerInf first) {
     const bool current = CVarGetInteger(CVAR_RANDOMIZER_SETTING("RegionalSoulCatalogRevision"), 0) >= 1;
     switch (first) {
         case RAND_INF_ROCK_SOUL_REGION_0: return 0x0003FD39u;
-        case RAND_INF_POT_SOUL_REGION_0: return 0xBFEEDEC9u;
+        case RAND_INF_POT_SOUL_REGION_0:
+            // MQ adds a regional pot receipt for Gerudo Training Ground.
+            return CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldMasterQuest"), 0) ? 0xFFEEDEC9u : 0xBFEEDEC9u;
         case RAND_INF_NORMAL_BOULDER_SOUL_REGION_0: return current ? 0x1405E52Au : 0x1005E52Au;
         case RAND_INF_SILVER_BOULDER_SOUL_REGION_0: return 0x00044D28u;
         case RAND_INF_RED_BOULDER_SOUL_REGION_0: return 0x0000E428u;
@@ -82,12 +86,22 @@ static uint32_t ObjectSoulAreas(RandomizerInf first) {
     }
 }
 
-static void DescribeSoulProgress(RandomizerGet rg, std::string& itemName, bool& hasItem) {
-    static constexpr const char* grassAreas[] = {
-        "Bottom of the Well", "Death Mountain Crater", "Death Mountain Trail", "Deku Tree",
-        "Dodongo's Cavern", "Graveyard", "Hyrule Castle", "Hyrule Field", "Jabu-Jabu's Belly",
-        "Kakariko Village", "Kokiri Forest", "Lake Hylia", "Lost Woods", "Market", "Zora's River"
-    };
+static const char* const kGrassSoulAreaNames[] = {
+    "Bottom of the Well", "Death Mountain Crater", "Death Mountain Trail", "Deku Tree",
+    "Dodongo's Cavern", "Graveyard", "Hyrule Castle", "Hyrule Field", "Jabu-Jabu's Belly",
+    "Kakariko Village", "Kokiri Forest", "Lake Hylia", "Lost Woods", "Market", "Zora's River"
+};
+
+struct SoulLayout {
+    int mode = 0;
+    RandomizerInf first = RAND_INF_MAX;
+    uint32_t areas = 0;
+    bool grass = false;
+    bool Combined() const { return mode == (grass ? 4 : 3); }
+    bool Sections() const { return grass && mode == 3; }
+};
+
+static SoulLayout GetSoulLayout(RandomizerGet rg) {
     RandomizerInf first = RAND_INF_MAX;
     int mode = 0;
     switch (rg) {
@@ -111,17 +125,28 @@ static void DescribeSoulProgress(RandomizerGet rg, std::string& itemName, bool& 
         case RG_RED_BOULDER_SOUL: first = RAND_INF_RED_BOULDER_SOUL_REGION_0; break;
         case RG_SILVER_BOULDER_SOUL: first = RAND_INF_SILVER_BOULDER_SOUL_REGION_0; break;
         case RG_GOLDEN_BOULDER_SOUL: first = RAND_INF_GOLDEN_BOULDER_SOUL_REGION_0; break;
-        default: return;
+        default: return {};
     }
     const bool grass = rg == RG_GRASS_SOUL;
     if (!grass && rg != RG_NPC_SOUL && rg != RG_POT_SOUL && rg != RG_ROCK_SOUL)
         mode = RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get();
-    if (mode < 2) return;
+    if (mode < 2) return {};
     const bool ap = Archipelago_IsCurrentSaveFile();
-    const bool sections = grass && mode == 3;
-    const bool global = (grass ? mode == 4 : mode == 3) && hasItem;
     const bool current = ap && CVarGetInteger(CVAR_RANDOMIZER_SETTING("RegionalSoulCatalogRevision"), 0) >= 1;
     const uint32_t areas = grass ? (current ? 0x7EFFu : 0x7FFFu) : ap ? ObjectSoulAreas(first) : 0xFFFFFFFFu;
+    return {mode, first, areas, grass};
+}
+
+static void DescribeSoulProgress(const SoulLayout& layout, std::string& itemName, bool& hasItem) {
+    if (layout.mode < 2) return;
+    if (layout.Combined()) {
+        // A lit global icon means the player received the actual global item.
+        itemName = "Global " + itemName + (hasItem ? " (received)" : " (missing)");
+        return;
+    }
+    const auto [mode, first, areas, grass] = layout;
+    const bool sections = layout.Sections();
+    const bool current = Archipelago_IsCurrentSaveFile() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("RegionalSoulCatalogRevision"), 0) >= 1;
     int slots = grass ? 15 : 32;
     if (sections) {
         // The final 77 entries in GrassSoulCatalog are MQ-only. Their old
@@ -137,11 +162,10 @@ static void DescribeSoulProgress(RandomizerGet rg, std::string& itemName, bool& 
         if (!Flags_GetRandomizerInf(static_cast<RandomizerInf>(first + i))) continue;
         ++count;
         if (count > 1) names += (count - 1) % (sections ? 12 : 3) == 0 ? "\n" : ", ";
-        names += sections ? std::to_string(i + 1) : grass ? grassAreas[i] : kObjectSoulAreaNames[i];
+        names += sections ? std::to_string(i + 1) : grass ? kGrassSoulAreaNames[i] : kObjectSoulAreaNames[i];
     }
-    hasItem = global || count > 0;
+    hasItem = count > 0;
     itemName += " (" + std::to_string(count) + "/" + std::to_string(total) + (sections ? " sections)" : " regions)");
-    if (global) itemName += "\nGlobal Soul owned";
     if (count) itemName += "\n" + names;
 }
 
@@ -158,6 +182,7 @@ static WidgetInfo triforcePieceTracking;
 static WidgetInfo beanSoulsTracking;
 static WidgetInfo bossSoulsTracking;
 static WidgetInfo megaSoulsTracking;
+static WidgetInfo trackerRegionalSouls;
 static WidgetInfo animalSoulsTracking;
 static WidgetInfo enemySoulsTracking;
 static WidgetInfo jabberNutsTracking;
@@ -167,6 +192,13 @@ static WidgetInfo silverRupeeTracking;
 static WidgetInfo fishingPoleTracking;
 static WidgetInfo trackerSongNotes;
 static WidgetInfo trackerSwitchFlags;
+extern "C" int64_t Archipelago_DarkSongEffect(int64_t id, int scene);
+extern "C" unsigned Archipelago_WorldQuest(bool dark);
+extern "C" int Archipelago_WorldCharts(int scene, bool dark);
+extern "C" const char* Archipelago_WorldSoul(int index, bool* normal, bool* dark);
+static WidgetInfo trackerDarkSouls;
+static WidgetInfo trackerDarkKeys;
+static WidgetInfo trackerDarkSwitchFlags;
 static WidgetInfo trackerSongEffects;
 static WidgetInfo trackerAbilities;
 static WidgetInfo personalNotesWiget;
@@ -879,6 +911,16 @@ ItemTrackerNumbers GetItemCurrentAndMax(ItemTrackerItem item) {
             case ITEM_KEY_SMALL:
                 // Though the ammo/capacity naming doesn't really make sense for keys, we are
                 // hijacking the same system to display key counts as there are enough similarities
+                // The original grid remains the normal-world inventory after a swap.
+                if (Archipelago_InDarkWorld()) {
+                    const auto keys = ArchipelagoClient::GetWorldKeys(item.data, false);
+                    if (keys.maximum) {
+                        result.currentAmmo = keys.current;
+                        result.currentCapacity = keys.collected;
+                        result.maxCapacity = keys.maximum;
+                        break;
+                    }
+                }
                 result.currentAmmo = MAX(gSaveContext.inventory.dungeonKeys[item.data], 0);
                 result.currentCapacity = Rando::GetSceneTotalSmallKeys(&gSaveContext, (SceneID)item.data);
                 result.maxCapacity = Rando::GetSceneSmallKeyMax((SceneID)item.data);
@@ -1170,6 +1212,49 @@ bool HasBossSoul(RandomizerInf bossSoul) {
         return OTRGlobals::Instance->gRandomizer->GetRandoSettingValue(RSK_SHUFFLE_BOSS_SOULS) &&
                Flags_GetRandomizerInf(bossSoul);
     }
+}
+
+namespace APArt = SohExtreme::ItemArt;
+
+// Register each tile once in the active GUI's texture cache. Do not allocate
+// a texture per location or per frame. Use tint for ownership and world.
+static ImTextureID ReceiptTexture(APArt::Icon icon) {
+    const auto gui = std::dynamic_pointer_cast<Fast::Fast3dGui>(Ship::Context::GetRawInstance()->GetWindow()->GetGui());
+    const std::string key = "APReceipt" + std::to_string(static_cast<unsigned>(icon));
+    if (!gui->HasTextureByName(key)) {
+        const auto& pixels = APArt::Pixels(icon).pixels;
+        Fast::Texture tex;
+        tex.Type = Fast::TextureType::RGBA32bpp;
+        tex.Width = tex.Height = 32;
+        tex.ImageDataSize = static_cast<uint32_t>(pixels.size());
+        tex.ImageData = new uint8_t[pixels.size()];
+        std::memcpy(tex.ImageData, pixels.data(), pixels.size());
+        gui->LoadGuiTexture(key, tex, "", ImVec4(1, 1, 1, 1));
+    }
+    return gui->GetTextureByName(key);
+}
+
+static void ReceiptIcon(APArt::Icon icon, float size, bool owned, bool dark = false) {
+    ImVec4 tint = dark ? ImVec4(.74f,.62f,.93f,1.f) : ImVec4(1,1,1,1);
+    if (!owned) tint.w = .32f;
+    ImGui::Image(ReceiptTexture(icon), {size,size}, {0,0}, {1,1}, tint, {0,0,0,0});
+}
+
+extern "C" int Archipelago_TrackerSoulArt(int index);
+static void SoulTableIcon(int index, bool owned, bool dark) {
+    const int item = Archipelago_TrackerSoulArt(index);
+    const char* texture = SohExtreme_GetSoulGuiIcon(item);
+    const float size = ImGui::GetFontSize() * 1.6f;
+    if (!texture) {
+        ReceiptIcon(APArt::Icon::Bush, size, owned, dark);
+        return;
+    }
+    const auto gui = std::dynamic_pointer_cast<Fast::Fast3dGui>(Ship::Context::GetRawInstance()->GetWindow()->GetGui());
+    if (!gui->HasTextureByName(texture))
+        gui->LoadGuiTexture(texture, texture, "", ImVec4(1,1,1,1));
+    ImVec4 tint = dark ? ImVec4(.74f,.62f,.93f,1.f) : ImVec4(1,1,1,1);
+    if (!owned) tint.w = .28f;
+    ImGui::Image(gui->GetTextureByName(texture), {size,size}, {0,0}, {1,1}, tint, {0,0,0,0});
 }
 
 void DrawItem(ItemTrackerItem item) {
@@ -1610,10 +1695,14 @@ void DrawItem(ItemTrackerItem item) {
 
     ImGui::BeginGroup();
 
-    if (item.kind == ITEM_KIND_RG && IS_RANDO)
-        DescribeSoulProgress(static_cast<RandomizerGet>(item.id), itemName, hasItem);
+    const auto layout = item.kind == ITEM_KIND_RG && IS_RANDO
+        ? GetSoulLayout(static_cast<RandomizerGet>(item.id)) : SoulLayout{};
+    DescribeSoulProgress(layout, itemName, hasItem);
     const auto* soul = item.kind == ITEM_KIND_RG ? SohExtreme_GetSoulVisual(item.id) : nullptr;
-    if (soul != nullptr) {
+    const auto art = item.kind == ITEM_KIND_RG ? APArt::ForNative(item.id) : APArt::Icon::Count;
+    if (art != APArt::Icon::Count) {
+        ReceiptIcon(art, iconSize, hasItem && IsValidSaveFile());
+    } else if (soul != nullptr) {
         const bool owned = hasItem && IsValidSaveFile();
         const auto pos = ImGui::GetCursorScreenPos();
         const ImVec2 center(pos.x + iconSize * .5f, pos.y + iconSize * .5f);
@@ -1638,6 +1727,11 @@ void DrawItem(ItemTrackerItem item) {
         dl->AddImage(gui->GetTextureByName(item.iconName), ImVec2(pos.x + pad, pos.y + pad),
                      ImVec2(pos.x + iconSize - pad, pos.y + iconSize - pad), ImVec2(0, 0), ImVec2(1, 1),
                      owned ? IM_COL32_WHITE : IM_COL32(166, 184, 208, 149));
+        if (layout.Combined()) {
+            const auto size = ImGui::CalcTextSize("G");
+            dl->AddRectFilled(pos, {pos.x + size.x + 4, pos.y + size.y}, IM_COL32(14, 24, 40, 245), 3);
+            dl->AddText({pos.x + 2, pos.y}, owned ? IM_COL32(114, 241, 196, 255) : IM_COL32(186, 197, 218, 255), "G");
+        }
         // Keep ownership legible even without color and at the smallest scale.
         if (owned) {
             const ImVec2 c(pos.x + .835f * iconSize, pos.y + .825f * iconSize);
@@ -1699,6 +1793,15 @@ void DrawDungeonItem(ItemTrackerItem item) {
     float iconSize = static_cast<float>(CVarGetInteger(CVAR_TRACKER_ITEM("IconSize"), 36));
     bool hasItem = GameInteractor::IsSaveLoaded() ? (bitMask & gSaveContext.inventory.dungeonItems[item.data]) : false;
     bool hasSmallKey = GameInteractor::IsSaveLoaded() ? ((gSaveContext.inventory.dungeonKeys[item.data]) >= 0) : false;
+    if (itemId == ITEM_DUNGEON_MAP || itemId == ITEM_COMPASS) {
+        const int bits = Archipelago_WorldCharts(item.data, false);
+        if (bits >= 0) hasItem = (bits & bitMask) != 0;
+    }
+    const auto normalKeys = ArchipelagoClient::GetWorldKeys(item.data, false);
+    if (normalKeys.maximum && Archipelago_InDarkWorld()) {
+        if (itemId == ITEM_KEY_BOSS) hasItem = normalKeys.boss;
+        if (itemId == ITEM_KEY_SMALL) hasSmallKey = normalKeys.collected > 0;
+    }
     ImGui::BeginGroup();
     if (itemId == ITEM_KEY_SMALL) {
         ImGui::Image(gui->GetTextureByName(hasSmallKey && IsValidSaveFile() ? item.iconName : item.fadedIconName),
@@ -1713,6 +1816,7 @@ void DrawDungeonItem(ItemTrackerItem item) {
         dungeonColor = (ResourceMgr_IsSceneMasterQuest(item.data) ? IM_COL_PURPLE : IM_COL_LIGHT_YELLOW);
     }
 
+    if (normalKeys.maximum && itemId == ITEM_KEY_SMALL) dungeonColor = IM_COL_LIGHT_YELLOW;
     if (itemId == ITEM_KEY_SMALL) {
         DrawItemCount(item, !CheckTracker::IsAreaSpoiled(
                                 RandomizerCheckObjects::GetRCAreaBySceneID(static_cast<SceneID>(item.data))));
@@ -1741,7 +1845,10 @@ void DrawDungeonItem(ItemTrackerItem item) {
     }
     ImGui::EndGroup();
 
-    Tooltip(SohUtils::GetItemName(item.id).c_str());
+    if (normalKeys.maximum && (itemId == ITEM_KEY_SMALL || itemId == ITEM_KEY_BOSS)) {
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Normal World - %s\n%s", normalKeys.dungeon,
+                                                     SohUtils::GetItemName(item.id).c_str());
+    } else Tooltip(SohUtils::GetItemName(item.id).c_str());
 }
 
 static const char* SongPortrait(int quest) {
@@ -2445,7 +2552,8 @@ static void DrawSongNoteProgress() {
         { "Prelude of Light", 6, { "C^", "C>", "C^", "C>", "C<", "C^" } },
     };
 
-    ImGui::SeparatorText("Song Notes");
+    const bool reversed = Archipelago_InDarkWorld() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldInventory"), 0);
+    ImGui::SeparatorText(reversed ? "Dark World Song Notes" : "Song Notes");
 
     int offset = 0;
     int songIndex = 0;
@@ -2478,7 +2586,7 @@ static void DrawSongNoteProgress() {
             const bool have = Flags_GetRandomizerInf(static_cast<RandomizerInf>(
                 static_cast<int>(RAND_INF_SONG_NOTE_0) + offset + i));
 
-            DrawNoteButton(song.sequence[i], have, i, song.count);
+            DrawNoteButton(song.sequence[reversed ? song.count - 1 - i : i], have, i, song.count);
         }
         ImGui::EndGroup();
 
@@ -2517,6 +2625,9 @@ static void DrawSwitchGroup(const char* title, const std::vector<ArchipelagoClie
         const auto end = std::find_if(first, flags.end(), [&](const auto& next) {
             return std::strcmp(next.area, first->area) != 0;
         });
+        ReceiptIcon(APArt::Icon::Switch, font * 1.25f, std::any_of(first, end, owned),
+                    std::strncmp(title, "Dark World", 10) == 0);
+        ImGui::SameLine();
         ImGui::Text("%s  %d/%d", first->area, static_cast<int>(std::count_if(first, end, owned)),
                     static_cast<int>(end - first));
         for (auto it = first; it != end; ++it) {
@@ -2539,6 +2650,210 @@ static void DrawSwitchGroup(const char* title, const std::vector<ArchipelagoClie
         }
         first = end;
     }
+}
+
+static bool HasRegionalSouls() {
+    if (!Archipelago_IsCurrentSaveFile() || !IS_RANDO) return false;
+    return RAND_GET_OPTION(RSK_SHUFFLE_NPC_SOUL).Get() >= 2 ||
+           RAND_GET_OPTION(RSK_SHUFFLE_POT_SOUL).Get() >= 2 ||
+           RAND_GET_OPTION(RSK_SHUFFLE_ROCK_SOUL).Get() >= 2 ||
+           RAND_GET_OPTION(RSK_SHUFFLE_BOULDER_SOUL).Get() >= 2 ||
+           RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Is(2) || RAND_GET_OPTION(RSK_SHUFFLE_GRASS_SOUL).Is(4);
+}
+
+static void DrawRegionalSouls() {
+    static const char* const codes[] = {
+        "KF","LW","SFM","HF","LH","GV","GF","HW","DC","MK","HC","KAK","GY","DMT","GC","DMC",
+        "ZR","ZD","ZF","LLR","DT","DCV","JJ","FRS","FIR","WTR","SPT","SHD","BOT","ICE","GTG","GNC"
+    };
+    static const char* const grassCodes[] = {
+        "BOT","DMC","DMT","DT","DCV","GY","HC","HF","JJ","KAK","KF","LH","LW","MK","ZR"
+    };
+    static const std::pair<RandomizerGet, const char*> families[] = {
+        {RG_NPC_SOUL,"NPC"}, {RG_POT_SOUL,"Pot"}, {RG_ROCK_SOUL,"Rock"}, {RG_GRASS_SOUL,"Grass"},
+        {RG_NORMAL_BOULDER_SOUL,"Normal Boulder"}, {RG_RED_BOULDER_SOUL,"Red Boulder"},
+        {RG_SILVER_BOULDER_SOUL,"Silver Boulder"}, {RG_GOLDEN_BOULDER_SOUL,"Golden Boulder"}
+    };
+    ImGui::SeparatorText("Regional Souls");
+    const float gap = ImGui::GetFontSize() * .15f;
+    const float width = ImGui::CalcTextSize("WWW").x + 2 * gap;
+    const float height = ImGui::GetFontSize() + 2 * gap;
+    auto* dl = ImGui::GetWindowDrawList();
+    for (const auto& [rg, name] : families) {
+        const auto layout = GetSoulLayout(rg);
+        if (layout.mode < 2 || layout.Sections() || !layout.areas) continue;
+        int total = 0, count = 0;
+        uint32_t owned = 0;
+        for (int i = 0; i < (layout.grass ? 15 : 32); ++i) {
+            const uint32_t bit = 1u << i;
+            if (!(layout.areas & bit)) continue;
+            ++total;
+            if (Flags_GetRandomizerInf(static_cast<RandomizerInf>(layout.first + i))) {
+                owned |= bit;
+                ++count;
+            }
+        }
+        const bool global = layout.Combined() && Flags_GetRandomizerInf(static_cast<RandomizerInf>(
+            Rando::StaticData::RandoGetToRandInf.at(rg)));
+        if (const char* texture = SohExtreme_GetSoulGuiIcon(rg)) {
+            auto gui = std::dynamic_pointer_cast<Fast::Fast3dGui>(Ship::Context::GetRawInstance()->GetWindow()->GetGui());
+            if (!gui->HasTextureByName(texture)) gui->LoadGuiTexture(texture, texture, "", ImVec4(1,1,1,1));
+            DrawSongPortrait(texture, ImGui::GetFontSize() * 1.6f, global || count);
+            ImGui::SameLine();
+        }
+        ImGui::Text("%s  %d/%d", name, count, total);
+        if (layout.Combined()) {
+            ImGui::SameLine();
+            ImGui::TextColored(global ? ImVec4(.45f,.95f,.77f,1.f) : ImVec4(.69f,.74f,.82f,1.f),
+                               "%s", global ? "Global owned" : "Global missing");
+        }
+        int col = 0;
+        for (int i = 0; i < (layout.grass ? 15 : 32); ++i) {
+            const uint32_t bit = 1u << i;
+            if (!(layout.areas & bit)) continue;
+            if (col++ % 7) ImGui::SameLine(0.f, gap);
+            const bool have = (owned & bit) != 0;
+            const auto p = ImGui::GetCursorScreenPos();
+            const auto code = layout.grass ? grassCodes[i] : codes[i];
+            const float offset = (width - ImGui::CalcTextSize(code).x) * .5f;
+            dl->AddRectFilled(p, {p.x + width, p.y + height},
+                              have ? IM_COL32(105,234,190,255) : IM_COL32(21,36,57,235), 3.f);
+            dl->AddText({p.x + offset, p.y + gap},
+                        have ? IM_COL32(5,33,42,255) : IM_COL32(183,196,218,255), code);
+            ImGui::Dummy({width, height});
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s Soul - %s\n%s", name,
+                    layout.grass ? kGrassSoulAreaNames[i] : kObjectSoulAreaNames[i],
+                    have ? "Received" : global ? "Missing - access granted by Global Soul" : "Missing");
+            }
+        }
+    }
+}
+
+static void DrawDarkSouls() {
+    if (ImGui::CollapsingHeader("Dark World Medallions and Songs")) {
+        const unsigned have = Archipelago_WorldQuest(true);
+        static constexpr const char* names[] = {
+            "Forest Medallion", "Fire Medallion", "Water Medallion", "Spirit Medallion",
+            "Shadow Medallion", "Light Medallion", "Minuet of Forest", "Bolero of Fire",
+            "Serenade of Water", "Requiem of Spirit", "Nocturne of Shadow", "Prelude of Light",
+            "Zelda's Lullaby", "Epona's Song", "Saria's Song", "Sun's Song", "Song of Time", "Song of Storms"
+        };
+        for (int i = 0; i < 18; ++i) {
+            const bool owned = have & (1U << i);
+            ImGui::TextColored(owned ? ImVec4(.73f,.64f,.96f,1.f) : ImVec4(.48f,.47f,.53f,1.f),
+                               "%s Dark World: %s", owned ? "+" : "-", names[i]);
+        }
+    }
+    if (!ImGui::CollapsingHeader("Dark World Souls")) return;
+    static ImGuiTextFilter filter;
+    filter.Draw("Filter souls", 160);
+    if (!ImGui::BeginTable("##WorldSoulTable", 3, ImGuiTableFlags_SizingFixedFit |
+                           ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 230))) return;
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Light");
+    ImGui::TableSetupColumn("Dark");
+    ImGui::TableSetupColumn("Soul", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableHeadersRow();
+    for (int word = 0; word < 23; ++word) {
+        const std::string key = std::string(CVAR_RANDOMIZER_SETTING("DarkSoulMask")) + std::to_string(word);
+        const unsigned mask = CVarGetInteger(key.c_str(), 0);
+        for (int bit = 0; bit < 30; ++bit) {
+            if (!(mask & (1U << bit))) continue;
+            bool normal = false, dark = false;
+            const char* name = Archipelago_WorldSoul(word * 30 + bit, &normal, &dark);
+            if (!name || !filter.PassFilter(name)) continue;
+            ImGui::TableNextColumn();
+            SoulTableIcon(word * 30 + bit, normal, false);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Light World: %s (%s)", name, normal ? "Received" : "Missing");
+            ImGui::TableNextColumn();
+            SoulTableIcon(word * 30 + bit, dark, true);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dark World: %s (%s)", name, dark ? "Received" : "Missing");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(name);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dark World: %s", name);
+        }
+    }
+    ImGui::EndTable();
+}
+
+static void DrawDarkKeys() {
+    const bool mq = CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldMasterQuest"), 0) != 0;
+    ImGui::SeparatorText(mq ? "Dark World Keys - MQ" : "Dark World Keys");
+    const int mode = CVarGetInteger(CVAR_TRACKER_ITEM("KeyCounts"), KEYS_COLLECTED_MAX);
+    const float icon = std::max(ImGui::GetFontSize(), CVarGetInteger(CVAR_TRACKER_ITEM("IconSize"), 36) * .68f);
+    if (!ImGui::BeginTable("##DarkWorldKeys", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) return;
+    for (const int scene : {3, 4, 5, 6, 7, 8, 11, static_cast<int>(SCENE_INSIDE_GANONS_CASTLE)}) {
+        const auto keys = ArchipelagoClient::GetWorldKeys(scene, true);
+        if (!keys.maximum) continue;
+        ImGui::TableNextColumn();
+        ImGui::TextColored(ImVec4(.80f, .72f, 1.f, 1.f), "%s", itemTrackerDungeonShortNames.at(scene).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dark World - %s%s", keys.dungeon, mq && scene != SCENE_INSIDE_GANONS_CASTLE ? " MQ" : "");
+        ImGui::TableNextColumn();
+        ReceiptIcon(APArt::Icon::Key, icon, keys.collected != 0, true);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dark World: %s Small Key\n%d held, %d collected, %d total",
+                                                     keys.dungeon, keys.current, keys.collected, keys.maximum);
+        ImGui::TableNextColumn();
+        if (mode == KEYS_CURRENT_COLLECTED_MAX) ImGui::Text("%d/%d/%d", keys.current, keys.collected, keys.maximum);
+        else ImGui::Text("%d/%d", mode == KEYS_CURRENT_MAX ? keys.current : keys.collected, keys.maximum);
+        ImGui::TableNextColumn();
+        if (scene <= 7) {
+            ReceiptIcon(APArt::Icon::BossKey, icon, keys.boss, true);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dark World: %s Boss Key\n%s", keys.dungeon,
+                                                         keys.boss ? "Received" : "Missing");
+        }
+    }
+    ImGui::EndTable();
+    if (Archipelago_WorldCharts(0, true) < 0 ||
+        !ImGui::CollapsingHeader("Dark World Maps and Compasses")) return;
+    for (int scene = 0; scene < 10; ++scene) {
+        const int bits = Archipelago_WorldCharts(scene, true);
+        const auto& label = itemTrackerDungeonShortNames.at(scene);
+        for (int bit : {4, 2}) {
+            ReceiptIcon(bit == 4 ? APArt::Icon::Map : APArt::Icon::Compass, icon, (bits & bit) != 0, true);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Dark World: %s %s", label.c_str(), bit == 4 ? "Map" : "Compass");
+            ImGui::SameLine();
+        }
+        ImGui::TextUnformatted(label.c_str());
+    }
+}
+
+static void DrawDarkSwitchFlags() {
+    const bool mq = CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldMasterQuest"), 0) != 0;
+    const auto& flags = ArchipelagoClient::GetDarkSwitches(mq);
+    if (!CVarGetInteger(CVAR_RANDOMIZER_SETTING("AgeDependentSwitchFlags"), 0)) {
+        DrawSwitchGroup(mq ? "Dark World MQ Switch Flags" : "Dark World Switch Flags", flags);
+        return;
+    }
+    // New seeds export the exact age masks for both dungeon layouts.
+    const bool masked = mq || CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkCastleProgress"), 0);
+    const int child = masked ? CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkChildSwitchScenes"), 0) : -1;
+    const int adult = masked ? CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkAdultSwitchScenes"), 0) : -1;
+    static const void* previous = nullptr;
+    static int lastChild = 0, lastAdult = 0;
+    static std::vector<ArchipelagoClient::TrackerEffect> children, adults;
+    if (previous != &flags || lastChild != child || lastAdult != adult) {
+        children.clear();
+        adults.clear();
+        for (auto flag : flags) {
+            const auto base = flag.id;
+            if (flag.scene < 0 || flag.scene >= 31) continue;
+            if (child & (1 << flag.scene)) {
+                flag.id = ArchipelagoClient::TrackerSwitchId(base, true);
+                children.push_back(flag);
+            }
+            if (adult & (1 << flag.scene)) {
+                flag.id = ArchipelagoClient::TrackerSwitchId(base, false);
+                adults.push_back(flag);
+            }
+        }
+        previous = &flags;
+        lastChild = child;
+        lastAdult = adult;
+    }
+    DrawSwitchGroup(mq ? "Dark World MQ Flags - Child" : "Dark World Flags - Child", children);
+    DrawSwitchGroup(mq ? "Dark World MQ Flags - Adult" : "Dark World Flags - Adult", adults);
 }
 
 static void DrawSwitchFlags() {
@@ -2582,6 +2897,8 @@ static void DrawSongEffects() {
                      static_cast<int>(effects.size()));
     for (const auto& effect : effects) {
         const bool have = owned(effect);
+        ReceiptIcon(APArt::Icon::Song, ImGui::GetFontSize() * 1.25f, have);
+        ImGui::SameLine();
         const char* label = effect.label;
         constexpr char prefix[] = "Song Effect: ";
         if (std::strncmp(label, prefix, sizeof(prefix) - 1) == 0) label += sizeof(prefix) - 1;
@@ -2589,6 +2906,24 @@ static void DrawSongEffects() {
                            "%s  %s", have ? "[+]" : "[ ]", label);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s\n%s", effect.label, have ? "Received" : "Missing");
+    }
+    int total = 0, received = 0;
+    for (const auto& effect : effects) {
+        const auto id = Archipelago_DarkSongEffect(effect.id, effect.scene);
+        if (!id) continue;
+        ++total;
+        if (client.HasReceivedEffect(id)) ++received;
+    }
+    if (!total) return;
+    DrawEffectHeader("Dark World Song Effects", received, total);
+    for (const auto& effect : effects) {
+        const auto id = Archipelago_DarkSongEffect(effect.id, effect.scene);
+        if (!id) continue;
+        const bool have = client.HasReceivedEffect(id);
+        ReceiptIcon(APArt::Icon::Song, ImGui::GetFontSize() * 1.25f, have, true);
+        ImGui::SameLine();
+        ImGui::TextColored(have ? ImVec4(.73f,.63f,.96f,1.f) : ImVec4(.49f,.48f,.58f,1.f),
+                           "%s Dark World: %s", have ? "[+]" : "[ ]", effect.label);
     }
 }
 
@@ -2616,18 +2951,35 @@ void ItemTrackerWindow::DrawElement() {
             : SECTION_DISPLAY_HIDDEN;
         const int SwitchFlagsMode = GetGatedSectionDisplay(CVAR_TRACKER_ITEM("DisplayType.SwitchFlags"),
             Archipelago_IsCurrentSaveFile() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("SwitchFlagItem"), 0));
+        const int regionalMode = HasRegionalSouls()
+            ? CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.RegionalSouls"), MegaSoulsDisplay()) : SECTION_DISPLAY_HIDDEN;
+        const bool dual = Archipelago_IsCurrentSaveFile() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("AddDarkWorld"), 0);
+        const int darkSouls = dual && CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldInventory"), 0)
+            ? CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.DarkSouls"), SECTION_DISPLAY_MAIN_WINDOW)
+            : SECTION_DISPLAY_HIDDEN;
+        const int darkKeys = dual ? CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.DarkKeys"), SECTION_DISPLAY_MAIN_WINDOW)
+                                  : SECTION_DISPLAY_HIDDEN;
+        const int darkFlags = dual && CVarGetInteger(CVAR_RANDOMIZER_SETTING("SwitchFlagItem"), 0)
+            ? CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.DarkSwitchFlags"), SwitchFlagsMode)
+            : SECTION_DISPLAY_HIDDEN;
         const int SongEffectsMode = GetGatedSectionDisplay(CVAR_TRACKER_ITEM("DisplayType.SongEffects"),
             Archipelago_IsCurrentSaveFile() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("SongCheckLocations"), 0));
 
         // The actual grid includes every enabled icon section, even with Misc hidden.
         if (!mainWindowItems.empty() || SongNotesMode == SECTION_DISPLAY_MAIN_WINDOW ||
+            regionalMode == SECTION_DISPLAY_MAIN_WINDOW ||
+            darkSouls == SECTION_DISPLAY_MAIN_WINDOW || darkKeys == SECTION_DISPLAY_MAIN_WINDOW || darkFlags == SECTION_DISPLAY_MAIN_WINDOW ||
             SwitchFlagsMode == SECTION_DISPLAY_MAIN_WINDOW ||
             SongEffectsMode == SECTION_DISPLAY_MAIN_WINDOW ||
             CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Notes"), SECTION_DISPLAY_HIDDEN) == SECTION_DISPLAY_MAIN_WINDOW) {
             BeginFloatingWindows("Item Tracker");
             DrawItemsInRows(mainWindowItems, 6);
             if (SongNotesMode == SECTION_DISPLAY_MAIN_WINDOW) DrawSongNoteProgress();
+            if (regionalMode == SECTION_DISPLAY_MAIN_WINDOW) DrawRegionalSouls();
+            if (darkKeys == SECTION_DISPLAY_MAIN_WINDOW) DrawDarkKeys();
+            if (darkSouls == SECTION_DISPLAY_MAIN_WINDOW) DrawDarkSouls();
             if (SwitchFlagsMode == SECTION_DISPLAY_MAIN_WINDOW) DrawSwitchFlags();
+            if (darkFlags == SECTION_DISPLAY_MAIN_WINDOW) DrawDarkSwitchFlags();
             if (SongEffectsMode == SECTION_DISPLAY_MAIN_WINDOW) DrawSongEffects();
 
             if (CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.Notes"), SECTION_DISPLAY_HIDDEN) ==
@@ -2702,6 +3054,26 @@ void ItemTrackerWindow::DrawElement() {
             Trackers::EndFloatWindows();
         }
 
+        if (regionalMode == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Regional Souls Tracker");
+            DrawRegionalSouls();
+            Trackers::EndFloatWindows();
+        }
+        if (darkSouls == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Dark World Souls Tracker");
+            DrawDarkSouls();
+            Trackers::EndFloatWindows();
+        }
+        if (darkKeys == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Dark World Keys Tracker");
+            DrawDarkKeys();
+            Trackers::EndFloatWindows();
+        }
+        if (darkFlags == SECTION_DISPLAY_SEPARATE) {
+            BeginFloatingWindows("Dark World Switch Flags Tracker");
+            DrawDarkSwitchFlags();
+            Trackers::EndFloatWindows();
+        }
         if (SwitchFlagsMode == SECTION_DISPLAY_SEPARATE) {
             BeginFloatingWindows("Switch Flags Tracker");
             DrawSwitchFlags();
@@ -2977,6 +3349,9 @@ void ItemTrackerSettingsWindow::DrawElement() {
         }
         SohGui::mSohMenu->MenuDrawItem(trackerSongNotes, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(trackerSwitchFlags, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerDarkKeys, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerDarkSouls, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerDarkSwitchFlags, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(trackerSongEffects, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(trackerAbilities, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(dungeonItemTracking, 250, THEME_COLOR);
@@ -2999,6 +3374,7 @@ void ItemTrackerSettingsWindow::DrawElement() {
         SohGui::mSohMenu->MenuDrawItem(beanSoulsTracking, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(bossSoulsTracking, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(megaSoulsTracking, 250, THEME_COLOR);
+        SohGui::mSohMenu->MenuDrawItem(trackerRegionalSouls, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(animalSoulsTracking, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(enemySoulsTracking, 250, THEME_COLOR);
         SohGui::mSohMenu->MenuDrawItem(jabberNutsTracking, 250, THEME_COLOR);
@@ -3266,6 +3642,16 @@ void RegisterItemTrackerWidgets() {
     addSection(trackerSwitchFlags, "Switch Flags", CVAR_TRACKER_ITEM("DisplayType.SwitchFlags"),
                SECTION_DISPLAY_HIDDEN,
                "Track received Archipelago switch flags by area. Hover a flag for its room.");
+    addSection(trackerRegionalSouls, "Regional Souls", CVAR_TRACKER_ITEM("DisplayType.RegionalSouls"),
+               CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.MegaSouls"), SECTION_DISPLAY_HIDDEN),
+               "Track each regional Soul separately. G marks the global item in Mega Progression.");
+    addSection(trackerDarkSouls, "Dark World Souls", CVAR_TRACKER_ITEM("DisplayType.DarkSouls"),
+               SECTION_DISPLAY_MAIN_WINDOW, "Compare Light World and Dark World soul receipts by name.");
+    addSection(trackerDarkKeys, "Dark World Keys", CVAR_TRACKER_ITEM("DisplayType.DarkKeys"),
+               SECTION_DISPLAY_MAIN_WINDOW, "Track Dark World small keys and boss keys in either world.");
+    addSection(trackerDarkSwitchFlags, "Dark World Switch Flags", CVAR_TRACKER_ITEM("DisplayType.DarkSwitchFlags"),
+               CVarGetInteger(CVAR_TRACKER_ITEM("DisplayType.SwitchFlags"), SECTION_DISPLAY_HIDDEN),
+               "Track Dark World switch receipts separately, including age-specific MQ flags.");
     addSection(trackerSongEffects, "Song Effects", CVAR_TRACKER_ITEM("DisplayType.SongEffects"),
                SECTION_DISPLAY_HIDDEN,
                "Track received Archipelago song effects independently of playable songs and notes.");

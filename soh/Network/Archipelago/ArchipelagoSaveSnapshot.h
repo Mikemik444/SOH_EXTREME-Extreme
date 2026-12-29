@@ -15,6 +15,8 @@ struct ArchipelagoSaveSnapshot {
     SohExtreme::SaveConnectionIdentity identity;
     std::string settingsJson;
     // Only item targets from completed hint text, scoped to this save identity.
+    std::string mapVisits;
+    std::string darkProgress;
     std::string revealedHintTargetsJson;
     std::vector<uint64_t> fallbackNpcSpeechHashes;
     // Collected song/switch effect receipts. Owned by a save, never by CVars.

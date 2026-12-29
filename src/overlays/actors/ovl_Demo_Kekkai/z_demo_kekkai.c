@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/CastleTrials.h"
 /**
  * File: z_demo_kekkai.c
  * Overlay: ovl_Demo_Kekkai
@@ -77,6 +78,10 @@ s32 DemoKekkai_CheckEventFlag(s32 params) {
 
     if ((params < KEKKAI_TOWER) || (params > KEKKAI_FOREST)) {
         return true;
+    }
+    if (params == KEKKAI_TOWER) {
+        const int complete = Archipelago_CastleBarrierState();
+        if (complete >= 0) return complete;
     }
     return Flags_GetEventChkInf(eventFlags[params]);
 }

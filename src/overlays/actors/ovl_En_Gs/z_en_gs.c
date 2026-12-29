@@ -5,6 +5,7 @@
  */
 
 #include "z_en_gs.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "soh/Network/Archipelago/GossipReadChecks.h"
 #include "objects/object_gs/object_gs.h"
 #include "overlays/actors/ovl_En_Elf/z_en_elf.h"
@@ -617,8 +618,9 @@ void EnGs_Draw(Actor* thisx, PlayState* play) {
             gSPSegment(POLY_XLU_DISP++, 0x08,
                        Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 0x20, 0x40, 1, 0, -frames * 0x14, 0x20, 0x80, 0,
                                           0, 0, -0x14));
-            gDPSetPrimColor(POLY_XLU_DISP++, 128, 128, 255, 255, 0, 255);
-            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+            const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+            gDPSetPrimColor(POLY_XLU_DISP++, 128, 128, flame.core.r, flame.core.g, flame.core.b, 255);
+            gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
             gSPDisplayList(POLY_XLU_DISP++, gEffFire1DL);
         }
 

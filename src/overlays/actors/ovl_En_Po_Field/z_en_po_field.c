@@ -1,4 +1,5 @@
 #include "soh/Enhancements/randomizer/EnemyDropBridge.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 /*
  * File: z_en_po_field.c
  * Overlay: ovl_En_Po_Field
@@ -804,14 +805,16 @@ void EnPoField_DrawFlame(EnPoField* this, PlayState* play) {
                    Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 32, 64, 1, 0, (play->gameplayFrames * -20) % 512, 32,
                                       128, 0, 0, 0, -20));
         sp4C = this->flameScale * 85000.0f;
-        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 255, 0, sp4C);
+        const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 0, 0);
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, sp4C);
         Matrix_Translate(this->flamePosition.x, this->flamePosition.y, this->flamePosition.z, MTXMODE_NEW);
         Matrix_RotateY((s16)(Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) + 0x8000) * (M_PI / 0x8000), MTXMODE_APPLY);
         if (this->flameTimer >= 20) {
-            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+            gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
             Matrix_Scale(this->flameScale, this->flameScale, this->flameScale, MTXMODE_APPLY);
         } else {
-            gDPSetEnvColor(POLY_XLU_DISP++, sp4C, 0, 0, 0);
+            const DarkWorldFireColors fade = DarkWorldFire_Palette(255, 255, 0, (s32)sp4C, 0, 0);
+            gDPSetEnvColor(POLY_XLU_DISP++, fade.edge.r, fade.edge.g, fade.edge.b, 0);
             Matrix_Scale((this->flameScale * 0.7f) + 0.00090000004f, (0.003f - this->flameScale) + 0.003f, 0.003f,
                          MTXMODE_APPLY);
         }

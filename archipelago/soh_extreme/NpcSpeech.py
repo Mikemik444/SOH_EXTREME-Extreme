@@ -140,6 +140,9 @@ def conversation_rule(world, entry, scrub_region=None):
         gates = [ConversationRegion(str(region)),
                  H.is_child(b) if route["age"] == "child" else H.is_adult(b)
                  if route["age"] == "adult" else (H.is_child(b) | H.is_adult(b))]
+        if region == Regions.GC_DARUNIAS_CHAMBER and route["age"] == "child":
+            from ._vendor_oot_soh.location_access.overworld.goron_city import child_chamber_access
+            gates.append(child_chamber_access(b))
         if o.shuffle_npc_soul.value:
             gates.append(H.extreme_requirement(b, "shuffle_npc_soul", "NPC Soul"))
         if route["time"] != "either":

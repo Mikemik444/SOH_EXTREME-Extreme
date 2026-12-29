@@ -13,7 +13,7 @@ import re
 import time
 
 PROTOCOL = "SOHExtremeFinder1"
-MAX_HINTS = 20000
+MAX_HINTS = 30000
 MAX_BYTES = 8 * 1024 * 1024
 MAX_REVEALS = 256
 _ID_MAX = (1 << 63) - 1

@@ -146,6 +146,32 @@ class AllSwitchShutterRuleParityTests(unittest.TestCase):
         self.assertEqual(anchors[9760027][4], 'RR_WATER_TEMPLE_2F_CENTRAL_LM')
         self.assertEqual(anchors[9760057][4], 'RR_SPIRIT_TEMPLE_SHORTCUT_SWITCH')
 
+    def test_water_temple_jet_banks(self):
+        import ast
+        tree = ast.parse((WORLD / 'InteractionLogic.py').read_text(encoding='utf-8'))
+        anchors = ast.literal_eval(next(n.value for n in tree.body if isinstance(n, ast.Assign)
+                                        and n.targets[0].id == '_PHYSICAL_SWITCH_ANCHORS'))
+        graph = json.loads((WORLD / 'EnemyRoomGraph.json').read_text(encoding='utf-8'))
+        prefix = 'RR_WATER_TEMPLE_'
+        for address, room, flag, source, target, near_z, far_z in (
+                (9760035, 9, 61, 'BLOCK_U_BEND', 'OUTSIDE_DRAGON_ROOM', -1135, -1395),
+                (9760038, 15, 62, '3_JETS_SWITCH', '3_JETS_NO_SWITCH', -3480, -2980)):
+            near, far = prefix + source, prefix + target
+            scene, actor_room, _, control, region, (_, _, z) = anchors[address]
+            self.assertEqual((scene, actor_room, control, region), (5, room, flag, near))
+            self.assertGreater((z - near_z) * (near_z - far_z), 0)
+            crossing, = (e for e in graph[near]['exits'] if e['target'] == far)
+            self.assertIsNone(self.rules.item_for_pair(far, near))
+            if flag == 62:
+                self.assertEqual(self.rules.item_for_pair(near, far), self.rules.effect_name((5, 62)))
+            else:
+                self.assertIn('CanHitSwitch()', crossing['condition'])
+                self.assertIn('CanUse(RG_HOVER_BOOTS)', crossing['condition'])
+                # Neither side of door 21 requires the jet when arriving by river.
+                for a, b in ((far, prefix+'DRAGON_ROOM'), (prefix+'DRAGON_ROOM', far)):
+                    self.assertIsNone(self.rules.item_for_pair(a, b))
+                    self.assertEqual([e['condition'] for e in graph[a]['exits'] if e['target']==b], ['true'])
+
     def test_forest_corridor_orientation_and_block_room_water(self):
         for src, dst, scene, flag in (
             ('FOREST_TEMPLE_BLOCK_PUSH_ROOM_TOP', 'FOREST_TEMPLE_NW_HALLWAY_STRAIGHTENED', 3, 32),

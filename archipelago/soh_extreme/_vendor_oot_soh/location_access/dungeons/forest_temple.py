@@ -302,7 +302,7 @@ def set_region_rules(world: "SohWorld") -> None:
     # Locations
     add_locations(Regions.FOREST_TEMPLE_FLOORMASTER_ROOM, world, [
         (Locations.FOREST_TEMPLE_FLOORMASTER_CHEST,
-         lambda bundle: can_damage(bundle))
+         lambda bundle: can_kill_enemy(bundle, Enemies.FLOORMASTER))
     ])
     # Connections
     connect_regions(Regions.FOREST_TEMPLE_FLOORMASTER_ROOM, world, [

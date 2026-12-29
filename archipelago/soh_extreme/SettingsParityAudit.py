@@ -260,7 +260,7 @@ def audit_check_sources(here: Path = HERE) -> SourceAudit:
     for row in destructibles:
         region_known(row["region"], f"destructible {row['id']}")
         audit.require(row["method"] in
-                      {"blast", "blast_or_smash", "floor_web", "fire_web", "dmt_bombstone"},
+                      {"blast", "blast_or_smash", "wall_blast_or_smash", "floor_web", "fire_web", "dmt_bombstone"},
                       f"destructible {row['id']}: unknown trigger {row['method']}")
     # Regression: room 2's second Deku web is BEYOND the middle-room Scrub.
     web = [x for x in destructibles if x["id"] == 9821001]

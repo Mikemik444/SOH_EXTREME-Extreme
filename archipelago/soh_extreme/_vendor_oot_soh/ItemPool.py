@@ -545,8 +545,10 @@ def create_item_pool(world: "SohWorld") -> None:
     # including seeds that retain the legacy Grottos Without Agony trick.
     # Keep its normal progression classification for fill and tracker logic.
 
-    # Ice Arrows set to filler if not useful (blue fire arrows enabled)
-    if not world.options.blue_fire_arrows:
+    # An adult without cross-age equipment needs Ice Arrows for spear
+    # Moblin stuns, even when arrows cannot melt red ice. Keep them in
+    # the progression pool for both shared and age-specific stun checks.
+    if not world.options.blue_fire_arrows and not getattr(world.options, 'stun_enemy_check', False):
         items_to_create[Items.ICE_ARROW] -= create_special_progression_item(
             world, Items.ICE_ARROW, ItemClassification.filler)
 

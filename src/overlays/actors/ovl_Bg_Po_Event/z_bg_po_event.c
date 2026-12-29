@@ -204,18 +204,21 @@ void BgPoEvent_Init(Actor* thisx, PlayState* play) {
     this->type = (thisx->params >> 8) & 0xF;
     this->index = (thisx->params >> 0xC) & 0xF;
     thisx->params &= 0x3F;
+    // Red and blue paintings summon Joelle and Beth. The block puzzle summons Amy.
+    const int sister = this->type == 2 ? 1 : this->type == 3 ? 2 : 3;
+    const bool complete = Flags_GetSwitch(play, thisx->params) && !MegaSoul_RepeatPoePending(sister);
 
     if (this->type >= 2) {
         Collider_InitTris(play, &this->collider);
         Collider_SetTris(play, &this->collider, thisx, &sTrisInit, this->colliderItems);
-        if (Flags_GetSwitch(play, thisx->params)) {
+        if (complete) {
             Actor_Kill(thisx);
         } else {
             BgPoEvent_InitPaintings(this, play);
         }
     } else {
         DynaPolyActor_Init(&this->dyna, DPM_UNK);
-        if (Flags_GetSwitch(play, thisx->params)) {
+        if (complete) {
             Actor_Kill(thisx);
         } else {
             BgPoEvent_InitBlocks(this, play);

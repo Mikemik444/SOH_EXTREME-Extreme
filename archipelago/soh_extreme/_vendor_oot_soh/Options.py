@@ -385,19 +385,31 @@ class ShuffleDekuNutBag(Toggle):
     display_name = "Shuffle Deku Nut Bag"
 
 
-class ShuffleFreestandingItems(Choice):
+class AgeInteractionChoice(Choice):
+    """Also accept the hyphenated spelling in hand-written player files."""
+    @classmethod
+    def from_text(cls, text):
+        return super().from_text(text.strip().replace("-", "_"))
+
+
+class ShuffleFreestandingItems(AgeInteractionChoice):
     """
     Freestanding rupees & hearts are shuffled to random items. Freestanding heart pieces and small keys are already shuffled by default.
     Off - Freestanding rupees & hearts will not be shuffled.
     Dungeons - Only freestanding rupees & hearts that are within dungeons will be shuffled.
     Overworld - Only freestanding rupees & hearts that are outside of dungeons will be shuffled.
     All - Shuffle all freestanding rupees & hearts.
+    Age-dependent - Split freestanding rupees by reachable age. Recovery hearts stay shared.
     """
     display_name = "Shuffle Freestanding Items"
     option_off = 0
     option_dungeon = 1
     option_overworld = 2
     option_all = 3
+    option_age_dependent = 4
+    alias_false = 0
+    alias_true = 3
+    alias_dungeons = 1
     default = 0
 
 
@@ -506,7 +518,7 @@ class ShuffleCows(Toggle):
     display_name = "Shuffle Cows"
 
 
-class ShufflePots(Choice):
+class ShufflePots(AgeInteractionChoice):
     """
     Pots will drop a randomized item the first time they're broken and collected. This does not include the flying pots.
     With this option enabled, Ganon's boss key door is moved further up the stairs to allow access to the pots before obtaining Ganon's Boss Key.
@@ -514,28 +526,36 @@ class ShufflePots(Choice):
     Dungeons - Only shuffle pots that are within dungeons.
     Overworld - Only shuffle pots that are outside of dungeons.
     All Pots - Shuffle all pots.
+    Age-dependent - Separate Child and Adult checks wherever each age can collect.
     """
     display_name = "Shuffle Pots"
     option_off = 0
     option_dungeon = 1
     option_overworld = 2
     option_all = 3
+    option_age_dependent = 4
+    alias_false = 0
+    alias_true = 3
     default = 0
 
 
-class ShuffleCrates(Choice):
+class ShuffleCrates(AgeInteractionChoice):
     """
     Large and small crates will drop a randomized item the first time they're broken and collected.
     Off - Crates will not be shuffled.
     Dungeons - Only shuffle crates that are within dungeons.
     Overworld - Only shuffle crates that are outside of dungeons.
     All Crates - Shuffle all crates.
+    Age-dependent - Separate Child and Adult checks wherever each age can collect.
     """
     display_name = "Shuffle Crates"
     option_off = 0
     option_dungeon = 1
     option_overworld = 2
     option_all = 3
+    option_age_dependent = 4
+    alias_false = 0
+    alias_true = 3
     default = 0
 
 
@@ -610,13 +630,6 @@ class ShuffleBossSouls(Choice):
     option_on = 1
     option_on_plus_ganons = 2
     default = 0
-
-
-class AgeInteractionChoice(Choice):
-    """Also accept the hyphenated spelling in hand-written player files."""
-    @classmethod
-    def from_text(cls, text):
-        return super().from_text(text.strip().replace("-", "_"))
 
 
 class FirstInteraction(AgeInteractionChoice):

@@ -24,6 +24,23 @@ GAME = "SOH-EXTREME"
 # were generated. They are historical behavior, NOT values read from a local
 # YAML or modern template. Never infer values for other missing logic settings.
 LEGACY_OPTION_VALUES = {
+    "enable_medallion_except_light_has_effects": 0,
+    "early_light_medal": 0,  # Generation-only placement constraint.
+    "fast_playthrough": 0,  # Output only. Older slots followed the generator.
+    "dark_world_invert_x_axis": 0,
+    "death_checks": 0,
+    # The original 4.0 slot schema predates these optional check families.
+    "map_fast_warp": 0,
+    "add_dark_world": 0,
+    "dark_world_master_quest": 0,
+    "nighttime_items_in_shop": 0,
+    "age_dependent_shops": 0,
+    "stun_enemy_check": 0,
+    "light_torches_checks": 0,
+    "enter_water_sanity": 0,
+    "dive_checks": 0,
+    "dungeon_recitals": 0,
+    "overworld_recitals": 0,
     "breakable_sign_checks": 0,
     "song_note_songs": ["all"],
     "shuffle_cross_age_equipment": 0,  # Introduced opt-in; old seeds had neither unlock.
@@ -359,6 +376,7 @@ def install_slot_data_core(context):
                 world_type = AutoWorldRegister.world_types[GAME]
                 args, seed, snapshot = _resolved_arguments(
                     world_type, slot_data, self.slot_name, getattr(context, "seed_name", None))
+                snapshot["_soh_tracker_replay_only"] = bool(getattr(context, "_managed_nonce", None))
                 self.re_gen_passthrough = {GAME: snapshot}
                 self.player_id = 1
                 if getattr(context, "_managed_nonce", None):

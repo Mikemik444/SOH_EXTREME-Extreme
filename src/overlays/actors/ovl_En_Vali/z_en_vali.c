@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_vali.c
  * Overlay: ovl_En_Vali
@@ -518,6 +519,7 @@ void EnVali_UpdateDamage(EnVali* this, PlayState* play) {
             if (this->actor.colChkInfo.damageEffect == BARI_DMGEFF_STUN) {
                 if (this->actionFunc != EnVali_Stunned) {
                     EnVali_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             } else if (this->actor.colChkInfo.damageEffect == BARI_DMGEFF_SWORD) {
                 if (this->actionFunc != EnVali_Stunned) {

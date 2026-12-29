@@ -54,14 +54,25 @@ class ShuffleOpenChest(Choice):
     option_progressive = 2
     default = 0
 
-class ShuffleEnemyDrops(Toggle):
-    """The first defeat of each finite vanilla enemy placement is an Archipelago check.
+class LightTorchesChecks(Toggle):
+    """Send one check for each initially unlit torch you ignite yourself."""
+    display_name = "Light Torches Checks"
 
-    Every placed enemy instance has its own persistent check. Re-killing the same
-    placement cannot resend it; ordinary native randomized drops continue normally
-    after that placement's AP check is complete.
-    """
+
+class ShuffleEnemyDrops(FirstInteraction):
+    """First defeat at each placement gives a collectible randomized item.
+    True shares the item. Split per reachable age, day/night, or both.
+    Enemies that stay defeated share day and night. In age-dependent modes,
+    each eligible age can still defeat them for its own check."""
     display_name = "Shuffle Enemy Drops"
+    option_time = 3
+    option_age_dependent_time = 4
+    alias_age_dependent_and_time = 4
+
+    @classmethod
+    def from_text(cls, text):
+        return super().from_text(text.replace("+", "_"))
+
 
 class ShuffleEnemySoul(Choice):
     display_name = "Shuffle Enemy Soul"
@@ -192,6 +203,76 @@ class ShuffleDivingGameRupees(Toggle):
     display_name = "Shuffle Diving Game Rupees (3 Stages)"
     default = 0
 
+class EarlyLightMedal(Toggle):
+    """Require the Light Medallion at a check reachable from the start
+    (sphere 0) or after collecting the starting checks (sphere 1).
+    Use Shuffle Dungeon Rewards = anywhere for the widest placement pool.
+    Conflicting placements or restrictions that prevent this stop generation."""
+    display_name = "Early Light Medal"
+    default = 0
+
+
+class MedallionEffects(Toggle):
+    """Enable Forest ammo refills, Water thawing, Shadow stealth, Spirit's five-temple
+    run and Fire's five-boss rush. Each run adds its own enabled location rewards.
+    Light Medallion travel is controlled separately by Add Dark World."""
+    display_name = "Medallion effects except Light"
+    default = 0
+
+
+class AddDarkWorld(Toggle):
+    """Use the Light Medallion on Quest Status to switch worlds.
+    The Dark World has independent rewards and puzzle progress. Inventory
+    is shared. Enemies have double HP and Link takes double damage.
+    Clear the selected Ganon's Castle trials in each world to open the barrier.
+    The inner tower and Temple of Time return Link to the Light World."""
+    display_name = "Add Dark World"
+
+
+class DarkWorldInvertXAxis(Toggle):
+    """Mirror the Dark World horizontally. World progress and layouts are independent of this setting."""
+    display_name = "Dark World Invert X Axis"
+    default = 0
+
+
+class DarkWorldMasterQuest(Toggle):
+    """Use MQ in all eleven Dark World dungeons outside Ganon's Castle.
+    Uses the regular game and Archipelago's worlds/oot/data/mqu.json file."""
+    display_name = "Dark World Master Quest"
+    default = 1
+
+
+class FastPlaythrough(Toggle):
+    """Speed up spoiler calculation with a verified walkthrough that may
+    include optional items. The generator still controls spoiler levels and
+    paths. Disable for Archipelago's standard minimized walkthrough. In mixed
+    seeds the faster method runs only when all SOH slots enable it."""
+    display_name = "Fast Playthrough"
+    default = 1
+
+
+class MapFastWarp(Toggle):
+    """Press A on a visited map point to warp to the nearest known entrance on your side.
+    Visits are saved separately for each age and world."""
+    display_name = "Map Fast Warp"
+
+
+class NighttimeItemsInShop(Toggle):
+    """Separate night stock in Kokiri Forest, Goron City and Zora's Domain."""
+    display_name = "Nighttime Items in Shops"
+
+
+class AgeDependentShops(Toggle):
+    """Give each eligible age independent rewards at shared shop shelves."""
+    display_name = "Age-Dependent Shops"
+
+
+class StunEnemyCheck(FirstInteraction):
+    """Send a check on the first successful stun of each supported physical enemy.
+    True shares checks. Age-dependent splits checks for each reachable age."""
+    display_name = "Stun Enemy Checks"
+
+
 class SwitchSendsCheck(FirstInteraction):
     """False disables physical switch checks. True shares each check across ages.
     Age-dependent gives Child and Adult separate checks for reachable actions.
@@ -243,6 +324,37 @@ class GossipStoneReadChecks(FirstInteraction):
     display_name = "Gossip Stone Read Checks"
     default = 0
 
+class DeathChecks(Range):
+    """One randomized check per local Game Over, shared across ages and worlds.
+    Logic requires access to lethal damage. Incoming DeathLink deaths do not count."""
+    display_name = "Death Checks"
+    range_start = 0
+    range_end = 5
+    default = 0
+
+
+class EnterWaterSanity(FirstInteraction):
+    """Start swimming in each supported area. Age-dependent splits reachable ages."""
+    display_name = "Enter Water Sanity"
+
+
+class DiveChecks(FirstInteraction):
+    """Perform a dive while swimming. Age-dependent splits reachable ages."""
+    display_name = "Dive Checks"
+
+
+class DungeonRecitals(FirstInteraction):
+    """Play songs in dungeon rooms in free play. True assigns one song per room.
+    All Songs gives each song a check. Age-dependent splits all songs by age."""
+    display_name = "Dungeon Recitals"
+    option_all_songs = 3
+
+
+class OverworldRecitals(DungeonRecitals):
+    """Free-play performances outdoors and in individual grottos. Modes match Dungeon Recitals."""
+    display_name = "Overworld Recitals"
+
+
 class BombableWallChecks(Choice):
     """One separate AP check per identified breakable wall or floor when destroyed.
 
@@ -265,7 +377,7 @@ class WebDestructionChecks(Toggle):
     display_name="Web Destruction Checks"
     default=0
 
-class SceneTransitionChecks(Choice):
+class SceneTransitionChecks(AgeInteractionChoice):
     """Physical first-traversal checks for scene entrances and dungeon doors.
 
     Disabled: no checks.
@@ -278,6 +390,8 @@ class SceneTransitionChecks(Choice):
     option_disabled = 0
     option_enabled = 1
     option_age_dependent = 2
+    alias_true = 1
+    alias_false = 0
     alias_off = 0
     alias_on = 1
     alias_no = 0
@@ -419,6 +533,8 @@ class BreakableSignChecks(FirstInteraction):
     """Receive a check when a piece breaks off a wooden sign.
     False disables break checks. True shares each reward. Age-dependent
     gives each reachable age its own reward. Independent of Shuffle Signs.
+    The Market and Kakariko Shooting Galleries and Lake Hylia Fishing Pond
+    allow reading signs but have no break checks.
     """
     display_name = "Breakable Sign Checks"
 
@@ -442,7 +558,12 @@ class ShuffleBeggar(Toggle):
     display_name = "Shuffle Market Beggar"
 class ShuffleChestMinigame(Toggle):
     display_name = "Shuffle Treasure Chest Game"
-class ShuffleWonderItems(Choice):
+class ShuffleWonderItems(AgeInteractionChoice):
+    """Shuffle wonder items. Age-dependent gives each reachable age a separate reward."""
+    option_age_dependent = 4
+    alias_false = 0
+    alias_true = 3
+    alias_dungeon = 1
     display_name = "Shuffle Wonder Items"
     option_off = 0
     option_dungeons = 1
@@ -515,11 +636,27 @@ class SohExtremeOptions(SohOptions):
     shuffle_shovel: ShuffleShovel
     shuffle_bean_souls: ShuffleBeanSouls
     song_check_locations: SongCheckLocations
+    fast_playthrough: FastPlaythrough
+    map_fast_warp: MapFastWarp
+    early_light_medal: EarlyLightMedal
+    enable_medallion_except_light_has_effects: MedallionEffects
+    add_dark_world: AddDarkWorld
+    dark_world_invert_x_axis: DarkWorldInvertXAxis
+    dark_world_master_quest: DarkWorldMasterQuest
+    nighttime_items_in_shop: NighttimeItemsInShop
+    age_dependent_shops: AgeDependentShops
+    stun_enemy_check: StunEnemyCheck
+    light_torches_checks: LightTorchesChecks
     switch_sends_check: SwitchSendsCheck
     shuffle_diving_game_rupees: ShuffleDivingGameRupees
     switch_flag_item: SwitchFlagItem
     scene_transition_checks: SceneTransitionChecks
     gossip_stone_read_checks: GossipStoneReadChecks
+    death_checks: DeathChecks
+    enter_water_sanity: EnterWaterSanity
+    dive_checks: DiveChecks
+    dungeon_recitals: DungeonRecitals
+    overworld_recitals: OverworldRecitals
     bombable_wall_checks: BombableWallChecks
     web_destruction_checks: WebDestructionChecks
     age_dependent_chests: AgeDependentChests
@@ -560,7 +697,8 @@ extreme_option_groups = list(_base_option_groups) + [
         ShuffleSignSoul, ShuffleSkulltulaSoul, ShuffleBusinessScrubSoul, ShuffleShovel, ShuffleBeanSouls,
     ]),
     OptionGroup("SOH-EXTREME World Features", [
-        ShuffleEnemyDrops, SceneTransitionChecks, NpcSpeechSanity, GossipStoneReadChecks, BombableWallChecks, WebDestructionChecks,
+        ShuffleEnemyDrops, SceneTransitionChecks, NpcSpeechSanity, GossipStoneReadChecks, DeathChecks, EnterWaterSanity, DiveChecks, DungeonRecitals, OverworldRecitals, BombableWallChecks, WebDestructionChecks,
+        FastPlaythrough, MedallionEffects, AddDarkWorld, DarkWorldInvertXAxis, DarkWorldMasterQuest, MapFastWarp, NighttimeItemsInShop, AgeDependentShops, StunEnemyCheck, LightTorchesChecks,
         SongCheckLocations, SwitchSendsCheck, SwitchFlagItem,
         SongNoteShuffle, SongNoteSongs, ShuffleFlowOfTime, FrozenStartingTime, TimeSpeedAfterUnlock,
     ]),

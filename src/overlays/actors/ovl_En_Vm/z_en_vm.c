@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_vm.c
  * Overlay: ovl_En_Vm
@@ -390,6 +391,51 @@ void EnVm_Die(EnVm* this, PlayState* play) {
     }
 }
 
+// The small Beamos has a radius-25 metal body. Its moving eye sits only
+// 15-20 units from the head pivot. TOUCH_NEAREST can discard a true eye
+// hit in favour of the body or stop a seed just short of the eye plane.
+// Recheck the incoming line against the same animated eye rectangle.
+static s32 EnVm_InterceptedEyeShot(EnVm* this) {
+    ColliderCylinder* body = &this->colliderCylinder;
+    Collider* shot = body->info.acHit;
+    Vec3f* eye = this->colliderQuad2.dim.quad;
+    Vec3f* sweep;
+    Vec3f start, end, delta, across, up, normal, offset, forward;
+    f32 travel, t, u, v;
+
+    if (!(body->base.acFlags & AC_HIT) || !shot || !shot->actor || shot->actor->id != ACTOR_EN_ARROW ||
+        shot->shape != COLSHAPE_QUAD || !(shot->atFlags & AT_TYPE_PLAYER) || !body->info.acHitInfo ||
+        !(body->info.acHitInfo->toucher.dmgFlags & (DMG_SLINGSHOT | DMG_ARROW)) ||
+        !MegaSoul_HasPendingStun(&this->actor)) {
+        return false;
+    }
+
+    // func_80090480 stores the new edge first and the previous edge last.
+    sweep = ((ColliderQuad*)shot)->dim.quad;
+    Math_Vec3f_Sum(&sweep[2], &sweep[3], &start);
+    Math_Vec3f_Sum(&sweep[0], &sweep[1], &end);
+    Math_Vec3f_Scale(&start, 0.5f);
+    Math_Vec3f_Scale(&end, 0.5f);
+    Math_Vec3f_Diff(&end, &start, &delta);
+    Math_Vec3f_Diff(&this->beamPos2, &this->beamPos1, &forward);
+    if (DOTXYZ(delta, forward) >= 0.0f) return false;
+
+    Math_Vec3f_Diff(&eye[0], &eye[2], &across);
+    Math_Vec3f_Diff(&eye[3], &eye[2], &up);
+    Math3D_Vec3f_Cross(&across, &up, &normal);
+    travel = DOTXYZ(delta, normal);
+    if (fabsf(travel) < 0.001f) return false;
+    Math_Vec3f_Diff(&start, &eye[2], &offset);
+    t = -DOTXYZ(offset, normal) / travel;
+    // Allow at most the 10-unit gap plus two units of contact tolerance.
+    if (t < 0.0f || (t > 1.0f && (t - 1.0f) * (t - 1.0f) * DOTXYZ(delta, delta) > 144.0f)) return false;
+    Math_Vec3f_Scale(&delta, t);
+    Math_Vec3f_Sum(&offset, &delta, &offset);
+    u = DOTXYZ(offset, across);
+    v = DOTXYZ(offset, up);
+    return u >= 0.0f && u <= DOTXYZ(across, across) && v >= 0.0f && v <= DOTXYZ(up, up);
+}
+
 void EnVm_CheckHealth(EnVm* this, PlayState* play) {
     EnBom* bomb;
 
@@ -397,7 +443,8 @@ void EnVm_CheckHealth(EnVm* this, PlayState* play) {
         this->actor.colChkInfo.health--;
         osSyncPrintf("hp down %d\n", this->actor.colChkInfo.health);
     } else {
-        if (!(this->colliderQuad2.base.acFlags & AC_HIT) || this->unk_21C == 2) {
+        if (this->unk_21C == 2 ||
+            (!(this->colliderQuad2.base.acFlags & AC_HIT) && !EnVm_InterceptedEyeShot(this))) {
             return;
         }
         this->colliderQuad2.base.acFlags &= ~AC_HIT;
@@ -406,6 +453,7 @@ void EnVm_CheckHealth(EnVm* this, PlayState* play) {
     if (this->actor.colChkInfo.health != 0) {
         Actor_SetColorFilter(&this->actor, 0x4000, 0xFF, 0, 8);
         EnVm_SetupStun(this);
+        MegaSoul_ReportStun((Actor*)this);
     } else {
         bomb = (EnBom*)Actor_Spawn(&play->actorCtx, play, ACTOR_EN_BOM, this->actor.world.pos.x,
                                    this->actor.world.pos.y + 20.0f, this->actor.world.pos.z, 0, 0, 0x601, BOMB_BODY);

@@ -41,7 +41,7 @@ def npc_soul_areas():
     return frozenset(areas)
 
 
-def active_souls(kind, mode, *, revision=1):
+def active_souls(kind, mode, *, revision=1, extra_pot_areas=()):
     """Create regional Souls only where their physical interaction exists.
 
     The physical census is independent of Boulder Sanity: turning boulder
@@ -56,6 +56,10 @@ def active_souls(kind, mode, *, revision=1):
                  rock_soul_areas() if kind == "Rock Soul" else
                  pot_soul_areas() if kind == "Pot Soul" else
                  npc_soul_areas() if kind == "NPC Soul" and revision else AREA_NAMES)
+        if kind == "Pot Soul" and extra_pot_areas:
+            # MQ can add physical pots in an otherwise empty area (e.g. GTG).
+            # Keep the cached regular census and existing area receipt IDs intact.
+            areas = areas.union(extra_pot_areas)
         if not revision and kind == "Normal Boulder Soul":
             areas = areas - {"Spirit Temple"}
         regional = tuple(f"{kind} - {area}" for area in AREA_NAMES if area in areas)

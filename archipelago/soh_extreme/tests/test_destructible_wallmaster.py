@@ -31,19 +31,19 @@ def _option_scopes():
 
 class DestructibleTests(unittest.TestCase):
     def test_stable_unique_physical_actor_ids_and_sources(self):
-        self.assertEqual(len(CATALOG), 36)
-        self.assertEqual(sum(r['kind'] == 'wall' for r in CATALOG), 28)
+        self.assertEqual(len(CATALOG), 43)
+        self.assertEqual(sum(r['kind'] == 'wall' for r in CATALOG), 35)
         self.assertEqual(sum(r['kind'] == 'boulder' for r in CATALOG), 1)
         self.assertEqual(sum(r['kind'] == 'web' for r in CATALOG), 7)
         self.assertEqual(len({r['id'] for r in CATALOG}), len(CATALOG))
         physical = [(r['scene'],r['room'],r['actor'],r['x'],r['y'],r['z']) for r in CATALOG]
         self.assertEqual(len(set(physical)), len(physical))
-        self.assertEqual({r['region'] for r in CATALOG if r['scene'] >= 90}, {'DMC_UPPER_LOCAL','DESERT_COLOSSUS','GORON_CITY','DEATH_MOUNTAIN_TRAIL'})
+        self.assertEqual({r['region'] for r in CATALOG if r['scene'] >= 90}, {'DMC_UPPER_LOCAL','DESERT_COLOSSUS','GORON_CITY','DEATH_MOUNTAIN_TRAIL','DEATH_MOUNTAIN_SUMMIT'})
         graph=json.loads((WORLD/'EnemyRoomGraph.json').read_text())
         for row in CATALOG:
             if row['region'].startswith('RR_'):
                 self.assertIn(row['region'], graph)
-        self.assertTrue(all(r['method'] in ('blast','blast_or_smash','fire_web','floor_web','dmt_bombstone') for r in CATALOG))
+        self.assertTrue(all(r['method'] in ('blast','blast_or_smash','wall_blast_or_smash','fire_web','floor_web','dmt_bombstone') for r in CATALOG))
 
     def test_deku_bombable_wall_is_a_real_physical_check_with_source_gate(self):
         row = next(r for r in CATALOG if r['id'] == 9820021)

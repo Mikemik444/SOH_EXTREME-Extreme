@@ -933,6 +933,38 @@ def at_night(bundle: tuple[Regions, "SohWorld"]) -> Rule:
 
 
 @dataclasses.dataclass
+class GraveTime(Rule, game="SOH-EXTREME"):
+    """Use the current phase in managed trackers and attainable time in generation."""
+    fallback: Rule
+    night: bool = True
+    allow_day_pull: bool = False
+
+    def _instantiate(self, world):
+        return self.Resolved(fallback=self.fallback.resolve(world), night=self.night,
+                             allow_day_pull=self.allow_day_pull, player=world.player, caching_enabled=False)
+
+    class Resolved(Rule.Resolved):
+        fallback: Rule.Resolved
+        night: bool
+        allow_day_pull: bool
+        force_recalculate = True
+
+        def _evaluate(self, state):
+            world = state.multiworld.worlds[self.player]
+            phase = getattr(world, "_extreme_live_time", None)
+            if phase is None:
+                return self.fallback(state)
+            # DayGravePull affects the stone only. It cannot spawn a daytime Poe.
+            return phase == int(self.night) or (
+                self.allow_day_pull and bool(getattr(world, "_extreme_live_time_flags", 0) & 2))
+
+        def item_dependencies(self): return self.fallback.item_dependencies()
+        def region_dependencies(self): return self.fallback.region_dependencies()
+        def entrance_dependencies(self): return self.fallback.entrance_dependencies()
+        def __str__(self): return "Graveyard " + ("night" if self.night else "day")
+
+
+@dataclasses.dataclass
 class FrozenClockWindow(Rule, game="SOH-EXTREME"):
     """Exact actor clock windows when passive time is frozen."""
     window: str
@@ -1073,6 +1105,13 @@ def can_break_crates(bundle: tuple[Regions, "SohWorld"]) -> Rule:
     return extreme_requirement(bundle, "shuffle_crate_soul", "Crate Soul") & (
         extreme_requirement(bundle, "shuffle_roll", "Roll") |
         has_explosives(bundle) | can_use(Items.MEGATON_HAMMER, bundle))
+
+
+def can_break_submerged_crate(bundle: tuple[Regions, "SohWorld"]) -> Rule:
+    """Break a fixed crate from the pool floor. Dry-side attacks are separate routes."""
+    return (can_use(Items.IRON_BOOTS, bundle) &
+            extreme_requirement(bundle, "shuffle_roll", "Roll") &
+            extreme_requirement(bundle, "shuffle_crate_soul", "Crate Soul"))
 
 
 def can_break_small_crates(bundle: tuple[Regions, "SohWorld"]) -> Rule:

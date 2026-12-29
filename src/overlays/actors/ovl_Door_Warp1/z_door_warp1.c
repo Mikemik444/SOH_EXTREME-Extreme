@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/MedallionPowers.h"
 #include "z_door_warp1.h"
 #include "objects/object_warp1/object_warp1.h"
 #include "soh/Enhancements/randomizer/randomizer_entrance.h"
@@ -682,6 +683,7 @@ void func_8099A3A4(DoorWarp1* this, PlayState* play) {
 }
 
 void DoorWarp1_AdultWarpIdle(DoorWarp1* this, PlayState* play) {
+    if (Medallion_Run() && DoorWarp1_PlayerInRange(this, play) && Medallion_UseBlueWarp(play->sceneNum)) return;
     Player* player;
 
     Audio_PlayActorSound2(&this->actor, NA_SE_EV_WARP_HOLE - SFX_FLAG);

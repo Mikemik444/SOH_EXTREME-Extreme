@@ -1252,6 +1252,33 @@ OcarinaSongButtons gOcarinaSongButtons[OCARINA_SONG_MAX] = {
 };
 // clang-format on
 
+// Switch once at scene boundaries. Both recognition paths, staff hints
+// and played-back pitches use these tables. Leave custom songs untouched.
+void AudioOcarina_SetDarkMelodies(int enabled) {
+    static int reversed = 0;
+    if (reversed == enabled) return;
+    reversed = enabled;
+    for (int song = 0; song < OCARINA_SONG_SCARECROW_SPAWN; ++song) {
+        OcarinaSongButtons* pattern = &gOcarinaSongButtons[song];
+        for (int i = 0, j = pattern->numButtons - 1; i < j; ++i, --j) {
+            u8 temp = pattern->buttonsIndex[i];
+            pattern->buttonsIndex[i] = pattern->buttonsIndex[j];
+            pattern->buttonsIndex[j] = temp;
+        }
+        OcarinaNote* notes = sOcarinaSongNotes[song];
+        int n = 0;
+        while (n < 20 && notes[n].length != 0) ++n;
+        // Preserve the terminator and trailing silence. Interior rests
+        // still separate adjacent pitches when the melody is reversed.
+        while (n && notes[n - 1].pitch == OCARINA_PITCH_NONE) --n;
+        for (int i = 0, j = n - 1; i < j; ++i, --j) {
+            OcarinaNote temp = notes[i];
+            notes[i] = notes[j];
+            notes[j] = temp;
+        }
+    }
+}
+
 u32 sAudioUpdateStartTime; // decomp: debug only
 u32 sAudioUpdateEndTime;   // decomp: debug only
 f32 D_8016B7A8;

@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/CastleTrials.h"
 #include "soh/OTRGlobals.h"
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/Enhancements/enhancementTypes.h"
@@ -90,14 +91,12 @@ extern void EnGe1_SetAnimationIdle(EnGe1* enGe1);
 extern void EnGe2_SetupCapturePlayer(EnGe2* enGe2, PlayState* play);
 }
 
-bool LocMatchesQuest(Rando::Location loc) {
-    if (loc.GetQuest() == RCQUEST_BOTH) {
-        return true;
-    } else {
-        auto dungeon = OTRGlobals::Instance->gRandoContext->GetDungeonFromScene(loc.GetScene());
-        return (dungeon->IsMQ() && loc.GetQuest() == RCQUEST_MQ) ||
-               (dungeon->IsVanilla() && loc.GetQuest() == RCQUEST_VANILLA);
-    }
+bool LocMatchesQuest(const Rando::Location& loc) {
+    // A Dark World scene can load MQ while the seed's dungeon is vanilla.
+    // Resolve flags against the same layout as the actor lookup.
+    if (loc.GetQuest() == RCQUEST_BOTH) return true;
+    const bool mq = ResourceMgr_IsSceneMasterQuest(loc.GetScene());
+    return loc.GetQuest() == (mq ? RCQUEST_MQ : RCQUEST_VANILLA);
 }
 
 RandomizerCheck GetRandomizerCheckFromFlag(int16_t flagType, int16_t flag) {
@@ -247,6 +246,8 @@ bool MeetsWinconRequirements() {
 }
 
 bool CompletedAllTrials() {
+    const int complete = Archipelago_CastleBarrierState();
+    if (complete >= 0) return complete;
     return Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_WATER_TRIAL) &&
            Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_LIGHT_TRIAL) &&
            Flags_GetEventChkInf(EVENTCHKINF_COMPLETED_FIRE_TRIAL) &&
@@ -385,7 +386,7 @@ void RandomizerOnFlagSetHandler(int16_t flagType, int16_t flag) {
 void RandomizerOnSceneFlagSetHandler(int16_t sceneNum, int16_t flagType, int16_t flag) {
     if (flagType == FLAG_SCENE_SWITCH) {
         auto dungeonInfo = Rando::Context::GetInstance()->GetDungeonFromScene((SceneID)sceneNum);
-        bool isVanilla = dungeonInfo == nullptr || dungeonInfo->IsVanilla();
+        bool isVanilla = dungeonInfo == nullptr || !ResourceMgr_IsSceneMasterQuest(dungeonInfo->GetScene());
 
         switch (sceneNum) {
             case SCENE_GERUDOS_FORTRESS:
@@ -1215,8 +1216,10 @@ void RandomizerOnVanillaBehaviorHandler(GIVanillaBehavior id, bool* should, va_l
         case VB_BE_ELIGIBLE_FOR_MAGIC_BEANS_PURCHASE: {
             if (RAND_GET_OPTION(RSK_SHUFFLE_MERCHANTS).Is(RO_SHUFFLE_MERCHANTS_BEANS_ONLY) ||
                 RAND_GET_OPTION(RSK_SHUFFLE_MERCHANTS).Is(RO_SHUFFLE_MERCHANTS_ALL)) {
-                *should = gSaveContext.rupees >=
-                          OTRGlobals::Instance->gRandoContext->GetItemLocation(RC_ZR_MAGIC_BEAN_SALESMAN)->GetPrice();
+                *should = (!Archipelago_IsCurrentSaveFile() ||
+                           (Archipelago_GetActiveLocationCount() && Archipelago_ShouldHandleCheck(RC_ZR_MAGIC_BEAN_SALESMAN))) &&
+                          gSaveContext.rupees >=
+                              OTRGlobals::Instance->gRandoContext->GetItemLocation(RC_ZR_MAGIC_BEAN_SALESMAN)->GetPrice();
             } else if (RAND_GET_OPTION(RSK_SKIP_PLANTING_BEANS)) {
                 *should = gSaveContext.rupees >= 60;
             } else if (BEANS_BOUGHT == 9) {
@@ -1588,7 +1591,13 @@ void RandomizerOnVanillaBehaviorHandler(GIVanillaBehavior id, bool* should, va_l
                 RAND_GET_OPTION(RSK_SHUFFLE_MERCHANTS).Is(RO_SHUFFLE_MERCHANTS_ALL)) {
                 Rupees_ChangeBy(
                     OTRGlobals::Instance->gRandoContext->GetItemLocation(RC_ZR_MAGIC_BEAN_SALESMAN)->GetPrice() * -1);
-                BEANS_BOUGHT = 10;
+                if (Archipelago_IsCurrentSaveFile()) {
+                    // Capture the world at purchase. The native RC may already
+                    // be marked obtained from the other world's sale.
+                    Archipelago_ReportCheck(RC_ZR_MAGIC_BEAN_SALESMAN);
+                } else {
+                    BEANS_BOUGHT = 10;
+                }
                 // Only set inf for buying rando check
                 Flags_SetRandomizerInf(RAND_INF_MERCHANTS_MAGIC_BEAN_SALESMAN);
                 enMs->actionFunc = (EnMsActionFunc)EnMs_Wait;
@@ -1722,7 +1731,10 @@ void RandomizerOnVanillaBehaviorHandler(GIVanillaBehavior id, bool* should, va_l
             ScrubIdentity scrubIdentity = IdentifyScrub(gPlayState->sceneNum, enShopnuts->actor.params, respawnData);
 
             if (scrubIdentity.identity.randomizerCheck != RC_UNKNOWN_CHECK) {
-                *should = Flags_GetRandomizerInf(scrubIdentity.identity.randomizerInf);
+                // A Light World sale must never despawn a pending Dark World
+                // merchant (or vice versa). Vanilla sales still use the save bit.
+                const int obtained = Archipelago_AgeCheckObtained(scrubIdentity.identity.randomizerCheck);
+                *should = obtained >= 0 ? obtained != 0 : Flags_GetRandomizerInf(scrubIdentity.identity.randomizerInf);
             }
             break;
         }
@@ -1776,7 +1788,7 @@ void RandomizerOnVanillaBehaviorHandler(GIVanillaBehavior id, bool* should, va_l
         case VB_OKARINA_TAG_COMPLETE: {
             if (gPlayState->sceneNum == SCENE_BOTTOM_OF_THE_WELL) {
                 auto dungeon = OTRGlobals::Instance->gRandoContext->GetDungeonFromScene(SCENE_BOTTOM_OF_THE_WELL);
-                if (dungeon->IsVanilla()) {
+                if (!ResourceMgr_IsSceneMasterQuest(dungeon->GetScene())) {
                     EnOkarinaTag* enOkarinaTag = va_arg(args, EnOkarinaTag*);
                     if (enOkarinaTag->switchFlag >= 0 && Flags_GetSwitch(gPlayState, enOkarinaTag->switchFlag)) {
                         Flags_UnsetSwitch(gPlayState, enOkarinaTag->switchFlag);
@@ -1789,7 +1801,7 @@ void RandomizerOnVanillaBehaviorHandler(GIVanillaBehavior id, bool* should, va_l
         case VB_OKARINA_TAG_COMPLETED: {
             if (gPlayState->sceneNum == SCENE_BOTTOM_OF_THE_WELL) {
                 auto dungeon = OTRGlobals::Instance->gRandoContext->GetDungeonFromScene(SCENE_BOTTOM_OF_THE_WELL);
-                if (dungeon->IsVanilla()) {
+                if (!ResourceMgr_IsSceneMasterQuest(dungeon->GetScene())) {
                     *should = false;
                 }
             }
@@ -2355,7 +2367,7 @@ void RandomizerOnActorInitHandler(void* actorRef) {
 
     if (actor->id == ACTOR_PLAYER) {
         auto dungeonInfo = Rando::Context::GetInstance()->GetDungeonFromScene((SceneID)gPlayState->sceneNum);
-        bool isVanilla = dungeonInfo == nullptr || dungeonInfo->IsVanilla();
+        bool isVanilla = dungeonInfo == nullptr || !ResourceMgr_IsSceneMasterQuest(dungeonInfo->GetScene());
         switch (gPlayState->sceneNum) {
             case SCENE_DEKU_TREE:
                 if (!isVanilla && Flags_GetRandomizerInf(RAND_INF_DEKU_TREE_MQ_TORCH_SWITCH)) {
@@ -2619,7 +2631,7 @@ void RandomizerOnActorInitHandler(void* actorRef) {
     if (actor->id == ACTOR_OBJ_SWITCH && gPlayState->sceneNum == SCENE_BOTTOM_OF_THE_WELL &&
         (actor->params & 0x3f07) == 0x303) {
         auto dungeon = OTRGlobals::Instance->gRandoContext->GetDungeonFromScene(SCENE_BOTTOM_OF_THE_WELL);
-        if (dungeon->IsMQ()) {
+        if (ResourceMgr_IsSceneMasterQuest(dungeon->GetScene())) {
             actor->params |= 0x10;
         }
     }

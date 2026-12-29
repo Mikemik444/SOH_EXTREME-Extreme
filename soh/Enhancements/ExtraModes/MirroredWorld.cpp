@@ -1,3 +1,4 @@
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "soh/Enhancements/cosmetics/authenticGfxPatches.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/ShipUtils.h"
@@ -58,7 +59,11 @@ static bool MirroredWorld_ShouldApply(int32_t sceneNum) {
 }
 
 static void UpdateMirrorModeState(int32_t sceneNum) {
-    bool nextMirroredWorld = MirroredWorld_ShouldApply(sceneNum);
+    // Only change the presentation. Trial progress, keys and checks still
+    // use the active world regardless of the player's mirroring preference.
+    const bool nextMirroredWorld = Archipelago_HasDarkWorld()
+        ? Archipelago_InDarkWorld() && CVarGetInteger(CVAR_RANDOMIZER_SETTING("DarkWorldInvertXAxis"), 0) != 0
+        : MirroredWorld_ShouldApply(sceneNum);
 
     if (prevMirroredWorld == nextMirroredWorld) {
         return;
@@ -79,7 +84,7 @@ static void RegisterMirroredWorld() {
         UpdateMirrorModeState(gPlayState->sceneNum);
     }
 
-    COND_HOOK(OnSceneInit, CVAR_MIRRORED_WORLD_MODE_VALUE, UpdateMirrorModeState);
+    COND_HOOK(OnSceneInit, true, UpdateMirrorModeState);
 }
 
 static RegisterShipInitFunc initFunc(RegisterMirroredWorld, { CVAR_MIRRORED_WORLD_MODE_NAME });

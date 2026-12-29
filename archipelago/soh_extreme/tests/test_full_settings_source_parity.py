@@ -19,13 +19,13 @@ class FullSettingsAndCatalogCoverageTests(unittest.TestCase):
     def test_each_source_and_registered_option_has_an_auditable_definition(self):
         result = module.audit_check_sources(WORLD)
         self.assertFalse(result.errors, '\n'.join(result.errors[:30]))
-        self.assertEqual(result.counts['extreme_option_fields'], 77)
+        self.assertEqual(result.counts['extreme_option_fields'], 93)
         self.assertEqual(result.counts['enemy_placement_declarations'], 747)
         self.assertEqual(result.counts['fork_declarations'], 727)
         self.assertEqual(result.counts['scene_transition_ids'], 325)
         self.assertEqual(result.counts['dungeon_door_ids'], 421)
         self.assertEqual(result.counts['npc_speech_ids'], 181)
-        self.assertEqual(result.counts['destructible_ids'], 36)
+        self.assertEqual(result.counts['destructible_ids'], 43)
         self.assertEqual(result.counts['gossip_read_ids'], 40)
         self.assertEqual(result.counts['native_logic_edges'], 2605)
 

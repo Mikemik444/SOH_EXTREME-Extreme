@@ -5,6 +5,7 @@
  */
 
 #include "z_eff_ss_k_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 #define rAlpha regs[0]
@@ -59,8 +60,9 @@ void EffectSsKFire_Draw(PlayState* play, u32 index, EffectSs* this) {
                                   0x20, 0x80, 0, 0, 0, this->rScroll));
 
     if (this->rType >= 100) {
-        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 255, 0, this->rAlpha);
-        gDPSetEnvColor(POLY_XLU_DISP++, 255, 10, 0, 0);
+        const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 0, 255, 10, 0);
+        gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, this->rAlpha);
+        gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     } else {
         gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 255, 255, this->rAlpha);
         gDPSetEnvColor(POLY_XLU_DISP++, 0, 255, 255, 0);

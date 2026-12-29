@@ -198,7 +198,18 @@ u32 EnDns_CanBuyDekuSticks(EnDns* this) {
     return DNS_CANBUY_RESULT_SUCCESS;
 }
 
+s32 EnDns_HasPurchasedOneTimeItem(s16 type) {
+    return (type == DNS_TYPE_HEART_PIECE && Flags_GetItemGetInf(ITEMGETINF_DEKU_SCRUB_HEART_PIECE)) ||
+           (type == DNS_TYPE_DEKU_STICK_UPGRADE && Flags_GetInfTable(INFTABLE_BOUGHT_STICK_UPGRADE)) ||
+           (type == DNS_TYPE_DEKU_NUT_UPGRADE && Flags_GetInfTable(INFTABLE_BOUGHT_NUT_UPGRADE));
+}
+
 u32 EnDns_CanBuyPrice(EnDns* this) {
+    // Returning for another age's conversation must not reopen a one-time sale.
+    // Shuffled stock uses EnDns_RandomizerPurchaseableCheck instead.
+    if (EnDns_HasPurchasedOneTimeItem(this->actor.params)) {
+        return DNS_CANBUY_RESULT_CANT_GET_NOW;
+    }
     if (gSaveContext.rupees < this->dnsItemEntry->itemPrice) {
         return DNS_CANBUY_RESULT_NEED_RUPEES;
     }

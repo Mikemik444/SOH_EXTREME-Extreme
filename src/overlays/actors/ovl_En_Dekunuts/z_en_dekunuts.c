@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_dekunuts.c
  * Overlay: ovl_En_Dekunuts
@@ -460,6 +461,7 @@ void EnDekunuts_ColliderCheck(EnDekunuts* this, PlayState* play) {
                     }
                 } else if (this->actionFunc != EnDekunuts_BeStunned) {
                     EnDekunuts_SetupBeStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
             }
         } else {

@@ -1,3 +1,5 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 /*
  * File: z_en_bb.c
  * Overlay: ovl_En_Bb
@@ -1175,6 +1177,7 @@ void EnBb_CollisionCheck(EnBb* this, PlayState* play) {
                 if (this->action != BB_STUNNED) {
                     Actor_ApplyDamage(&this->actor);
                     EnBb_SetupStunned(this);
+                    MegaSoul_ReportStun((Actor*)this);
                 }
                 break;
             default:
@@ -1331,8 +1334,9 @@ void EnBb_Draw(Actor* thisx, PlayState* play) {
                                            (-20 - (this->flameScrollMod * -2))) %
                                               0x200,
                                           0x20, 0x80, 0, 0, 0, (-20 - (this->flameScrollMod * -2))));
-            gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 255, this->flamePrimBlue, this->flamePrimAlpha);
-            gDPSetEnvColor(POLY_XLU_DISP++, this->flameEnvColor.r, this->flameEnvColor.g, this->flameEnvColor.b, 0);
+            const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, this->flamePrimBlue, this->flameEnvColor.r, this->flameEnvColor.g, this->flameEnvColor.b);
+            gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, this->flamePrimAlpha);
+            gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
             Matrix_RotateY(((s16)(Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) - this->actor.shape.rot.y + 0x8000)) *
                                (M_PI / 0x8000),
                            MTXMODE_APPLY);

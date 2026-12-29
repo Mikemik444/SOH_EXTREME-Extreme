@@ -5,6 +5,7 @@
  */
 
 #include "z_en_bdfire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_kingdodongo/object_kingdodongo.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED)
@@ -115,7 +116,8 @@ void func_809BC2A4(EnBdfire* this, PlayState* play) {
             }
         }
         Actor_SetScale(&this->actor, this->actor.scale.x);
-        Lights_PointSetColorAndRadius(&this->lightInfoNoGlow, this->unk_190, this->unk_194, 0, 300);
+        const Color_RGB8 light = DarkWorldFire_Light(this->unk_190, this->unk_194, 0);
+        Lights_PointSetColorAndRadius(&this->lightInfoNoGlow, light.r, light.g, light.b, 300);
     }
 }
 
@@ -213,8 +215,9 @@ void EnBdfire_DrawFire(EnBdfire* this, PlayState* play) {
                       ENVIRONMENT, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, PRIMITIVE, ENVIRONMENT, TEXEL0,
                       ENVIRONMENT);
     gDPPipeSync(POLY_XLU_DISP++);
-    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 100, (s8)this->unk_18C);
-    gDPSetEnvColor(POLY_XLU_DISP++, 200, 0, 0, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 255, 100, 200, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, flame.core.r, flame.core.g, flame.core.b, (s8)this->unk_18C);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     gSPSegment(POLY_XLU_DISP++, 8, SEGMENTED_TO_VIRTUAL(D_809BCB10[temp]));
     Matrix_Translate(0.0f, 11.0f, 0.0f, MTXMODE_APPLY);
     gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);

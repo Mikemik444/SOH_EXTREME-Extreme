@@ -1,8 +1,10 @@
+#include "EnemyDropSlots.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/Enhancements/randomizer/location.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/UnderwaterPickup.h"
 #include "soh/ShipInit.hpp"
 #include "soh/cvar_prefixes.h"
 #include "soh/SaveManager.h"
@@ -264,15 +266,9 @@ static bool IsMegaAnimalActor(s16 id) {
 }
 
 static bool IsMegaPotActor(s16 id) {
-    // EN_WALL_TUBO is the invisible Bombchu Bowling target detector, not a
-    // breakable pot. Blocking its init leaves the wall unable to register hits.
-    switch (id) {
-        case ACTOR_OBJ_TSUBO:
-        case ACTOR_EN_TUBO_TRAP:
-            return true;
-        default:
-            return false;
-    }
+    // EN_TUBO_TRAP starts as a prop, but is an enemy with its own soul.
+    // EN_WALL_TUBO is a bowling target. Only ordinary pots use Pot Soul.
+    return id == ACTOR_OBJ_TSUBO;
 }
 
 static bool IsMegaCrateActor(s16 id) {
@@ -792,7 +788,7 @@ static bool IsMegaEnemySoulActor(const Actor* actor) {
         return false;
     }
 
-    if (IsMegaScrubActor(actor->id) || IsGoldSkulltulaActor(actor) || (IsMegaPotActor(actor->id) && actor->id != ACTOR_EN_TUBO_TRAP)) {
+    if (IsMegaScrubActor(actor->id) || IsGoldSkulltulaActor(actor) || IsMegaPotActor(actor->id)) {
         return false;
     }
 
@@ -937,13 +933,47 @@ static constexpr EnemyDefeatPlacement kEnemyDefeatPlacements[] = {
 };
 static constexpr size_t kEnemyPlacementCount = sizeof(kEnemyDefeatPlacements) / sizeof(kEnemyDefeatPlacements[0]);
 static constexpr size_t AP_ENEMY_DEFEAT_COUNT = kEnemyPlacementCount;
+static constexpr size_t kDropReceipts = 4 * AP_ENEMY_DEFEAT_COUNT;
+static int64_t CurrentDrop(int64_t base) {
+    if (base < 0) return base;
+    const auto mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("EnemyDropMode"), 0);
+    const bool night = gSaveContext.nightFlag &&
+        !(SohExtreme::SharesDefeatTime(base) && CVarGetInteger(CVAR_RANDOMIZER_SETTING("EnemyDropRevision"), 0));
+    return base + SohExtreme::DropOffsets[SohExtreme::DropVariant(mode, LINK_IS_CHILD, night)];
+}
+static size_t ReceiptIndex(size_t index, int64_t id) {
+    const int slot = SohExtreme::DropSlot(id);
+    return index + (slot > 0 ? slot * AP_ENEMY_DEFEAT_COUNT : 0);
+}
+
 static_assert(kEnemyPlacementCount >= 570, "Do not remove legacy receipt slots");
 
-static std::array<uint8_t, AP_ENEMY_DEFEAT_COUNT> gEnemyDefeatCompleted{};
+static std::array<uint8_t, kDropReceipts> gEnemyDefeatCompleted{};
 static std::mutex gEnemyDefeatSaveMutex;
 static int gEnemyDefeatSaveSection = -1;
-static std::array<Actor*, AP_ENEMY_DEFEAT_COUNT> gLiveEnemyPickups{};
+static std::array<Actor*, kDropReceipts> gLiveEnemyPickups{};
 static std::array<Actor*, AP_ENEMY_DEFEAT_COUNT> gLiveEnemyPlacements{};
+static std::array<uint8_t, kDropReceipts> gInactiveEnemyDefeats{};
+// Use a separate journal per run. A dropped pickup can still be waiting
+// in a different world when this enemy is defeated again.
+extern "C" void MegaSoul_SwapRunReceipts(std::string* journal) {
+    std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
+    journal->resize(kDropReceipts, '0');
+    for (size_t i = 0; i < kDropReceipts; ++i) {
+        const char next = (*journal)[i];
+        (*journal)[i] = '0' + gEnemyDefeatCompleted[i];
+        gEnemyDefeatCompleted[i] = next == '1' || next == '2' ? next - '0' : 0;
+    }
+    gLiveEnemyPickups.fill(nullptr);
+    gLiveEnemyPlacements.fill(nullptr);
+}
+extern "C" void MegaSoul_SwapWorldReceipts(void) {
+    std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
+    gEnemyDefeatCompleted.swap(gInactiveEnemyDefeats);
+    gLiveEnemyPickups.fill(nullptr);
+    gLiveEnemyPlacements.fill(nullptr);
+}
+
 static void PersistEnemyDefeatJournal() {
     if (gEnemyDefeatSaveSection >= 0 && Archipelago_IsCurrentSaveActive() && gSaveContext.fileNum < 3)
         SaveManager::Instance->SaveSection(gSaveContext.fileNum, gEnemyDefeatSaveSection, true);
@@ -1038,6 +1068,8 @@ static ObjectExtension::Register<EnemyDefeatDropIdentity> gEnemyDefeatDropIdenti
 
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 
+extern "C" bool Archipelago_CurrentWorldPending(int64_t id);
+
 static bool EnemyDefeatLocationStillPending(int32_t placementIndex, int64_t locationId) {
     if (SohExtreme::IsRetiredEnemyPlacement(placementIndex)) return false;
     if (placementIndex < 0 || placementIndex >= static_cast<int32_t>(kEnemyPlacementCount) ||
@@ -1045,11 +1077,10 @@ static bool EnemyDefeatLocationStillPending(int32_t placementIndex, int64_t loca
         return false;
     }
 
-    // A synthetic AP location is never a local-randomizer reward.  Keep the
-    // local receipt as an outbox for reconnect replay, not as an alternate seed.
-    return SohExtreme::EnemyCheckPending(Archipelago_IsCurrentSaveActive(),
-        Archipelago_IsLocationActive(locationId), Archipelago_IsLocationReported(locationId),
-        EnemyDefeatWasCollected(static_cast<size_t>(placementIndex)));
+    // MQ can reuse a vanilla enemy's exact spawn key without having a drop
+    // check for it. Resolve the world before spawning or journaling a pickup.
+    return Archipelago_IsCurrentSaveActive() && Archipelago_CurrentWorldPending(locationId) &&
+           !EnemyDefeatWasCollected(ReceiptIndex(placementIndex, locationId));
 }
 
 static void DrawEnemyDefeatPickup(EnItem00* item00, PlayState* play) {
@@ -1069,8 +1100,8 @@ static EnItem00* SpawnEnemyDefeatPickup(Actor* enemy, int32_t placementIndex, in
         return nullptr;
     }
 
-    if (gLiveEnemyPickups[placementIndex] != nullptr)
-        return reinterpret_cast<EnItem00*>(gLiveEnemyPickups[placementIndex]);
+    if (gLiveEnemyPickups[ReceiptIndex(placementIndex, locationId)] != nullptr)
+        return reinterpret_cast<EnItem00*>(gLiveEnemyPickups[ReceiptIndex(placementIndex, locationId)]);
     Vec3f pos = enemy->world.pos;
     EnItem00* item00 =
         reinterpret_cast<EnItem00*>(Item_DropCollectible2(gPlayState, &pos, ITEM00_SOH_DUMMY));
@@ -1093,8 +1124,13 @@ static EnItem00* SpawnEnemyDefeatPickup(Actor* enemy, int32_t placementIndex, in
     item00->actor.velocity.y = 8.0f;
     item00->actor.speedXZ = 2.0f;
     item00->actor.world.rot.y = static_cast<int16_t>(Rand_CenteredFloat(65536.0f));
-    gLiveEnemyPickups[placementIndex] = &item00->actor;
+    gLiveEnemyPickups[ReceiptIndex(placementIndex, locationId)] = &item00->actor;
     return item00;
+}
+
+extern "C" int64_t MegaSoul_EnemyPickupLocation(const Actor* actor) {
+    const auto* drop = ObjectExtension::GetInstance().Get<EnemyDefeatDropIdentity>(actor);
+    return drop ? drop->locationId : 0;
 }
 
 extern "C" bool MegaSoul_IsEnemyDefeatPickup(const Actor* itemActor) {
@@ -1117,27 +1153,58 @@ extern "C" bool MegaSoul_TryCollectEnemyDefeatPickup(Actor* itemActor) {
     // Server-confirmed checks remain separate for the Check Finder.
     if (!SohExtreme::CanConsumeEnemyPickup(Archipelago_IsCurrentSaveActive(),
             Archipelago_IsLocationActive(locationId), Archipelago_IsLocationSubmitted(locationId))) return false;
-    MarkEnemyDefeatCollected(static_cast<size_t>(index));
-    gLiveEnemyPickups[index] = nullptr;
+    MarkEnemyDefeatCollected(ReceiptIndex(index, locationId));
+    gLiveEnemyPickups[ReceiptIndex(index, locationId)] = nullptr;
     PersistEnemyDefeatJournal();
     ObjectExtension::GetInstance().Remove<EnemyDefeatDropIdentity>(itemActor);
     return true;
 }
 
+// Stun and defeat share a spawn identity but have independent completion bits.
+static int64_t PendingStun(int64_t location) {
+    if (!IS_RANDO || location < 9'800'000 || location >= 9'801'000) return -1;
+    const int mode = CVarGetInteger(CVAR_RANDOMIZER_SETTING("StunEnemyCheck"), 0);
+    if (!mode || !Archipelago_IsCurrentSaveActive()) return -1;
+    const auto id = location + 100'000 + ((mode == 2 && !LINK_IS_CHILD) ? 70'000'000 : 0);
+    return Archipelago_CurrentWorldPending(id) ? id : -1;
+}
+
+static int64_t PendingActorStun(const Actor* actor) {
+    if (!actor || !IS_RANDO || !HasRequiredEnemySoul(actor) || IsSkulltulaSoulLocked(actor)) return -1;
+    const auto* identity = ObjectExtension::GetInstance().Get<EnemyDefeatIdentity>(actor);
+    return identity && identity->placementIndex >= 0 ? PendingStun(identity->locationId) : -1;
+}
+
+extern "C" bool MegaSoul_HasPendingStun(const Actor* actor) {
+    return PendingActorStun(actor) > 0;
+}
+
+// Called only from the actor's accepted stun transition, not an AC_HIT probe.
+extern "C" void MegaSoul_ReportStun(const Actor* actor) {
+    const auto id = PendingActorStun(actor);
+    if (id > 0) Archipelago_ReportLocation(id);
+}
+
 extern "C" bool MegaSoul_IsEnemyDefeatLocationPending(const Actor* actor) {
     if (actor == nullptr) return false;
     const auto* identity = ObjectExtension::GetInstance().Get<EnemyDefeatIdentity>(actor);
-    return identity != nullptr && EnemyDefeatLocationStillPending(identity->placementIndex, identity->locationId);
+    return identity != nullptr && EnemyDefeatLocationStillPending(identity->placementIndex, CurrentDrop(identity->locationId));
 }
 
-extern "C" bool MegaSoul_ShouldHighlightEnemy(const Actor* actor) {
-    if (actor == nullptr || !IS_RANDO || !RAND_GET_OPTION(RSK_SHUFFLE_ENEMY_DROPS) ||
-        actor->draw == nullptr || actor->update == nullptr) return false;
+extern "C" EnemyCheckGlow MegaSoul_GetEnemyCheckGlow(const Actor* actor) {
+    if (actor == nullptr || !IS_RANDO || actor->draw == nullptr || actor->update == nullptr)
+        return ENEMY_CHECK_GLOW_NONE;
     const auto* identity = ObjectExtension::GetInstance().Get<EnemyDefeatIdentity>(actor);
-    if (identity == nullptr || !HasRequiredEnemySoul(actor) || IsSkulltulaSoulLocked(actor)) return false;
-    // Use the exact placement's collected/outbox state, not its death state.
-    // Killing the enemy does not complete its check until the drop is collected.
-    return EnemyDefeatLocationStillPending(identity->placementIndex, identity->locationId);
+    if (identity == nullptr || !HasRequiredEnemySoul(actor) || IsSkulltulaSoulLocked(actor))
+        return ENEMY_CHECK_GLOW_NONE;
+
+    // The drop has priority until pickup. A separate stun check can remain
+    // available for the same spawn, even after this age/time drop is done.
+    if (RAND_GET_OPTION(RSK_SHUFFLE_ENEMY_DROPS) &&
+        EnemyDefeatLocationStillPending(identity->placementIndex, CurrentDrop(identity->locationId))) {
+        return ENEMY_CHECK_GLOW_DROP;
+    }
+    return PendingStun(identity->locationId) > 0 ? ENEMY_CHECK_GLOW_STUN : ENEMY_CHECK_GLOW_NONE;
 }
 
 extern "C" bool MegaSoul_HandlesEnemyLoot(const Actor* actor) {
@@ -1148,7 +1215,7 @@ extern "C" bool MegaSoul_HandlesEnemyLoot(const Actor* actor) {
 extern "C" int MegaSoul_ConsumeNormalEnemyDrop(Actor* actor) {
     if (actor == nullptr || !IS_RANDO) return 0;
     const bool eligible = IsMegaEnemySoulActor(actor) && !IsMegaScrubActor(actor->id) &&
-        !IsGoldSkulltulaActor(actor) && (!IsMegaPotActor(actor->id) || actor->id == ACTOR_EN_TUBO_TRAP) && !IsStructuralArmosStatue(actor);
+        !IsGoldSkulltulaActor(actor) && !IsMegaPotActor(actor->id) && !IsStructuralArmosStatue(actor);
     if (!eligible) return 0;
     auto* identity = ObjectExtension::GetInstance().Get<EnemyDefeatIdentity>(actor);
     if (identity == nullptr) return 0; // not initialized by the supported engine path
@@ -1159,10 +1226,17 @@ extern "C" int MegaSoul_ConsumeNormalEnemyDrop(Actor* actor) {
 
 static void ReplayCollectedEnemyChecks() {
     if (!Archipelago_IsCurrentSaveActive()) return;
-    for (size_t i = 0; i < kEnemyPlacementCount; ++i) {
-        const int64_t id = kEnemyDefeatPlacements[i].locationId;
+    std::array<uint8_t, kDropReceipts> receipts;
+    {
+        std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
+        receipts = gEnemyDefeatCompleted;
+    }
+    for (size_t receipt = 0; receipt < kDropReceipts; ++receipt) {
+        if (receipts[receipt] != 1) continue;
+        const size_t i = receipt % kEnemyPlacementCount;
+        const int64_t id = kEnemyDefeatPlacements[i].locationId + SohExtreme::DropOffsets[receipt / kEnemyPlacementCount];
         if (!SohExtreme::IsRetiredEnemyPlacement(static_cast<int32_t>(i)) &&
-            EnemyDefeatWasCollected(i) && Archipelago_IsLocationActive(id) &&
+            Archipelago_IsLocationActive(id) &&
             !Archipelago_IsLocationReported(id)) Archipelago_ReconcileLocation(id);
     }
 }
@@ -1172,51 +1246,69 @@ static void RecoverEarnedEnemyPickups() {
     Player* player = GET_PLAYER(gPlayState);
     if (player == nullptr || Player_InCsMode(gPlayState) ||
         !(player->actor.bgCheckFlags & BGCHECKFLAG_GROUND) || player->actor.yDistToWater > 0.0f) return;
-    for (size_t i = 0; i < kEnemyPlacementCount; ++i) {
-        bool earned;
-        {
-            std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
-            earned = gEnemyDefeatCompleted[i] == 2;
-        }
-        if (!earned || gLiveEnemyPickups[i] != nullptr ||
+    // Snapshot once per recovery pass, never hold the save lock during an AP call.
+    std::array<uint8_t, kDropReceipts> receipts;
+    {
+        std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
+        receipts = gEnemyDefeatCompleted;
+    }
+    for (size_t receipt = 0; receipt < kDropReceipts; ++receipt) {
+        const size_t i = receipt % kEnemyPlacementCount;
+        if (receipts[receipt] != 2 || gLiveEnemyPickups[receipt] != nullptr ||
             kEnemyDefeatPlacements[i].scene != gPlayState->sceneNum) continue;
         if (kEnemyDefeatPlacements[i].grottoId >= 0 &&
             kEnemyDefeatPlacements[i].grottoId != Grotto_CurrentGrotto()) continue;
-        if (EnemyDefeatLocationStillPending(static_cast<int32_t>(i), kEnemyDefeatPlacements[i].locationId)) {
+        const auto earnedId = kEnemyDefeatPlacements[i].locationId + SohExtreme::DropOffsets[receipt / kEnemyPlacementCount];
+        if (EnemyDefeatLocationStillPending(static_cast<int32_t>(i), earnedId)) {
             // The original enemy may have permanently cleared a room/switch or the
             // pickup may have fallen into a pit. Respawn only its earned pickup,
             // beside a grounded Link; do not reset dungeon flags or award it remotely.
-            SpawnEnemyDefeatPickup(&player->actor, static_cast<int32_t>(i), kEnemyDefeatPlacements[i].locationId);
+            SpawnEnemyDefeatPickup(&player->actor, static_cast<int32_t>(i), earnedId);
             break; // bounded one recovery attempt per second
         }
     }
 }
 
-static void LoadEnemyDefeatData() {
-    std::array<uint8_t, AP_ENEMY_DEFEAT_COUNT> loaded{};
-    SaveManager::Instance->LoadArray("completed", AP_ENEMY_DEFEAT_COUNT, [&loaded](size_t i) {
+static void LoadDropReceipts(size_t count, bool dual = false) {
+    std::array<uint8_t, kDropReceipts> loaded{};
+    SaveManager::Instance->LoadArray("completed", count, [&loaded](size_t i) {
         SaveManager::Instance->LoadData("", loaded[i]);
+    });
+    std::array<uint8_t, kDropReceipts> inactive{};
+    if (dual) SaveManager::Instance->LoadArray("inactiveWorld", kDropReceipts, [&inactive](size_t i) {
+        SaveManager::Instance->LoadData("", inactive[i]);
     });
     std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
     gEnemyDefeatCompleted = loaded;
+    gInactiveEnemyDefeats = inactive;
     gLiveEnemyPickups.fill(nullptr);
     gLiveEnemyPlacements.fill(nullptr);
 }
 
+static void LoadEnemyDefeatData() { LoadDropReceipts(AP_ENEMY_DEFEAT_COUNT); }
+static void LoadSplitEnemyDefeatData() { LoadDropReceipts(kDropReceipts); }
+static void LoadDualEnemyDefeatData() { LoadDropReceipts(kDropReceipts, true); }
+
 static void SaveEnemyDefeatData(SaveContext*, int, bool) {
-    std::array<uint8_t, AP_ENEMY_DEFEAT_COUNT> snapshot{};
+    std::array<uint8_t, kDropReceipts> snapshot{};
+    std::array<uint8_t, kDropReceipts> inactive{};
     {
         std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
         snapshot = gEnemyDefeatCompleted;
+        inactive = gInactiveEnemyDefeats;
     }
-    SaveManager::Instance->SaveArray("completed", AP_ENEMY_DEFEAT_COUNT, [&snapshot](size_t i) {
+    SaveManager::Instance->SaveArray("completed", kDropReceipts, [&snapshot](size_t i) {
         SaveManager::Instance->SaveData("", snapshot[i]);
+    });
+    SaveManager::Instance->SaveArray("inactiveWorld", kDropReceipts, [&inactive](size_t i) {
+        SaveManager::Instance->SaveData("", inactive[i]);
     });
 }
 
 static void InitEnemyDefeatData(bool) {
     std::lock_guard<std::mutex> lock(gEnemyDefeatSaveMutex);
     gEnemyDefeatCompleted.fill(0);
+    gInactiveEnemyDefeats.fill(0);
     gLiveEnemyPickups.fill(nullptr);
     gLiveEnemyPlacements.fill(nullptr);
 }
@@ -1225,7 +1317,9 @@ static void RegisterEnemyDefeatSaveData() {
     SaveManager::Instance->AddInitFunction(InitEnemyDefeatData);
     SaveManager::Instance->AddLoadFunction("sohExtremeEnemyDefeats", 2, LoadEnemyDefeatData);
     SaveManager::Instance->AddLoadFunction("sohExtremeEnemyDefeats", 3, LoadEnemyDefeatData);
-    gEnemyDefeatSaveSection = SaveManager::Instance->AddSaveFunction("sohExtremeEnemyDefeats", 3, SaveEnemyDefeatData, true, -1);
+    SaveManager::Instance->AddLoadFunction("sohExtremeEnemyDefeats", 4, LoadSplitEnemyDefeatData);
+    SaveManager::Instance->AddLoadFunction("sohExtremeEnemyDefeats", 5, LoadDualEnemyDefeatData);
+    gEnemyDefeatSaveSection = SaveManager::Instance->AddSaveFunction("sohExtremeEnemyDefeats", 5, SaveEnemyDefeatData, true, -1);
 }
 
 static void AttachEnemyDefeatIdentity(Actor* actor) {
@@ -1278,7 +1372,7 @@ extern "C" int32_t MegaSoul_FindEnemyDefeatSpawn(int16_t scene, int8_t room, int
             const auto& entry = kEnemyDefeatPlacements[i];
             if ((entry.locationId != 9800505LL && entry.locationId != 9800506LL) ||
                 gLiveEnemyPlacements[i] != nullptr ||
-                !EnemyDefeatLocationStillPending(static_cast<int32_t>(i), entry.locationId)) continue;
+                !MegaSoul_IsEnemyDefeatPlacementPending(static_cast<int32_t>(i))) continue;
             return static_cast<int32_t>(i);
         }
     }
@@ -1298,8 +1392,27 @@ extern "C" int32_t MegaSoul_FindEnemyDefeatSpawn(int16_t scene, int8_t room, int
 }
 extern "C" bool MegaSoul_IsEnemyDefeatPlacementPending(int32_t index) {
     return index >= 0 && static_cast<size_t>(index) < kEnemyPlacementCount &&
-        EnemyDefeatLocationStillPending(index, kEnemyDefeatPlacements[index].locationId);
+        (EnemyDefeatLocationStillPending(index, CurrentDrop(kEnemyDefeatPlacements[index].locationId)) ||
+         PendingStun(kEnemyDefeatPlacements[index].locationId) > 0);
 }
+// Script controllers sometimes bypass Actor_Spawn completely after clearing
+// a room. Only reopen their spawn path for a real pending check in this age
+// and world. Never unset the earned switch, chest, room or story progress.
+extern "C" bool MegaSoul_RepeatEncounterPending(int32_t index) {
+    return IS_RANDO && Archipelago_IsCurrentSaveActive() &&
+           CVarGetInteger(CVAR_RANDOMIZER_SETTING("EnemyDropRevision"), 0) > 0 &&
+           MegaSoul_IsEnemyDefeatPlacementPending(index);
+}
+
+extern "C" bool MegaSoul_RepeatPoePending(int16_t sister) {
+    return gPlayState && gPlayState->sceneNum == SCENE_FOREST_TEMPLE && sister >= 0 && sister < 4 &&
+           MegaSoul_RepeatEncounterPending(566 + sister);
+}
+
+extern "C" bool MegaSoul_RepeatChildPending(const Actor* source, int16_t actorId, int16_t slot) {
+    return MegaSoul_RepeatEncounterPending(MegaSoul_FindEnemyDefeatChild(source, actorId, 0, slot));
+}
+
 extern "C" bool MegaSoul_IsLegacyUnusedEnemyPending(int32_t index) {
     return SohExtreme::IsUnusedObjectEnemyPlacement(index) && MegaSoul_IsEnemyDefeatPlacementPending(index);
 }
@@ -1522,7 +1635,7 @@ static void RegisterMegaSouls() {
         const bool ordinaryEnemy = IsMegaEnemySoulActor(actor) &&
                                    !IsMegaScrubActor(actor->id) &&
                                    !IsGoldSkulltulaActor(actor) &&
-                                   (!IsMegaPotActor(actor->id) || actor->id == ACTOR_EN_TUBO_TRAP);
+                                   !IsMegaPotActor(actor->id);
         if (!ordinaryEnemy || !HasRequiredEnemySoul(actor)) {
             return;
         }
@@ -1536,7 +1649,7 @@ static void RegisterMegaSouls() {
         int64_t locationId = -1;
         if (identity != nullptr) {
             placementIndex = identity->placementIndex;
-            locationId = identity->locationId;
+            locationId = CurrentDrop(identity->locationId);
         }
 
         bool firstUncheckedDefeat = false;
@@ -1546,7 +1659,7 @@ static void RegisterMegaSouls() {
                 // The location is completed only when Link collects this physical
                 // pickup. The per-life rewardWasAp flag suppresses subsequent normal loot.
                 if (identity != nullptr) identity->rewardWasAp = true;
-                MarkEnemyDefeatEarned(static_cast<size_t>(placementIndex));
+                MarkEnemyDefeatEarned(ReceiptIndex(placementIndex, locationId));
                 EnItem00* pickup = SpawnEnemyDefeatPickup(actor, placementIndex, locationId);
                 if (pickup == nullptr) {
                     // Do not mark handled: the observed-death update hook may retry on a
@@ -1668,7 +1781,7 @@ static void RegisterMegaSouls() {
         const auto* drop = ObjectExtension::GetInstance().Get<EnemyDefeatDropIdentity>(actor);
         if (drop != nullptr && drop->placementIndex >= 0 &&
             static_cast<size_t>(drop->placementIndex) < kEnemyPlacementCount &&
-            gLiveEnemyPickups[drop->placementIndex] == actor) gLiveEnemyPickups[drop->placementIndex] = nullptr;
+            gLiveEnemyPickups[ReceiptIndex(drop->placementIndex, drop->locationId)] == actor) gLiveEnemyPickups[ReceiptIndex(drop->placementIndex, drop->locationId)] = nullptr;
         ObjectExtension::GetInstance().Remove<EnemySourceIdentity>(actor);
         ObjectExtension::GetInstance().Remove<EnemyDefeatIdentity>(actor);
         ObjectExtension::GetInstance().Remove<EnemyDefeatDropIdentity>(actor);

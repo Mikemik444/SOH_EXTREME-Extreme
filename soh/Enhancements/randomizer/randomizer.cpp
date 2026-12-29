@@ -22,6 +22,8 @@
 #include "randomizerEnumStrings.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
 #include "soh/Network/Archipelago/ArchipelagoC.h"
+#include "soh/Network/Archipelago/ArchipelagoClient.h"
+extern "C" bool Archipelago_RouteNormalKey(int scene, int kind);
 #include "soh/Enhancements/randomizer/RCToRandInf.h"
 #include "dungeon.h"
 #include "logic.h"
@@ -1174,6 +1176,12 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry) {
 
     RandomizerGet item = (RandomizerGet)giEntry.getItemId;
 
+    // Regional and section AP receipts borrow a global Soul's presentation.
+    // Keep the receive hook, but never stamp the global item or set its bit.
+    if (ArchipelagoClient::GetInstance().IsScopedSoulPickup(giEntry.modIndex, giEntry.itemId, giEntry.getItemId)) {
+        return Return_Item_Entry(giEntry, RG_NONE);
+    }
+
     // Gameplay stats: Update the time the item was obtained
     Randomizer_GameplayStats_SetTimestamp(item);
 
@@ -1371,6 +1379,7 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry) {
         }
 
         if ((item >= RG_FOREST_TEMPLE_SMALL_KEY) && (item <= RG_TREASURE_GAME_SMALL_KEY)) {
+            if (Archipelago_RouteNormalKey(mapIndex, 0)) return Return_Item_Entry(giEntry, RG_NONE);
             gSaveContext.ship.stats.dungeonKeys[mapIndex]++;
             if (gSaveContext.inventory.dungeonKeys[mapIndex] < 0) {
                 gSaveContext.inventory.dungeonKeys[mapIndex] = 1;
@@ -1381,6 +1390,7 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry) {
         }
 
         if ((item >= RG_FOREST_TEMPLE_KEY_RING) && (item <= RG_TREASURE_GAME_KEY_RING)) {
+            if (Archipelago_RouteNormalKey(mapIndex, 1)) return Return_Item_Entry(giEntry, RG_NONE);
             u8 keysOnRing = Rando::GetSceneSmallKeyMax((SceneID)mapIndex);
             gSaveContext.ship.stats.dungeonKeys[mapIndex] = keysOnRing;
             gSaveContext.inventory.dungeonKeys[mapIndex] = keysOnRing;
@@ -1396,6 +1406,7 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry) {
             bitmask = gBitFlags[0];
         }
 
+        if (bitmask == 1 && Archipelago_RouteNormalKey(mapIndex, 2)) return Return_Item_Entry(giEntry, RG_NONE);
         gSaveContext.inventory.dungeonItems[mapIndex] |= bitmask;
         return Return_Item_Entry(giEntry, RG_NONE);
     }

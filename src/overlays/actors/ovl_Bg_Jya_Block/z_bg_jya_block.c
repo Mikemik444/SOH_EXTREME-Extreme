@@ -5,6 +5,7 @@
  */
 
 #include "z_bg_jya_block.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 
 #define FLAGS 0
@@ -34,6 +35,13 @@ static InitChainEntry sInitChain[] = {
     ICHAIN_F32(uncullZoneDownward, 1500, ICHAIN_STOP),
 };
 
+// The vanilla child-only plug occupies the start of the already solved
+// silver block puzzle. Use the same strength check as ObjOshihiki.
+static s32 BgJyaBlock_CanPass(Actor* actor, PlayState* play) {
+    return play->sceneNum == SCENE_SPIRIT_TEMPLE && actor->room == 0 && (actor->params & 0x3F) == 0x10 &&
+           Archipelago_IsCurrentSaveFile() && Player_GetStrength() >= PLAYER_STR_SILVER_G;
+}
+
 void BgJyaBlock_Init(Actor* thisx, PlayState* play) {
     s32 pad;
     BgJyaBlock* this = (BgJyaBlock*)thisx;
@@ -44,7 +52,8 @@ void BgJyaBlock_Init(Actor* thisx, PlayState* play) {
     this->dyna.bgId = DynaPoly_SetBgActor(play, &play->colCtx.dyna, &this->dyna.actor, colHeader);
     Actor_ProcessInitChain(&this->dyna.actor, sInitChain);
 
-    if ((LINK_AGE_IN_YEARS != YEARS_CHILD) || !Flags_GetSwitch(play, thisx->params & 0x3F)) {
+    if ((LINK_AGE_IN_YEARS != YEARS_CHILD) || !Flags_GetSwitch(play, thisx->params & 0x3F) ||
+        BgJyaBlock_CanPass(thisx, play)) {
         Actor_Kill(&this->dyna.actor);
     }
 }
@@ -59,6 +68,11 @@ void BgJyaBlock_Update(Actor* thisx, PlayState* play) {
     BgJyaBlock* this = (BgJyaBlock*)thisx;
     Player* player = GET_PLAYER(play);
 
+    // A cross-age or strength receipt may arrive while the room is loaded.
+    if (BgJyaBlock_CanPass(thisx, play)) {
+        Actor_Kill(thisx);
+        return;
+    }
     player->stateFlags2 &= ~PLAYER_STATE2_MOVING_DYNAPOLY;
     this->dyna.unk_150 = 0.0f;
 }

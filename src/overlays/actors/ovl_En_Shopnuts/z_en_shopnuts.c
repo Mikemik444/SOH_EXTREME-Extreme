@@ -1,4 +1,5 @@
 #include "z_en_shopnuts.h"
+#include "soh/Network/Archipelago/ArchipelagoC.h"
 #include "objects/object_shopnuts/object_shopnuts.h"
 #include "overlays/actors/ovl_En_Dns/z_en_dns.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
@@ -71,14 +72,8 @@ void EnShopnuts_Init(Actor* thisx, PlayState* play) {
     CollisionCheck_SetInfo(&this->actor.colChkInfo, NULL, &sColChkInfoInit);
     Collider_UpdateCylinder(&this->actor, &this->collider);
 
-    if (GameInteractor_Should(
-            VB_BUSINESS_SCRUB_DESPAWN,
-            ((this->actor.params == DNS_TYPE_HEART_PIECE) &&
-             (Flags_GetItemGetInf(ITEMGETINF_DEKU_SCRUB_HEART_PIECE))) ||
-                ((this->actor.params == DNS_TYPE_DEKU_STICK_UPGRADE) &&
-                 (Flags_GetInfTable(INFTABLE_BOUGHT_STICK_UPGRADE))) ||
-                ((this->actor.params == DNS_TYPE_DEKU_NUT_UPGRADE) && (Flags_GetInfTable(INFTABLE_BOUGHT_NUT_UPGRADE))),
-            this)) {
+    if (GameInteractor_Should(VB_BUSINESS_SCRUB_DESPAWN, EnDns_HasPurchasedOneTimeItem(this->actor.params), this) &&
+        !Archipelago_HasPendingNpcConversation(&this->actor)) {
         Actor_Kill(&this->actor);
     } else {
         EnShopnuts_SetupWait(this);

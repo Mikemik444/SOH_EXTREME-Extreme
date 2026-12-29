@@ -1,3 +1,4 @@
+#include "soh/Enhancements/randomizer/EnemyDropBridge.h"
 /*
  * File: z_en_st.c
  * Overlay: ovl_En_St
@@ -448,6 +449,7 @@ s32 EnSt_CheckHitBackside(EnSt* this, PlayState* play) {
         if (this->stunTimer == 0) {
             Audio_PlayActorSound2(&this->actor, NA_SE_EN_GOMA_JR_FREEZE);
             this->stunTimer = 120;
+            MegaSoul_ReportStun((Actor*)this);
             Actor_SetColorFilter(&this->actor, 0, 0xC8, 0, this->stunTimer);
         }
         return false;

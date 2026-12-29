@@ -5,6 +5,7 @@
  */
 
 #include "z_en_honotrap.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 
@@ -517,8 +518,9 @@ void EnHonotrap_DrawFlame(Actor* thisx, PlayState* play) {
     gSPSegment(
         POLY_XLU_DISP++, 0x08,
         Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 0x20, 0x40, 1, 0, this->flameScroll, 0x20, 0x80, 0, 0, 0, -20));
-    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 200, 0, 255);
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 200, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, 255);
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     Matrix_RotateY((s16)(Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) - this->actor.shape.rot.y + 0x8000) *
                        (M_PI / 0x8000),
                    MTXMODE_APPLY);

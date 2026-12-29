@@ -5,6 +5,7 @@
  */
 
 #include "z_eff_ss_fcircle.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 #define rUnused regs[3] // probably supposed to be an alpha
@@ -63,8 +64,9 @@ void EffectSsFcircle_Draw(PlayState* play, u32 index, EffectSs* this) {
     gSPSegment(POLY_XLU_DISP++, 0x08,
                Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, play->gameplayFrames % 128, 0, 32, 64, 1, 0,
                                   ((play->gameplayFrames) * -0xF) % 256, 32, 64, 1, 0, 0, -0xF));
-    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, 255, 220, 0, (this->life * 12.75f));
-    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
+    const DarkWorldFireColors flame = DarkWorldFire_Palette(255, 220, 0, 255, 0, 0);
+    gDPSetPrimColor(POLY_XLU_DISP++, 0x80, 0x80, flame.core.r, flame.core.g, flame.core.b, (this->life * 12.75f));
+    gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
     gSPDisplayList(POLY_XLU_DISP++, this->gfx);
 
     CLOSE_DISPS(gfxCtx);

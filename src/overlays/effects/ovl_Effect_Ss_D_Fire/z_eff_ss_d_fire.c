@@ -5,6 +5,7 @@
  */
 
 #include "z_eff_ss_d_fire.h"
+#include "soh/Network/Archipelago/DarkWorldFire.h"
 #include "objects/object_dodongo/object_dodongo.h"
 
 #define rScale regs[0]
@@ -88,8 +89,9 @@ void EffectSsDFire_Draw(PlayState* play, u32 index, EffectSs* this) {
         if (mtx != NULL) {
             gSPMatrix(POLY_XLU_DISP++, mtx, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
             Gfx_SetupDL_60NoCDXlu(gfxCtx);
-            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, 0);
-            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, this->rPrimColorR, this->rPrimColorG, this->rPrimColorB,
+            const DarkWorldFireColors flame = DarkWorldFire_Palette(this->rPrimColorR, this->rPrimColorG, this->rPrimColorB, 255, 0, 0);
+            gDPSetEnvColor(POLY_XLU_DISP++, flame.edge.r, flame.edge.g, flame.edge.b, 0);
+            gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, flame.core.r, flame.core.g, flame.core.b,
                             this->rPrimColorA);
             gSegments[6] = VIRTUAL_TO_PHYSICAL(object);
             gSPSegment(POLY_XLU_DISP++, 0x08, SEGMENTED_TO_VIRTUAL(sTextures[this->rTexIdx]));
